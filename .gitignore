@@ -1,0 +1,10 @@
+# Compiled Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Written on this computer by tests/run_all.sh and tests/run_parallel.py
+tests/.env/
+tests/.e2e-times.json
+
+.DS_Store
