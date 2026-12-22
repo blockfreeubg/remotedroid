@@ -647,7 +647,7 @@ class MacBackend(InputBackend):
             label = "Built-in display" if builtin else "Display %d" % index
             mons.append(Monitor(str(did), "%s (%dx%d)" % (label, pw, ph), x, y, w, h, pw, ph, did == main))
         if not mons:
-            return [Monitor(str(main or 0), "Screen", 0.0, 0.0, 1920.0, 1080.0, 1920, 1080, True)]
+            return [Monitor(str(main or 0), "Screen", 0.0, 0.0, 1920.0, 1080.0, 1920, 1080, True, placeholder=True)]
         if not any(m.primary for m in mons):
             origin = [m for m in mons if m.x == 0 and m.y == 0]
             (origin[0] if origin else mons[0]).primary = True

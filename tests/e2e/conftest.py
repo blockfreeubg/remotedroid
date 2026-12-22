@@ -999,8 +999,8 @@ class RDEnv:
             self.servers.append(server)
         return server
 
-    def open_host_page(self, host: "HostProc", test_capture: bool = True) -> "HostPage":
-        rec = self.new_page("host[%s]" % host.code, init_scripts=(WEBRTC_TAP_JS,))
+    def open_host_page(self, host: "HostProc", test_capture: bool = True, init_scripts: Tuple[str, ...] = ()) -> "HostPage":
+        rec = self.new_page("host[%s]" % host.code, init_scripts=(WEBRTC_TAP_JS,) + init_scripts)
         url = host.url + ("&testCapture=1" if test_capture else "")
         rec.page.goto(url)
         hp = HostPage(self, rec, host)

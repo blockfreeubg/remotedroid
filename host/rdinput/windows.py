@@ -213,6 +213,17 @@ class MONITORINFOEXW(ctypes.Structure):
     ]
 
 
+class DISPLAY_DEVICEW(ctypes.Structure):
+    _fields_ = [
+        ("cb", DWORD),
+        ("DeviceName", WORD * CCHDEVICENAME),
+        ("DeviceString", WORD * 128),
+        ("StateFlags", DWORD),
+        ("DeviceID", WORD * 128),
+        ("DeviceKey", WORD * 128),
+    ]
+
+
 # BOOL CALLBACK MonitorEnumProc(HMONITOR, HDC, LPRECT, LPARAM).  CALLBACK is
 # __stdcall: WINFUNCTYPE on Windows (matters on 32-bit).  CFUNCTYPE elsewhere
 # only so the module imports and tests can drive the callback.
@@ -360,9 +371,9 @@ def describe_input(inp: Any) -> Dict[str, Any]:
     return {"type": "hardware", "msg": inp.hi.uMsg}
 
 
-def _device_name(info: Any) -> str:
+def _device_name(wchars: Any) -> str:
     units = []
-    for u in info.szDevice:
+    for u in wchars:
         if u == 0:
             break
         units.append(u)
@@ -483,6 +494,9 @@ class WindowsBackend(InputBackend):
             u, "EnumDisplayMonitors", [HANDLE, ctypes.POINTER(RECT), MONITORENUMPROC, LPARAM], BOOL
         )
         self._GetMonitorInfoW = _bind(u, "GetMonitorInfoW", [HANDLE, ctypes.POINTER(MONITORINFOEXW)], BOOL)
+        self._EnumDisplayDevicesW = _bind(
+            u, "EnumDisplayDevicesW", [HANDLE, DWORD, ctypes.POINTER(DISPLAY_DEVICEW), DWORD], BOOL
+        )
         self._SetThreadDpiAwarenessContext = _bind(u, "SetThreadDpiAwarenessContext", [HANDLE], HANDLE)
         if self._SendInput is None or self._GetSystemMetrics is None:
             raise RuntimeError("user32 lacks SendInput/GetSystemMetrics")
@@ -491,6 +505,8 @@ class WindowsBackend(InputBackend):
         self._batch = 0  # SendInput call counter (dry-run events carry it)
         self._send_error: Optional[str] = None
         self._vscreen: Optional[Tuple[int, int, int, int]] = None
+        self._enum_failed = False
+        self._capture_ids: Tuple[Any, Dict[str, str]] = (None, {})  # (monitors they belong to, _device_indexes())
         self._wheel_acc_y = 0.0  # pending wheel units (fractions of 1/120 notch)
         self._wheel_acc_x = 0.0
         self._held_keys: Dict[str, bool] = {}  # insertion-ordered set of DOM codes
@@ -672,8 +688,13 @@ class WindowsBackend(InputBackend):
                 vs = (0, 0, 1920, 1080)
                 _log.warning("no monitor information available; assuming 1920x1080")
             x, y, w, h = vs
-            return [Monitor("primary", "Screen", x, y, w, h, w, h, True)]
+            return [Monitor("primary", "Screen", x, y, w, h, w, h, True, placeholder=True)]
         found.sort(key=lambda m: (0 if m.primary else 1, m.x, m.y))
+        layout = [(m.id, m.x, m.y, m.w, m.h) for m in found]
+        if self._capture_ids[0] != layout:  # monitors() runs every few seconds: ask only after a change
+            self._capture_ids = (layout, self._device_indexes())
+        for m in found:
+            m.src = self._capture_ids[1].get(m.id, "")
         seen: Dict[str, int] = {}
         for m in found:  # device names are unique in practice; make sure
             n = seen.get(m.id, 0) + 1
@@ -696,8 +717,10 @@ class WindowsBackend(InputBackend):
             return 1  # continue enumeration
 
         callback = MONITORENUMPROC(_on_monitor)  # referenced until the call returns
-        if not self._EnumDisplayMonitors(None, None, callback, 0):
+        failed = not self._EnumDisplayMonitors(None, None, callback, 0)
+        if failed and not self._enum_failed:
             _log.warning("EnumDisplayMonitors failed")
+        self._enum_failed = failed
         out: List[Monitor] = []
         for index, hmon in enumerate(handles):
             info = MONITORINFOEXW()
@@ -709,7 +732,7 @@ class WindowsBackend(InputBackend):
             h = rc.bottom - rc.top
             if w <= 0 or h <= 0:
                 continue
-            device = _device_name(info)
+            device = _device_name(info.szDevice)
             out.append(
                 Monitor(
                     id=device or ("monitor%d" % (index + 1)),
@@ -723,6 +746,20 @@ class WindowsBackend(InputBackend):
                     primary=bool(info.dwFlags & MONITORINFOF_PRIMARY),
                 )
             )
+        return out
+
+    def _device_indexes(self) -> Dict[str, str]:
+        """GDI device name -> its index for EnumDisplayDevicesW. Chrome and Edge number the
+        screens they capture that way (webrtc GetScreenList), see Monitor.src."""
+        out: Dict[str, str] = {}
+        if self._EnumDisplayDevicesW is None:
+            return out
+        for index in range(64):
+            dev = DISPLAY_DEVICEW()
+            dev.cb = ctypes.sizeof(DISPLAY_DEVICEW)
+            if not self._EnumDisplayDevicesW(None, index, ctypes.pointer(dev), 0):
+                break
+            out.setdefault(_device_name(dev.DeviceName), str(index))
         return out
 
     def move_abs(self, x: float, y: float) -> None:

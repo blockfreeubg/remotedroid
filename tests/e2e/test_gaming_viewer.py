@@ -594,7 +594,9 @@ def test_game_mode_paste_dialog_keeps_the_click_to_capture(rd: Any) -> None:
     force_hz(v, 120)
     real_click(rd, v, "#tb-game")
     wait_game(rd, v, lambda g: g.get("on") is True and g.get("lock") == "locked" and g.get("fullscreen") is True, "on")
-    v.page.evaluate("() => document.exitPointerLock()")
+    # (On a busy computer Chrome can ignore the first request: it is still busy going fullscreen.)
+    rd.wait_for(lambda: v.page.evaluate("() => { document.exitPointerLock(); return !document.pointerLockElement; }"), bool, 10,
+                "the pointer was let go")
     wait_game(rd, v, lambda g: g.get("on") is True and g.get("lock") == "click", "re-armed after the pointer was let go")
 
     # Open and cancel the Paste text dialog: while it is open the viewer has no control, which drops the arm.

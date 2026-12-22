@@ -1428,6 +1428,8 @@ def test_x11_monitors_from_xrandr(fakex):
         ("DP-1", "DP-1", 0, 0, 1920, 1080, 1920, 1080, False),
         ("HDMI-1", "HDMI-1", 1920, 0, 2560, 1440, 2560, 1440, True),
     ]
+    assert [m.src for m in mons] == ["500", "501"]  # Chrome numbers the screens it captures by the atom of their name
+    assert not any(m.placeholder for m in mons)
     assert fakex.allocs == {}  # every atom name and the monitor array were freed
     assert fakex.names().count("XGetAtomName") == 2 and fakex.names().count("XRRFreeMonitors") == 1
     fakex.monitors = [("eDP-1", 0, 0, 1366, 768, 0), ("eDP-1", 1366, 0, 800, 600, 0), ("", 0, 0, 0, 0, 0)]
@@ -1435,7 +1437,7 @@ def test_x11_monitors_from_xrandr(fakex):
     mons = b.monitors()
     assert [(m.id, m.primary) for m in mons] == [("eDP-1", True), ("eDP-1#2", False)]
     fakex.monitors = None  # XRRGetMonitors failed
-    assert [(m.id, m.w, m.h, m.primary) for m in b.monitors()] == [("screen0", 4480, 1440, True)]
+    assert [(m.id, m.w, m.h, m.primary, m.placeholder) for m in b.monitors()] == [("screen0", 4480, 1440, True, True)]
     b.close()
 
 

@@ -72,7 +72,8 @@ def _construct(kind: str, dry_run: bool) -> InputBackend:
     raise ValueError("unknown input backend %r" % (kind,))
 
 
-def create_backend(kind: str = "auto", dry_run: bool = False, record_file: str = None) -> InputBackend:
+def create_backend(kind: str = "auto", dry_run: bool = False, record_file: str = None,
+                   monitors_file: str = None) -> InputBackend:
     """Return a working backend, or a NullBackend whose status() explains why not."""
     kind = (kind or "auto").lower()
     if kind not in BACKEND_KINDS:
@@ -80,7 +81,7 @@ def create_backend(kind: str = "auto", dry_run: bool = False, record_file: str =
     if kind == "null":
         return NullBackend("input disabled (--backend null)")
     if kind == "recording":
-        return RecordingBackend(record_file, dry_run=dry_run)
+        return RecordingBackend(record_file, dry_run=dry_run, monitors_file=monitors_file)
 
     if kind == "auto":
         plat = detect_platform()

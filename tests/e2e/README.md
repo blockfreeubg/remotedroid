@@ -3,13 +3,14 @@
 These tests run the whole system on one machine: a local PeerJS server, `host/host.py`,
 the broadcaster page `host/host.html` and the viewer `viewer.html`, all in headless Google Chrome
 through Playwright. They only use the contracts in `SPEC.md` sections 3–7, 10, 10a, 10b, 11, 11a, 12,
-15 and 16: DOM ids, the `window.__rd` / `window.__rdHost` test hooks, the protocol messages, the host.py
+15, 16 and 17: DOM ids, the `window.__rd` / `window.__rdHost` test hooks, the protocol messages, the host.py
 command line and stdout, and the recording backend's JSONL files. They test protocol v2 (DTLS-bound
 mutual auth, `hello{v:2, cid}`, auto-reconnect), the round-3 video fast start and diagnostics
 (`test_video_quality.py`), the round-4/5 sleep and wake (`test_power.py`), the round-5 gaming
 features: the Gaming preset and Game mode in the viewer (`test_gaming_viewer.py`) and the
-broadcaster's capture rate (`test_gaming_host.py`), and round 6's faster connecting
-(`test_fast_connect.py`) and reconnecting (`test_reconnect_speed.py`).
+broadcaster's capture rate (`test_gaming_host.py`), round 6's faster connecting
+(`test_fast_connect.py`) and reconnecting (`test_reconnect_speed.py`), and round 7's switching between
+several monitors (`test_screens.py`).
 
 **No real input is ever injected.** host.py runs with `--backend recording --record-file <tmp>`,
 and the tests read that file to see which mouse, keyboard, text and gamepad operations would have
@@ -83,6 +84,14 @@ Environment variables (all optional):
   Fullscreen APIs to play iPhone Safari. It replaces the viewer's refresh-rate measurement with
   `__rd.forceRefreshHz(hz)`, because headless Chrome's `requestAnimationFrame` doesn't follow a
   real screen.
+* `test_screens.py` gives host.py the monitors of a test with `--record-monitors <tmp>/monitors.json` and
+  changes that file while host.py runs, to plug monitors in and move them. Every test capture then
+  stands for one monitor and has a colour of its own, which the tests read from the viewer's
+  `<video>`. For what depends on somebody's choice in the share dialog, an init script replaces
+  `getDisplayMedia()` on the broadcaster page and returns canvases (the real screen is never captured).
+  Like Chrome's, their `getSettings()` gives the size of the largest monitor as long as there was no
+  frame: at the start, and again after `applyConstraints()`. One of these tests takes
+  `MediaStreamTrackProcessor` away, so that the way without it is used, too.
 * Only for the man-in-the-middle test: a **second PeerJS server** ("B") and an **attacker page**.
   The attacker registers the host's peer id on B. For each connection a victim opens there, it
   registers the victim's own peer id on the real server A, opens the same connection to the real
@@ -157,6 +166,19 @@ All processes are stopped after each test: host.py gets SIGINT first, then SIGTE
 | `test_a_link_never_aims_the_page_at_its_server_by_itself` (`test_fast_connect.py`) | A link with `?server=` and `#code=`: the page doesn't contact that server until the user types or connects. With the user's own saved server, a code that is there at load is enough. |
 | `test_unreachable_server_is_named[file/https]` (`test_fast_connect.py`) | Nothing listens at the signaling server's address, or an https page is given an http server: the error after **Connect** names the server and the setting, or says that it must use https. |
 | `test_lost_connection_is_back_at_once` (`test_reconnect_speed.py`) | A session of more than 10 s that loses `ctl` starts its next attempt after 0.3 s, a younger one after 2 s; after a reload of the broadcaster's page the viewer comes back too. |
+| `test_viewer_switches_between_monitors` (`test_screens.py`) | Three monitors. With one shared, both pages say what to do about the others. With all three, the viewer switches (real clicks once, then five times from the menu, then five quick changes of mind): the right picture and size each time in under 3 s (normally about 0.25 s), always the same RTCPeerConnections and the same video track, and every click lands at the same place of the monitor that is shown and never touches another one. A click that comes before the new picture happens on the old monitor. Escape closes the menu and isn't sent to the broadcaster, not even if it is held. |
+| `test_viewers_on_different_monitors_and_stopped_ones` (`test_screens.py`) | Two viewers work on two monitors in turns. The one B looks at stops while B holds a button: the button is released, B gets the other monitor and is told, and a click right after the change does nothing. Shared again it has a new id. When the main one stops, everybody gets the next one, and host.py's control monitor follows. |
+| `test_reconnect_keeps_the_screen_and_other_messages` (`test_screens.py`) | A viewer that loses `ctl` comes back to its monitor. From the raw client: an unknown screen is answered with the list, positions on a screen that doesn't exist are dropped while a release counts, and of 60 `screen` messages at once at most 16 are carried out. |
+| `test_size_counts_only_from_a_frame_on` (`test_screens.py`) | A large and a smaller monitor, as on a MacBook with a second display: the smaller one is shared second and is not taken for the large one, neither before its first frame nor while Chrome gives the wrong size after a change of the frame rate. |
+| `test_without_a_position_it_happens_on_the_own_monitor` (`test_screens.py`) | B leaves the pointer on its monitor. A's wheel step, and the click without a position of somebody new, first bring it back to the monitor they see. In a shared window next to monitors, wheel and click only count after a relative move. |
+| `test_relative_movement_with_two_viewers` (`test_screens.py`) | A steers with relative movement only, while B's mouse is on the other monitor: A's click happens where A steered to. A drags on a monitor, and its share stops or is replaced: the release counts, what else was on its way does nothing on the other monitor. |
+| `test_wrong_match_does_not_last` (`test_screens.py`) | A wrong choice by hand, and the same monitor shared twice: once the first share stops, the other one is called what it is, and clicks land there. |
+| `test_browser_and_computer_disagree_about_the_monitors` (`test_screens.py`) | As under Wayland (numbers that fit no monitor, scaled sizes): the page says that it guesses, and keeps a choice by hand. |
+| `test_monitor_chosen_by_hand` (`test_screens.py`) | The choice is kept for the next share, but not for one that can't be that monitor, even if its first frame comes late; a choice in a row ends with its share. Stop while a new share is still being looked at: nothing is shared. |
+| `test_share_dialog`, `test_replace_the_only_screen` (`test_screens.py`) | With a played share dialog: cancelled, the same monitor picked twice (refused, with the reason; picked once more it is shared, with a warning), two monitors of the same size (a guess with a warning, corrected by hand), quality presets for monitors of different height, all shares ending at once; "Share a different screen" keeps the viewer's call; a shared window next to a monitor can be watched but takes no clicks. |
+| `test_monitors_change_while_it_runs` (`test_screens.py`) | With one monitor nothing about monitors is shown. One is plugged in, and both move: noticed within one 5 s tick, and clicks land where the monitors are now. They swap their resolutions: every share stays on its monitor. |
+| `test_relative_mouse_and_controller_menu` (`test_screens.py`) | *Monitor* in the controller menu switches. In relative mode looking at another monitor moves nothing; the first click puts the pointer in its middle first. |
+| `test_old_pages[viewer/broadcaster]` (`test_screens.py`) | A viewer page from before round 6 gets the main monitor of a broadcaster that shares two; a new viewer with an old broadcaster shows no Monitors button. |
 | `test_encoder_is_warm_only_while_nobody_watches` (`test_fast_connect.py`) | `encoderWarm` is `ready` before the first viewer, `off` while one has video, `ready` again after it left, and `off` for codec VP8. Skipped without a hardware H.264 encoder. |
 | `test_encoder_starts_with_its_final_settings` (`test_fast_connect.py`) | The broadcaster sets bitrate and scale before it puts the video track back, so the encoder starts once. `vq{sc}` near 2 becomes exactly 2, other values stay. |
 | `test_page_knows_the_low_delay_window` (`test_fast_connect.py`) | `fast=1` in the page's address sets `fastWindow`, and the log says once which kind of window it is. |

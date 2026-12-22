@@ -48,6 +48,8 @@
   var VIDEO_CODECS = ['auto', 'H264', 'VP8', 'VP9', 'AV1'];
   var AUTO_CODEC_ORDER = ['H264', 'VP8', 'VP9', 'AV1'];
   var MAX_SAFE_INT = 9007199254740991;
+  var MAX_SCREENS = 8;            // shared at the same time (SPEC section 17)
+  var MAX_SCREEN_ID = 1000000000;
 
   // ---------------------------------------------------------------------------------------------
   // Small helpers
@@ -1416,6 +1418,14 @@
     return { t: 'sig', type: m.type, payload: r };
   }
 
+  // m (optional) on a position: the shared screen it is on (SPEC section 17). Copies it to r; null if it is not an id.
+  function onScreen(m, r) {
+    if (absent(m.m)) return r;
+    if (!isInt(m.m, 1, MAX_SCREEN_ID)) return null;
+    r.m = m.m;
+    return r;
+  }
+
   var VIEWER_VALIDATORS = {
     // ---- ctl ----
     // v === PROTO: {t, v, vn, cid, name?, sig?}. Any other numeric v: {t, v, versionMismatch: true} (nothing
@@ -1441,8 +1451,10 @@
       var d = flag01(m.d);
       if (!isInt(m.b, 0, 4) || d < 0) return null;
       var r = { t: 'mb', b: m.b, d: d };
-      if (isNum(m.x) && isNum(m.y)) { r.x = clamp(m.x, 0, 1); r.y = clamp(m.y, 0, 1); }
-      return r;
+      if (!isNum(m.x) || !isNum(m.y)) return r;
+      r.x = clamp(m.x, 0, 1);
+      r.y = clamp(m.y, 0, 1);
+      return onScreen(m, r);
     },
     k: function (m) {
       var d = flag01(m.d);
@@ -1490,6 +1502,14 @@
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
+    screen: function (m) {
+      var sc = optNum(m.sc, 1, 8);
+      if (!isInt(m.id, 1, MAX_SCREEN_ID) || sc.bad) return null;
+      var r = { t: 'screen', id: m.id };
+      if (!sc.skip) r.sc = sc.value;
+      return r;
+    },
     // Turn the broadcaster computer's sleeping screen on (SPEC section 15). The host decides whether this viewer may.
     wake: function () {
       return { t: 'wake' };
@@ -1500,7 +1520,7 @@
     // ---- rt (also accepted on ctl) ----
     mm: function (m) {
       if (!isNum(m.x) || !isNum(m.y) || !isInt(m.s, 0, MAX_SAFE_INT)) return null;
-      return { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s };
+      return onScreen(m, { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s });
     },
     mr: function (m) {
       var dx = optNum(m.dx, -2000, 2000), dy = optNum(m.dy, -2000, 2000);
@@ -1595,6 +1615,18 @@
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+    },
+    // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
+    screens: function (m) {
+      if (!Array.isArray(m.list)) return null;
+      var r = { t: 'screens', list: [], cur: 0, more: isInt(m.more, 0, 99) ? m.more : 0 }, ids = [];
+      m.list.slice(0, MAX_SCREENS).forEach(function (s) {
+        if (!isObj(s) || !isInt(s.id, 1, MAX_SCREEN_ID) || ids.indexOf(s.id) >= 0) return;
+        ids.push(s.id);
+        r.list.push({ id: s.id, name: cleanText(s.name, 64) || 'Screen ' + ids.length, w: dimension(s.w), h: dimension(s.h) });
+      });
+      if (ids.indexOf(m.cur) >= 0) r.cur = m.cur;
+      return r;
     },
     pong: function (m) {
       return (isPingId(m.id) && isNum(m.ts)) ? { t: 'pong', id: m.id, ts: m.ts, py: m.py === true } : null;
@@ -1735,6 +1767,100 @@
     };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Several monitors (SPEC section 17)
+
+  // Chrome's number of a captured whole screen, from the label of its video track ('screen:<n>:<m>'); '' if there is
+  // none that host.py's list could know: with Apple's share dialog (four parts) <n> only counts the dialogs.
+  function screenSource(label) {
+    var m = /^screen:(-?\d{1,20}):-?\d{1,20}$/.exec(typeof label === 'string' ? label : '');
+    return m ? m[1] : '';
+  }
+
+  // Which monitor does each share show? monitors: host.py's list ({id, pxW, pxH, primary, src?, placeholder?});
+  // shares: [{w, h, src?, manual?, monitor?, sure?, could?, same?}] (whole screens in the order they were shared; w x h =
+  // native size, 0 = not known; manual = id of the monitor chosen by hand; monitor, sure and could = the last result;
+  // same = the size has not changed since then).
+  // -> for each share {id: monitor id or '', sure: certain or only a guess, could: ids of the monitors it can be, taken:
+  // true = whichever monitor it can be is certainly another share's already}.
+  function matchScreens(monitors, shares) {
+    var certain = [], used = [], shown = []; // shown: certain, and no choice by hand that the size speaks against
+    var known = monitors.length > 0 && !monitors.some(function (m) { return m.placeholder; }); // the list is complete
+    var out = shares.map(function () { return { id: '', sure: false, taken: false }; });
+    function which(test) {
+      return monitors.map(function (m, k) { return k; }).filter(function (k) { return test(monitors[k]); });
+    }
+    function give(i, k, sure, doubt) {
+      out[i].id = monitors[k].id;
+      out[i].sure = sure;
+      used[k] = true;
+      if (sure) certain[k] = true;
+      if (sure && !doubt) shown[k] = true;
+    }
+    function fits(m, s) { return s.w > 0 && s.h > 0 && Math.abs(m.pxW - s.w) <= 2 && Math.abs(m.pxH - s.h) <= 2; }
+    function sameShape(m, s) {
+      return s.w > 0 && s.h > 0 && m.pxH > 0 && Math.abs(m.pxW / m.pxH - s.w / s.h) <= 0.01 * s.w / s.h;
+    }
+    function before(s) { return which(function (m) { return !!s.same && m.id === s.monitor; }); }
+    // Sizes prove nothing if the list is a stand-in, or if the browser's number is none of host.py's: then they look at the
+    // screens in different ways (Wayland), sizes included.
+    function sized(s) { return known && !(s.src && monitors.some(function (m) { return m.src; })); }
+    // The monitors of its size, and those that a running share could be before: a capture may keep its size when its
+    // monitor gets another resolution.
+    function can(s) {
+      return which(function (m) { return fits(m, s) || (!!s.same && (s.could || [s.monitor]).indexOf(m.id) >= 0); });
+    }
+
+    shares.forEach(function (s, i) {
+      var k = s.manual ? which(function (m) { return m.id === s.manual; }) : [];
+      if (k.length) give(i, k[0], true, !fits(monitors[k[0]], s));
+    });
+    // A running share stays on its monitor, whatever happens to the list: monitors come and go and change their resolution.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && s.sure && k.length && !certain[k[0]]) give(i, k[0], true);
+    });
+    shares.forEach(function (s, i) {
+      if (!s.src) return;
+      out[i].taken = shares.some(function (o, j) { return j < i && o.src === s.src; });
+      var k = which(function (m) { return m.src === s.src; });
+      if (k.length && !out[i].id) give(i, k[0], true);
+    });
+    // The size is certain when only one monitor of that size is left, which can settle the next share in turn.
+    for (var again = true; again;) {
+      again = false;
+      shares.forEach(function (s, i) {
+        if (out[i].id || out[i].taken || !sized(s)) return;
+        var all = can(s), left = all.filter(function (k) { return !certain[k]; });
+        if (all.length && all.every(function (k) { return shown[k]; })) out[i].taken = true;
+        if (left.length !== 1 || !fits(monitors[left[0]], s)) return;
+        give(i, left[0], true);
+        again = true;
+      });
+    }
+    // Guesses: the same one as before, else the monitor that is most like it, one that no other share has if possible.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && k.length && !used[k[0]]) give(i, k[0], false);
+    });
+    shares.forEach(function (s, i) {
+      if (out[i].id || !monitors.length) return;
+      var like = [which(function (m) { return fits(m, s); }), which(function (m) { return sameShape(m, s); }),
+        which(function () { return true; })];
+      var free = like.map(function (l) { return l.filter(function (k) { return !used[k]; }); });
+      var all = free.concat(like).filter(function (l) { return l.length; })[0];
+      var best = all.filter(function (k) { return monitors[k].id === s.monitor; })
+        .concat(all.filter(function (k) { return monitors[k].primary; }), all);
+      give(i, best[0], false);
+    });
+    shares.forEach(function (s, i) {
+      var list = sized(s) ? can(s) : [];
+      out[i].could = out[i].sure ? [out[i].id] : (list.length ? list : which(function () { return true; }))
+        .map(function (k) { return monitors[k].id; });
+    });
+    return out;
+  }
+
   var SW_ENCODER_RE = /openh264|libvpx|libaom|svt/i;
 
   // The most likely cause of laggy / blurry video, from hstats-shaped data s (the host's own figures
@@ -1832,6 +1958,9 @@
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
     rateLimit: rateLimit,
+    MAX_SCREENS: MAX_SCREENS,
+    screenSource: screenSource,
+    matchScreens: matchScreens,
     videoVerdict: videoVerdict,
     cleanText: cleanText,
     clamp: clamp,

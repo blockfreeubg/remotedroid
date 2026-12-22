@@ -39,6 +39,14 @@ hardware encoder before a viewer needs it (§16.4) and scales a picture of about
 (`RD.snapVideoScale`, §10, §16.5) · a lost connection is tried again after 0.3 s instead of 2 s (§4.8, §16.6) · the test suites run at the same time (§14) · no protocol version change, no change to a
 default setting, every fingerprint check stays as it was (§13).
 
+**Round 7 (several monitors; §17):** the broadcaster can share more than one screen at the same time (`#add-share`, one
+share dialog each) and every viewer switches between them by itself, live and in the same video call · optional messages
+`screens` (H→V) and `screen` (V→H), `m` on positions (§5) · `monitors`, `in.m`, `capture.src`, `monitor.auto` on the bridge (§6)
+· `RD.matchScreens`, `RD.screenSource` (§17.4) · `viewChanged()` and the menu item *Monitor* in the input module (§11a) · host.py
+notices monitors that are plugged in, unplugged or moved while it runs (§17.5) · no protocol version change; with one monitor
+nothing changes, except that *Share a different screen* keeps the viewers' calls and that the viewer's toolbar menus (also Quality) close
+with Escape and with a press on the video.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -66,7 +74,7 @@ tools/sync_common.py           common agent         (inlines sources into HTML b
                                 (each marker pair sits inside its own <script> element; everything between the
                                  markers is replaced verbatim; NEVER hand-edit between markers — edit the source)
 tests/js/rdcommon.test.mjs     common agent
-tests/vectors.json             common agent         (cross-language crypto vectors)
+tests/vectors.json             common agent         (cross-language test cases)
 host/host.py                   server agent         (entry point; may split into host/rdserver.py, host/rdworker.py)
 host/rdproto.py                server agent         (code helpers, input-event validation, constants)
 host/rdpower.py                server agent         (keeps the computer awake, turns its screen on; see §15)
@@ -259,7 +267,7 @@ ctl (reliable, ordered):
 | H→V | `{t:'denied', reason:'full'|'locked'|'bad-auth'|'timeout'|'protocol'|'kicked'|'version', retryAfter?}` then close |
 | H→V | `{t:'state', streaming, audio, control, gamepad, w, h}` (send after welcome and on any change; w/h = native capture size or 0; `control`/`gamepad` are the LIVE values the viewer uses — `welcome.features` only seeds them) |
 | V→H | `{t:'ping', id, ts}` → H→V `{t:'pong', id, ts, py}` (`py` true if it went through Python, see §6) |
-| V→H | `{t:'mb', b, d, x?, y?}` mouse button. b: 0 left,1 middle,2 right,3 back,4 forward (= DOM `button`). d: 1 down / 0 up. optional x,y ∈ [0,1] → move there first |
+| V→H | `{t:'mb', b, d, x?, y?}` mouse button. b: 0 left,1 middle,2 right,3 back,4 forward (= DOM `button`). d: 1 down / 0 up. optional x,y ∈ [0,1] → move there first; with them, round 7: optional `m` = `id` of the screen (`screens`) the position is on |
 | V→H | `{t:'k', c, d, r?}` physical key. c = DOM `KeyboardEvent.code` (/^[A-Za-z0-9]{1,32}$/). d 1/0. r:1 = auto-repeat |
 | V→H | `{t:'txt', s}` type unicode text (1..1000 UTF-16 units) |
 | V→H | `{t:'ws', dx, dy, n?}` wheel, DOM-pixel units (deltaMode 1 ×33.333, deltaMode 2 ×1000), +dy = scroll content down; clamp ±10000. `n:1` = the source looked like discrete mouse-wheel notches (deltaMode 1/2, or deltaMode 0 with a non-zero `wheelDeltaY`/`wheelDeltaX` that is a multiple of 120); gamepad right-stick scroll sends without `n`. macOS hosts use line units for `n:1` (100 px = 1 line) so line-based apps (GLFW, Java) get 1 line per notch |
@@ -270,10 +278,12 @@ ctl (reliable, ordered):
 | H→V | `{t:'hstats', codec, enc, hw, w, h, fps, cfps, kbps, tgt, max, bwe, qp, encMs, pacerMs, rtt, lim, path, hint}` optional (round 3): the broadcaster-side statistics of THIS viewer's video call, about once per second while that viewer has `statreq{on:true}` in effect and its video is live. Fields and validation in §10b. A viewer without it ignores it |
 | V→H | `{t:'wake'}` optional (round 4): turn the broadcaster computer's sleeping screen on (§15). Authenticated `ctl` only. Needs the same permission as input; otherwise ignored |
 | H→V | `{t:'power', display, locked, wake}` optional (round 4): `display` = `'on'`, `'off'` or `''` (unknown) and `locked` describe the broadcaster computer's screen; `wake` = THIS viewer may turn it on now. Sent after `state` as soon as something is known, then on every change (§15) |
+| H→V | `{t:'screens', list:[{id, name, w, h}], cur, more}` optional (round 7): the screens this viewer can choose from, in the order they were shared (at most 8; `id` = integer ≥ 1, never used twice by one page; `name` ≤ 64 characters), the one it gets (`cur`, 0 = none) and how many monitors of that computer are not shared (`more`). Sent after `state` once there is something to choose or to say, then on every change (§17.2) |
+| V→H | `{t:'screen', id, sc?}` optional (round 7): show me this screen from now on. `sc` as in `vq`, for the new screen, so that the encoder changes its size only once |
 | H→V | `{t:'bye', reason}` `'closing'` (page unload/reload — viewer auto-reconnects, §4.8), `'kicked'` (terminal), `'stopped'` (broadcaster turned off broadcasting — terminal) |
 
 rt (unordered, still reliable):
-| V→H | `{t:'mm', x, y, s}` absolute move, x,y ∈ [0,1] of the captured screen; `s` = increasing int seq; host drops s ≤ last seen |
+| V→H | `{t:'mm', x, y, s}` absolute move, x,y ∈ [0,1] of the captured screen; `s` = increasing int seq; host drops s ≤ last seen; round 7: optional `m` as for `mb` |
 | V→H | `{t:'mr', dx, dy}` relative move in host pixels (integers, clamp ±2000) |
 | V→H | `{t:'gp', i, s, b, lt, rt, a:[lx,ly,rx,ry]}` full gamepad state; i 0..3; s seq (drop stale); b = bitmask of Gamepad API *standard mapping* button indices 0..16; lt/rt ∈ [0,1]; axes ∈ [-1,1], +y = down (Gamepad API convention). Sent on change and as keepalive every 250 ms while passthrough active |
 
@@ -285,11 +295,14 @@ that viewer's control on, `config.settings.viewOnly` false, bridge connected. `g
 Python → page:
 * `{t:'config', v:1, code, norm, peerId, hostName, platform:'windows'|'macos'|'linux', version,
    input:{backend, ok, reason, mouse, keyboard, text}, gamepad:{ok, reason},
-   monitors:[{id, name, x, y, w, h, pxW, pxH, primary}], monitor:<id>,
+   monitors:[{id, name, x, y, w, h, pxW, pxH, primary, src?, placeholder?}], monitor:<id>,   (round 7: `src` §17.4; `placeholder:true` = stands in
+              for a list the system did not give, or not completely)
    settings:{maxViewers, viewOnly, allowGamepad, keepAwake}, power: null | {…} (the fields of `power` below),
    peerServer: null | {host, port, path, secure, key}, iceServers: null | [...],
    testMode: bool, viewerUrl: null | string}` — sent immediately after connect.
 * `{t:'monitor', id, auto}` selected control monitor (after `capture` auto-match or a `monitor` request).
+* `{t:'monitors', monitors:[…], monitor:<id>, auto}` (round 7): the computer's monitors changed (plugged in or out, moved, another
+  resolution). The fields are those of `config` and `monitor`. Looked at every 5 s, at every `capture`, and when the page asks.
 * `{t:'pong', v, id, ts}` reply to a forwarded ping AFTER it passed through the input worker queue.
 * `{t:'tick', now}` every 5 s.
 * `{t:'status', level:'info'|'warn'|'error', msg}`; `{t:'input', ok, reason}` when input backend health changes.
@@ -299,7 +312,8 @@ Python → page:
   Since round 5 host.py reports `awake` `'display'` or `'none'` only; `'system'` stays valid (the page has a text for it).
 
 Page → Python:
-* `{t:'in', v:<viewerPeerId>, e:<input message from §5 (mm mr mb k txt ws rel gp gpd)>}`
+* `{t:'in', v:<viewerPeerId>, e:<input message from §5 (mm mr mb k txt ws rel gp gpd)>, m?}` — `m` (round 7) = id of the monitor
+  that the position in `e` is on; without it: the selected control monitor. Unknown `m`: the position is dropped (§17.5).
 * `{t:'ping', v, id, ts}`
 * `{t:'viewer', v, ev:'join'|'leave', name?}` — on `leave` Python releases all keys/buttons held by that viewer,
   DROPS that viewer's still-queued input (e.g. the rest of a long paste) and unplugs its virtual pads. The page also
@@ -308,8 +322,9 @@ Page → Python:
   `join` at auth only for viewers whose control is on, on per-viewer control on, and for every control-on viewer
   after the WebSocket reconnected).
 * `{t:'control', on}` — off ⇒ Python releases everything and drops input until on.
-* `{t:'capture', w, h, surface}` — native capture size (read `getSettings()` BEFORE any downscale) → Python auto-picks monitor: exact pixel match (±2 px) → prefer primary → else aspect-ratio match → else primary; replies `monitor`.
-* `{t:'monitor', id}` — manual override.
+* `{t:'capture', w, h, surface, src?}` — `src` (round 7) = the browser's id of the captured screen, matched first (§17.4); native capture size (of a frame BEFORE any downscale, §17.4; 0 = not known) → Python auto-picks monitor: exact pixel match (±2 px) → prefer primary → else aspect-ratio match → else primary; replies `monitor`.
+* `{t:'monitor', id, auto?}` — manual override. `auto:true` (round 7): the page's own match, not a choice of the user (§17.4).
+* `{t:'monitors'}` (round 7): read the monitors again now. The answer is always a `monitors` message, changed or not.
 * `{t:'settings', allowGamepad?, keepAwake?}`.
 * `{t:'sharing', on}` — the page has a live capture or not; sent after `config` and on every change. Round 5: Python
   still validates and accepts it (it is not an unknown message), but what is held no longer depends on it (§15).
@@ -325,7 +340,7 @@ If the WS closes, Python releases everything and unplugs all pads. A new authent
   generate), `--port N` (default 47800; if busy try the next 20, then an OS-assigned port), `--no-browser`,
   `--normal-browser` (round 6: open the page as a tab of the user's own browser, §16.1),
   `--max-viewers N` (default 3, 1..10), `--view-only`, `--no-gamepad`, `--allow-sleep` (§15), `--backend auto|windows|macos|x11|uinput|null|recording`,
-  `--record-file PATH` (recording backend JSONL), `--peer-server URL` (e.g. `http://127.0.0.1:9000/rd`; parsed to
+  `--record-file PATH` (recording backend JSONL), `--record-monitors FILE.json` (round 7: its monitors, read again every time; §12), `--peer-server URL` (e.g. `http://127.0.0.1:9000/rd`; parsed to
   host/port/path/secure), `--peer-key KEY` (default `peerjs`; must match `/^[A-Za-z0-9._~-]{1,128}$/` like the
   viewer's key, because PeerJS puts it unescaped into URLs), `--ice-servers FILE.json`, `--viewer-url URL`
   (shown in the page with `#code=` link; when `--peer-server` is set the link also carries `?server=<url>&key=<k>`
@@ -722,7 +737,8 @@ RDInput.create({
   onModesChange,  // (modes) => void : core toolbar reflects modes
   actions,        // optional object of core callbacks for the controller menu; every member optional, missing ones
                   // hide their menu item: { disconnect(), toggleStats(), toggleFullscreen(),
-                  //   cycleQuality() → string (new preset label), qualityLabel() → string, statsOn() → boolean }
+                  //   cycleQuality() → string (new preset label), qualityLabel() → string, statsOn() → boolean,
+                  //   cycleScreen(), screenLabel() → string (round 7: '' = nothing to switch to, hides the item) }
 }) → controller {
   getModes()            → { mouseMode:'absolute'|'relative', touchMode:'trackpad'|'direct', gamepadMode:'mouse'|'pad' }
   setMouseMode(m, opts?) // 'relative' requests Pointer Lock (must be called from a user gesture); 'absolute' releases
@@ -738,6 +754,8 @@ RDInput.create({
   sendText(s)           // split into ≤1000-UTF-16-unit `txt` messages (never split a surrogate pair)
   releaseAll()          // release every locally-held key/button/sticky + send {t:'rel'} + `gpd` for active pads
   resetView()           // zoom 1×, pan 0
+  viewChanged()         // round 7: the video shows another screen now (§17.3): zoom 1×, releases everything held, and puts the
+                        //   pointer in the middle of the new screen before the next input that depends on where it is
   getContentRect()      → {left, top, width, height}  on-screen rect of the visible video content (letterbox + zoom aware)
   destroy()             // remove every listener, stop rAF loops, remove created DOM
   openMenu(), closeMenu(), isMenuOpen() → boolean   // the controller menu (also opened by the L3+R3 hold)
@@ -755,7 +773,7 @@ RDInput.uiNav({ root, isActive }) → { destroy() }
 ```
 **Controller menu** (rendered by the module as its own overlay inside `stage`, injected styles, high-contrast,
 TV-readable, also usable by mouse/touch): items in order — Resume · Gamepad: Mouse ⇄ Passthrough (only when available)
-· Keyboard · Tab · Alt+Tab · Win/Cmd · Escape · Enter · Quality: <label> (cycleQuality) · Stats: on/off · Fullscreen ·
+· Keyboard · Tab · Alt+Tab · Win/Cmd · Escape · Enter · Monitor: <name> (cycleScreen, round 7, only with several) · Quality: <label> (cycleQuality) · Stats: on/off · Fullscreen ·
 Disconnect (asks "press A again to confirm"). Navigation: D-pad/LS up/down (same repeat rules as uiNav), A select,
 B or L3+R3 again = close. While the menu is open the module sends NO input except what menu items send (only
 releases — key/button ups, `rel`, `gpd`, a neutral pad state — and text queued before it opened still go out, so
@@ -835,6 +853,14 @@ rate, max)), so the tests run the real `applyConstraints` path, but it never del
 Round 6 hooks (§16): `__rd.state().directSig` = this session's `rt`, video and audio are set up over `ctl` (`sig`);
 `__rdHost.state().fastWindow` = the page runs in host.py's own low-delay window (`fast=1` in the hash), `.encoderWarm` =
 `'ready'|'busy'|'off'`, and `directSig` on each authenticated viewer.
+
+Round 7 (§17): viewer.html `#tb-screen` (hidden while there is nothing to choose or to say) and `#screen-menu` (`.qopt[data-screen=id]`
+items, `.menu-note`); `__rd.state().screens` = the last `screens` message as `{list, cur, more}` or null. host.html `#add-share`, `#share-hint`,
+`#screens` (`.screen-row[data-screen=id]`, `select.screen-monitor`, `.screen-stop`); `__rdHost.state().screens` = `[{id, name, w, h,
+surface, src, monitor, sure, main}]` in the order they were shared, and `screen` (the id it gets) on each authenticated viewer. Test
+capture: every further one stands for the next monitor in `config.monitors` that isn't shared: it reports that monitor's size and `src`, has its
+shape, and one fixed colour each (red, green, blue, …) if there are several monitors. `--record-monitors FILE.json`: a list of `{id, name, x, y, w, h, pxW,
+pxH, primary, src}` instead of the single fake monitor; a test can change the file while host.py runs.
 
 RecordingBackend JSONL ops (pre-written in base.py): `move_abs{x,y}`, `move_rel{dx,dy}`, `button{button,down}`,
 `scroll{dx,dy,discrete}`, `key{code,down,repeat}`, `text{text}`, `gamepad{slot,state}`, `gamepad_remove{slot}`; its single fake
@@ -1084,3 +1110,110 @@ connection doesn't loop quickly. Everything else of §4 step 8 is unchanged (5 s
 
 The input path (0.1-0.3 ms), the pacer (at most 0.3 ms) and a WebCodecs viewer of our own (the low-delay window gets the same delay
 with the browser's own loss handling). A page can't make the capture, the encoder, the network or a screen's refresh faster.
+
+## 17. Several monitors (round 7: `screens` / `screen`, one share per monitor)
+
+A browser captures only what the person at the computer picks in its share dialog, one monitor per dialog and click. So the
+broadcaster shares each monitor once, and from then on every viewer chooses for itself which one it sees and controls, as often as it
+likes, without anybody at the broadcaster. Two viewers can look at different monitors at the same time.
+
+"Screen" below = one running share of the host page, normally a whole monitor. The **main screen** is the first one in the list: viewers
+that never chose get it, and so do older `viewer.html` pages. If it stops while others run, the next one becomes the main screen. Sharing ends with the
+last one.
+
+### 17.1 Broadcaster page
+
+* `#add-share` "Add another monitor": one more dialog, one more screen (at most 8). Shown while something is shared and not every
+  monitor is; also shown if the number of monitors isn't known (no host.py, or its list is only a `placeholder`, §6).
+* `#start-share`: "Start sharing"; with one screen "Share a different screen" (it takes the place of the old one, viewers stay in their
+  calls); hidden with two or more. `#stop-share`: "Stop sharing", with two or more "Stop all".
+* `#share-hint`: says how many monitors viewers can't see yet, and which button changes that.
+* `#screens` (two or more): one `.screen-row[data-screen=id]` each, with name, size and number of viewers, `select.screen-monitor`
+  (which monitor this is: automatic or chosen by hand) and `button.screen-stop`. `#monitor-select` is hidden then; with one screen it works as before.
+* A monitor that is already shared isn't added a second time: the page says so and stops the new share. Picked once more right after
+  that, it is added all the same, as a guess with a warning (no rule of §17.4 is safe on every system).
+* `#stop-share` also ends a share that was picked but is still being looked at (its first frame, host.py's list).
+* A choice in `#monitor-select` also counts for the next share, unless that one can't be the chosen monitor (`could`, §17.4; also if its
+  size is only known later). A choice in a row only says which of several shares is which, and ends with its share.
+* System audio is asked for only if none is running. If the share that carries it stops, another one that has some takes over.
+* Every screen is captured at the same rate (§10, "Capture frame rate"), so that a switch never restarts a capture: on macOS a
+  restart needs the permission of that share again.
+* What nobody watches is not encoded. On Windows and Linux Chrome also pauses the capture itself.
+
+### 17.2 `screens` and `screen`
+
+* `screens` is sent if there are two or more screens or `more` > 0, and after that whenever it differs from the last one sent.
+  `more` = the monitors of the computer minus the whole screens that are shared; 0 if it has only one or if the number isn't known.
+* The host answers a `screen` with `state` (`w`/`h` of the new screen) and `screens` (`cur`). An `id` that is gone: `screens` again. At most
+  10 at once, then 4 per second.
+* The choice is kept per `cid`, so a viewer that reconnects gets its screen again. If its screen stops, it gets the main one.
+* `name`: the monitor's name if the match is certain (§17.4), else "Screen N"; "Window" and "Browser tab" for those. Never twice the same.
+
+### 17.3 Switching
+
+The same call, the same connection, the same verified sender: `replaceTrack(null)`, encoder settings for the new screen,
+`replaceTrack(new track)`. So nothing is negotiated, the encoder starts right at the new size, and Chrome sends a frame of the new screen at once even if
+nothing moves on it. The media guard (§4.7) is not touched: before the fingerprint check the new track is only noted, and the check puts back whichever
+is wanted by then.
+
+Positions: an `mm`, and an `mb` with x/y, carry `m`, the screen the viewer sees. The host page maps them to that screen's monitor, even
+if they arrive after a switch. If that screen is gone, `mm` and presses are dropped and releases go on without their position. The same
+for a shared window or tab that is not the main screen: a position in it belongs to no known place.
+
+`mr`, `ws` and a press without x/y happen where the pointer is, and all viewers share that one. So the host page remembers where it is: the last
+position it passed on, plus the relative movement since then (exact on macOS, an estimate where the system accelerates it). If that isn't on the monitor
+this viewer sees, an `mm` goes first: to where this viewer had the pointer last on its screen, or to the middle. In a window or tab that isn't the main screen, `ws` and presses without x/y only count once the viewer has moved the pointer there with
+`mr`, i.e. by sight.
+
+If a screen stops or is replaced, the host page drops `mr`, `ws` and presses without x/y for 500 ms from every viewer that looked at it: they
+were on their way and meant for that screen, and would now happen on another one. Releases pass.
+
+Viewer, when `cur` changes: zoom back to 1, everything held is released (`RDInput` `viewChanged()`), and the pointer goes to the middle of
+the new screen before the next relative move, wheel step or press without a position (never by itself: who only watches doesn't move
+the mouse of that computer). If the viewer had not asked for the change, pointer input is held back for 500 ms: that click was meant for the
+picture before it.
+
+### 17.4 Which monitor is it? (`RD.matchScreens`)
+
+The first of these rules that fits any monitor decides:
+1. chosen by hand;
+2. a running share whose size is the same as at its last match stays on that monitor, as certain as it was then. The list may change (a monitor is
+   plugged in, or has another resolution now), but a share doesn't move to another monitor because of that. A choice by hand opens all
+   automatic matches again;
+3. `src`: Chrome names the track of a whole screen `screen:<n>:<m>`. On Windows `n` is the index for `EnumDisplayDevicesW`, on X11 the
+   atom of the RandR monitor name; host.py reports the same number as `src`. **Not on macOS**: Chrome uses Apple's share dialog there and `n` only
+   counts the dialogs (the label then has a fourth part, which `RD.screenSource` refuses);
+4. the exact size in pixels (±2). Certain if only one of the monitors that it could be (`could`) is left that isn't another share's for
+   certain. Only a guess if the list is a `placeholder`, or if the share has a `src` that none of host.py's monitors has (Wayland: the number is a counter, and
+   host.py may read scaled sizes there);
+5. the same shape (1 %); 6. any. Both are guesses.
+
+A guess takes a monitor that no other share has, even one that fits less; among those the one it had before, then the primary one, then the first one. It
+is always shown as a warning, and the person can choose by hand. The result per share is `{id, sure, could, taken}`.
+* `could` = the monitors it can be: those of its size, plus those it could be at its last match if its size is the same since then (a capture on a Mac
+  keeps its size when its monitor gets another resolution). All of them if sizes prove nothing or none fits. This is not the same as `id`: a share whose own
+  monitor was taken by a wrong choice gets another one for the time being, and its own one again once that is free.
+* `taken` = every monitor it can be is another share's for certain, so it is a second share of the same one (§17.1). A choice by hand that the size
+  speaks against doesn't count for that.
+
+So a share that is called certain is right, whatever was shared, stopped, plugged in or changed before (a unit test tries all sequences of five steps).
+Two exceptions can't be noticed: a wrong choice by hand, and one of two equal monitors that is shared twice.
+
+**The size must be that of a frame.** Before the first frame, and again after every `applyConstraints()` until the next one, Chrome's
+`getSettings()` reports the size that was asked for, i.e. the largest width and height of all monitors. (With a 3024×1964 and a 1920×1080 display
+the second one would pass for the first.) So the page attaches a receiver of its own for a moment, which makes Chrome send a frame even if nothing
+moves, and takes its size; until then it keeps the size it knows, and it believes `getSettings()` again once that says the same as a frame. The receiver
+is a `MediaStreamTrackProcessor` (a frame after about 0.1 s), and a `<video>` only where there is none: while the encoder is being warmed up,
+that one waits for 1.4 s and more. Without a frame within 1.5 s the size counts as unknown (a guess, never `taken`), and is asked for again every 2 s.
+Before a share is matched for the first time, or after its size has changed, host.py reads the monitors again (`monitors`, §6).
+
+For one share alone host.py's `capture` answer is the same;
+with several monitors the page sends its own result right behind the report (`monitor {id, auto:true}`), because the other shares can change it.
+
+### 17.5 host.py
+
+* The monitors are read again every 5 s. If they changed: `monitors` to the page, and the input worker gets the new position of the selected one (before, a monitor
+  that moved made every click land in the wrong place until the next share). A list that is only a placeholder (all displays asleep) is
+  ignored if a real one is known.
+* `monitors` from the page: read now, and answered in any case (§6).
+* `in` with `m`: that monitor is used for this one event. An unknown one: `mm` and presses are dropped, a release loses its x/y.

@@ -391,3 +391,7 @@ def parse_capture(msg: Dict[str, Any]) -> Optional[Tuple[int, int, str]]:
     surface = msg.get("surface")
     surface_s = surface if isinstance(surface, str) and len(surface) <= 32 else ""
     return w_i, h_i, surface_s
+
+
+def is_monitor_id(v: Any) -> bool:
+    return isinstance(v, str) and 0 < len(v) <= 256

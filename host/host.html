@@ -68,6 +68,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   border-radius: 10px; user-select: all; word-break: break-all; }
 .link { word-break: break-all; color: #9cc0ff; font-size: 13px; }
 #capture-info { margin: 10px 0 0; font-size: 13px; }
+#share-hint { margin: 10px 0 0; font-size: 13px; color: #cfe0ff; }
+#share-hint.warn { color: #ffd08a; }
+#screens { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 10px 0; }
+.screen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 11px;
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
+.screen-row .s-info { flex: 1 1 140px; min-width: 0; }
+.screen-row .s-name { font-weight: 600; overflow-wrap: anywhere; }
+.screen-row select { flex: 1 1 100%; font-size: 13px; padding: 5px 8px; }
 #viewers { display: grid; gap: 8px; }
 .viewer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 12px;
   background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
@@ -131,10 +139,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     <section class="card" aria-labelledby="h-share">
       <h2 id="h-share">Screen sharing</h2>
       <div class="row">
+        <button type="button" id="add-share" hidden>Add another monitor</button>
         <button type="button" id="start-share" class="primary">Start sharing</button>
         <button type="button" id="stop-share" disabled>Stop sharing</button>
       </div>
+      <p id="share-hint" role="status" hidden></p>
       <div id="capture-info" class="muted">Not sharing.</div>
+      <div id="screens" hidden></div>
       <label class="check" id="keep-awake-label"><input type="checkbox" id="keep-awake" checked disabled> Keep this computer and its screen awake while RemoteDroid runs</label>
       <div id="power-info" class="muted small" style="margin-top:4px"></div>
       <label class="field"><span>Audio</span>
@@ -147,7 +158,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         <button type="button" id="audio-refresh" class="slim">Find audio inputs</button>
         <span class="muted small">e.g. BlackHole, VB-Cable, Stereo Mix, PulseAudio monitor</span>
       </div>
-      <label class="field"><span>Control screen</span>
+      <label class="field" id="monitor-field"><span>Control screen</span>
         <select id="monitor-select" disabled></select>
       </label>
       <div id="monitor-note" class="muted small" style="margin-top:4px"></div>
@@ -276,6 +287,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   var VIDEO_CODECS = ['auto', 'H264', 'VP8', 'VP9', 'AV1'];
   var AUTO_CODEC_ORDER = ['H264', 'VP8', 'VP9', 'AV1'];
   var MAX_SAFE_INT = 9007199254740991;
+  var MAX_SCREENS = 8;            // shared at the same time (SPEC section 17)
+  var MAX_SCREEN_ID = 1000000000;
 
   // ---------------------------------------------------------------------------------------------
   // Small helpers
@@ -1644,6 +1657,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return { t: 'sig', type: m.type, payload: r };
   }
 
+  // m (optional) on a position: the shared screen it is on (SPEC section 17). Copies it to r; null if it is not an id.
+  function onScreen(m, r) {
+    if (absent(m.m)) return r;
+    if (!isInt(m.m, 1, MAX_SCREEN_ID)) return null;
+    r.m = m.m;
+    return r;
+  }
+
   var VIEWER_VALIDATORS = {
     // ---- ctl ----
     // v === PROTO: {t, v, vn, cid, name?, sig?}. Any other numeric v: {t, v, versionMismatch: true} (nothing
@@ -1669,8 +1690,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       var d = flag01(m.d);
       if (!isInt(m.b, 0, 4) || d < 0) return null;
       var r = { t: 'mb', b: m.b, d: d };
-      if (isNum(m.x) && isNum(m.y)) { r.x = clamp(m.x, 0, 1); r.y = clamp(m.y, 0, 1); }
-      return r;
+      if (!isNum(m.x) || !isNum(m.y)) return r;
+      r.x = clamp(m.x, 0, 1);
+      r.y = clamp(m.y, 0, 1);
+      return onScreen(m, r);
     },
     k: function (m) {
       var d = flag01(m.d);
@@ -1718,6 +1741,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
+    screen: function (m) {
+      var sc = optNum(m.sc, 1, 8);
+      if (!isInt(m.id, 1, MAX_SCREEN_ID) || sc.bad) return null;
+      var r = { t: 'screen', id: m.id };
+      if (!sc.skip) r.sc = sc.value;
+      return r;
+    },
     // Turn the broadcaster computer's sleeping screen on (SPEC section 15). The host decides whether this viewer may.
     wake: function () {
       return { t: 'wake' };
@@ -1728,7 +1759,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // ---- rt (also accepted on ctl) ----
     mm: function (m) {
       if (!isNum(m.x) || !isNum(m.y) || !isInt(m.s, 0, MAX_SAFE_INT)) return null;
-      return { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s };
+      return onScreen(m, { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s });
     },
     mr: function (m) {
       var dx = optNum(m.dx, -2000, 2000), dy = optNum(m.dy, -2000, 2000);
@@ -1823,6 +1854,18 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+    },
+    // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
+    screens: function (m) {
+      if (!Array.isArray(m.list)) return null;
+      var r = { t: 'screens', list: [], cur: 0, more: isInt(m.more, 0, 99) ? m.more : 0 }, ids = [];
+      m.list.slice(0, MAX_SCREENS).forEach(function (s) {
+        if (!isObj(s) || !isInt(s.id, 1, MAX_SCREEN_ID) || ids.indexOf(s.id) >= 0) return;
+        ids.push(s.id);
+        r.list.push({ id: s.id, name: cleanText(s.name, 64) || 'Screen ' + ids.length, w: dimension(s.w), h: dimension(s.h) });
+      });
+      if (ids.indexOf(m.cur) >= 0) r.cur = m.cur;
+      return r;
     },
     pong: function (m) {
       return (isPingId(m.id) && isNum(m.ts)) ? { t: 'pong', id: m.id, ts: m.ts, py: m.py === true } : null;
@@ -1963,6 +2006,100 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Several monitors (SPEC section 17)
+
+  // Chrome's number of a captured whole screen, from the label of its video track ('screen:<n>:<m>'); '' if there is
+  // none that host.py's list could know: with Apple's share dialog (four parts) <n> only counts the dialogs.
+  function screenSource(label) {
+    var m = /^screen:(-?\d{1,20}):-?\d{1,20}$/.exec(typeof label === 'string' ? label : '');
+    return m ? m[1] : '';
+  }
+
+  // Which monitor does each share show? monitors: host.py's list ({id, pxW, pxH, primary, src?, placeholder?});
+  // shares: [{w, h, src?, manual?, monitor?, sure?, could?, same?}] (whole screens in the order they were shared; w x h =
+  // native size, 0 = not known; manual = id of the monitor chosen by hand; monitor, sure and could = the last result;
+  // same = the size has not changed since then).
+  // -> for each share {id: monitor id or '', sure: certain or only a guess, could: ids of the monitors it can be, taken:
+  // true = whichever monitor it can be is certainly another share's already}.
+  function matchScreens(monitors, shares) {
+    var certain = [], used = [], shown = []; // shown: certain, and no choice by hand that the size speaks against
+    var known = monitors.length > 0 && !monitors.some(function (m) { return m.placeholder; }); // the list is complete
+    var out = shares.map(function () { return { id: '', sure: false, taken: false }; });
+    function which(test) {
+      return monitors.map(function (m, k) { return k; }).filter(function (k) { return test(monitors[k]); });
+    }
+    function give(i, k, sure, doubt) {
+      out[i].id = monitors[k].id;
+      out[i].sure = sure;
+      used[k] = true;
+      if (sure) certain[k] = true;
+      if (sure && !doubt) shown[k] = true;
+    }
+    function fits(m, s) { return s.w > 0 && s.h > 0 && Math.abs(m.pxW - s.w) <= 2 && Math.abs(m.pxH - s.h) <= 2; }
+    function sameShape(m, s) {
+      return s.w > 0 && s.h > 0 && m.pxH > 0 && Math.abs(m.pxW / m.pxH - s.w / s.h) <= 0.01 * s.w / s.h;
+    }
+    function before(s) { return which(function (m) { return !!s.same && m.id === s.monitor; }); }
+    // Sizes prove nothing if the list is a stand-in, or if the browser's number is none of host.py's: then they look at the
+    // screens in different ways (Wayland), sizes included.
+    function sized(s) { return known && !(s.src && monitors.some(function (m) { return m.src; })); }
+    // The monitors of its size, and those that a running share could be before: a capture may keep its size when its
+    // monitor gets another resolution.
+    function can(s) {
+      return which(function (m) { return fits(m, s) || (!!s.same && (s.could || [s.monitor]).indexOf(m.id) >= 0); });
+    }
+
+    shares.forEach(function (s, i) {
+      var k = s.manual ? which(function (m) { return m.id === s.manual; }) : [];
+      if (k.length) give(i, k[0], true, !fits(monitors[k[0]], s));
+    });
+    // A running share stays on its monitor, whatever happens to the list: monitors come and go and change their resolution.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && s.sure && k.length && !certain[k[0]]) give(i, k[0], true);
+    });
+    shares.forEach(function (s, i) {
+      if (!s.src) return;
+      out[i].taken = shares.some(function (o, j) { return j < i && o.src === s.src; });
+      var k = which(function (m) { return m.src === s.src; });
+      if (k.length && !out[i].id) give(i, k[0], true);
+    });
+    // The size is certain when only one monitor of that size is left, which can settle the next share in turn.
+    for (var again = true; again;) {
+      again = false;
+      shares.forEach(function (s, i) {
+        if (out[i].id || out[i].taken || !sized(s)) return;
+        var all = can(s), left = all.filter(function (k) { return !certain[k]; });
+        if (all.length && all.every(function (k) { return shown[k]; })) out[i].taken = true;
+        if (left.length !== 1 || !fits(monitors[left[0]], s)) return;
+        give(i, left[0], true);
+        again = true;
+      });
+    }
+    // Guesses: the same one as before, else the monitor that is most like it, one that no other share has if possible.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && k.length && !used[k[0]]) give(i, k[0], false);
+    });
+    shares.forEach(function (s, i) {
+      if (out[i].id || !monitors.length) return;
+      var like = [which(function (m) { return fits(m, s); }), which(function (m) { return sameShape(m, s); }),
+        which(function () { return true; })];
+      var free = like.map(function (l) { return l.filter(function (k) { return !used[k]; }); });
+      var all = free.concat(like).filter(function (l) { return l.length; })[0];
+      var best = all.filter(function (k) { return monitors[k].id === s.monitor; })
+        .concat(all.filter(function (k) { return monitors[k].primary; }), all);
+      give(i, best[0], false);
+    });
+    shares.forEach(function (s, i) {
+      var list = sized(s) ? can(s) : [];
+      out[i].could = out[i].sure ? [out[i].id] : (list.length ? list : which(function () { return true; }))
+        .map(function (k) { return monitors[k].id; });
+    });
+    return out;
+  }
+
   var SW_ENCODER_RE = /openh264|libvpx|libaom|svt/i;
 
   // The most likely cause of laggy / blurry video, from hstats-shaped data s (the host's own figures
@@ -2060,6 +2197,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
     rateLimit: rateLimit,
+    MAX_SCREENS: MAX_SCREENS,
+    screenSource: screenSource,
+    matchScreens: matchScreens,
     videoVerdict: videoVerdict,
     cleanText: cleanText,
     clamp: clamp,
@@ -2098,7 +2238,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // page's auto-reconnects; SPEC 5). A kicked viewer page is refused for this long. Anyone who has the code can
   // still join from a newly loaded viewer page: only a new code keeps someone out for good.
   const KICK_BLOCK_MS = 10 * 60 * 1000;
-  const MAX_REMEMBERED_CIDS = 512;      // "control off" decisions kept (oldest forgotten first)
+  const MAX_REMEMBERED_CIDS = 512;      // "control off" decisions and chosen screens kept (oldest forgotten first)
   const RT_VERIFY_MS = 5000;            // an open rt must show its DTLS fingerprint within this
   // The page's DTLS certificate (SPEC 3) expires (Chrome: 30 days). It is renewed (new certificate + new Peer;
   // viewers reconnect) once less than CERT_RENEW_MS is left (but not before half of its lifetime), preferably
@@ -2131,6 +2271,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   const AUDIO_MAX_BITRATE = 128000;
   const CAPTURE_FPS_MAX = 120;          // the fastest capture a viewer can ask for (vq.fps, e.g. a 120 fps gaming preset)
   const CAPTURE_FPS_LOWER_MS = 5000;    // a lower capture rate waits this long (viewer reconnects, preset switches)
+  const SCREEN_BURST = 10;              // screen changes one viewer may ask for at once ...
+  const SCREEN_PER_S = 4;               // ... and per second after that
+  const FRAME_WAIT_MS = 1500;           // a new share waits this long for its first frame, which tells its size
+  const MONITORS_WAIT_MS = 1000;        // ... and this long for host.py to read the monitors again (freshMonitors)
+  const SCREEN_HOLD_MS = 500;           // the same as in viewer.html (holdInput)
+  const ENDED_WAIT_MS = 150;            // shares that end within this time are dealt with together
+  const TEST_COLORS = ['#c01818', '#189818', '#1838d0', '#a89800', '#a018a0', '#109898', '#c86010', '#606060'];
   const STATS_INTERVAL_MS = 1000;       // per-viewer video getStats sampling (viewer rows + hstats)
   const VERDICT_LOG_SAMPLES = 3;        // a video problem must persist this many samples before it is logged
   const VERDICT_LOG_MS = 5 * 60 * 1000; // ... and is logged at most this often per viewer and problem
@@ -2251,18 +2398,26 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     failures: [], lockLevel: 0, lockedUntil: 0,
     // Per-viewer decisions that must survive a reconnect (a viewer gets a new peer id on every attempt, but keeps
     // its cid): kicked: cid -> until; revokedCids: cids whose control is off.
-    kicked: new Map(), revokedCids: new Set(),
+    // screenOf: cid -> id of the screen it chose.
+    kicked: new Map(), revokedCids: new Set(), screenOf: new Map(),
     // DTLS certificate (SPEC 3): cert = the RTCCertificate every RTCPeerConnection of the current Peer uses;
     // certFp = its canonical fingerprint (or null if the browser does not tell); certState: 'pending' | 'ready' |
     // 'failed'; certBornAt: when it was made; certRenewing / certRetryAt: renewal in flight / next renewal try.
     cert: null, certFp: null, certState: 'pending', certBornAt: 0, certRenewing: false, certRetryAt: 0,
-    // media
-    capture: null, starting: false, audioTrack: null, audioDevTrack: null, audioSeq: 0, lastCapturePoll: 0,
-    savedAudioDevice: null,
-    // controls (monitor/monitorAuto: host.py's current control screen; manualMonitor: the user's own choice, or
-    // null for automatic. host.py starts on the primary screen in automatic mode.)
+    // media. caps: the running shares in the order they were shared, one per screen (SPEC 17); capture: the first of
+    // them, the main screen (null: nothing is shared). starting: '' | 'start' | 'add' (a share dialog is open).
+    caps: [], capture: null, lastScreenId: 0, starting: '', shareNote: '',
+    endedTimer: 0, audioTrack: null, audioDevTrack: null, audioSeq: 0, lastCapturePoll: 0, savedAudioDevice: null,
+    // stops: how often somebody pressed Stop; refused: the monitor a share was just refused for (onCaptureStream).
+    stops: 0, refused: '',
+    // controls (monitor/monitorAuto: host.py's current control screen; manualMonitor: the user's own choice for the
+    // main screen, or null for automatic. host.py starts on the primary screen in automatic mode. monitorTold: the
+    // last choice sent to it, see syncControlMonitor; monitors: its last 'monitors' message; manualForShare: the choice
+    // told several shared screens apart, so it ends with that share; pointer: where the mouse pointer was last, as far as
+    // this page knows: {mon, x, y}, null = nobody has sent a position yet.)
     allowControl: true, allowGamepad: false, monitor: null, monitorAuto: true, manualMonitor: null, monitorLogKey: '',
-    monitorMsgSeq: 0, monitorMismatchAt: 0,
+    monitorMsgSeq: 0, monitorMismatchAt: 0, monitorTold: '', monitors: null, monitorsAsked: [], matchNoted: '',
+    manualForShare: false, pointer: null,
     // sleep and wake (SPEC 15). power: host.py's last news about this computer's screen {display: 'on'|'off'|'',
     // locked, canWake, awake: 'none'|'system'|'display', reason, resumes, slept}, null = none. resumes: the last
     // power.resumes this page has dealt with. shareEndedAt: when the browser ended the share by itself; shareLost: it
@@ -2413,6 +2568,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     switch (m.t) {
       case 'config': handleConfig(m, ws); break;
       case 'monitor': handleMonitorMsg(m); break;
+      case 'monitors': handleMonitorsMsg(m); break;
       case 'pong': handlePyPong(m); break;
       case 'tick': housekeeping(); peerHeartbeat(); break;
       case 'status': handleStatusMsg(m); break;
@@ -2420,6 +2576,25 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'power': handlePower(m); break;
       default: break;
     }
+  }
+
+  function parseMonitors(list) {
+    const monitors = [];
+    for (const x of Array.isArray(list) ? list.slice(0, 32) : []) {
+      if (!isObj(x) || (typeof x.id !== 'string' && !isNum(x.id))) continue;
+      // Pixel size as host.py's pick_monitor sees it (pxW/pxH when set, else w/h).
+      monitors.push({
+        id: String(x.id), name: RD.cleanText(x.name, 64),
+        pxW: isNum(x.pxW) && x.pxW > 0 ? x.pxW : (isNum(x.w) ? x.w : 0),
+        pxH: isNum(x.pxH) && x.pxH > 0 ? x.pxH : (isNum(x.h) ? x.h : 0),
+        x: isNum(x.x) ? x.x : 0, y: isNum(x.y) ? x.y : 0,          // (only to notice that it was moved)
+        w: isNum(x.w) ? x.w : 0, h: isNum(x.h) ? x.h : 0,          // in the units of the mouse (placeInput)
+        primary: x.primary === true,
+        src: typeof x.src === 'string' ? x.src.slice(0, 32) : '', // the browser's number of this screen
+        placeholder: x.placeholder === true                        // the system did not tell (all) its monitors
+      });
+    }
+    return monitors;
   }
 
   function parseConfig(m) {
@@ -2430,19 +2605,6 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const inp = isObj(m.input) ? m.input : {};
     const gp = isObj(m.gamepad) ? m.gamepad : {};
     const st = isObj(m.settings) ? m.settings : {};
-    const monitors = [];
-    if (Array.isArray(m.monitors)) {
-      for (const x of m.monitors.slice(0, 32)) {
-        if (!isObj(x) || (typeof x.id !== 'string' && !isNum(x.id))) continue;
-        // Pixel size as host.py's pick_monitor sees it (pxW/pxH when set, else w/h).
-        monitors.push({
-          id: String(x.id), name: RD.cleanText(x.name, 64),
-          pxW: isNum(x.pxW) && x.pxW > 0 ? x.pxW : (isNum(x.w) ? x.w : 0),
-          pxH: isNum(x.pxH) && x.pxH > 0 ? x.pxH : (isNum(x.h) ? x.h : 0),
-          primary: x.primary === true
-        });
-      }
-    }
     let peerServer = null;
     const ps = m.peerServer;
     if (isObj(ps) && typeof ps.host === 'string' && ps.host) {
@@ -2472,7 +2634,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         mouse: inp.mouse !== false, keyboard: inp.keyboard !== false, text: inp.text !== false
       },
       gamepad: { ok: gp.ok === true, reason: typeof gp.reason === 'string' ? gp.reason.slice(0, 600) : '' },
-      monitors: monitors,
+      monitors: parseMonitors(m.monitors),
       monitor: (typeof m.monitor === 'string' || isNum(m.monitor)) ? String(m.monitor) : null,
       settings: {
         maxViewers: Number.isInteger(st.maxViewers) ? clamp(st.maxViewers, 1, 10) : 3,
@@ -2497,6 +2659,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const seq = ++S.configSeq;
     const monSeq = S.monitorMsgSeq; // a 'monitor' message handled while keys are derived is newer than cfg.monitor
     const powerSeq = S.powerSeq;    // the same for 'power'
+    S.monitors = null;              // ... and for 'monitors'
     let keys = (S.keys && S.keys.norm === cfg.norm) ? S.keys : null;
     if (!keys) {
       try {
@@ -2534,10 +2697,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (S.powerSeq === powerSeq) S.power = cfg.power;
     if (!cfg.gamepad.ok) S.allowGamepad = false;
     if (S.monitorMsgSeq === monSeq) S.monitor = cfg.monitor;
-    if (S.manualMonitor !== null && !cfg.monitors.some((m) => m.id === S.manualMonitor)) {
-      log('The control screen you chose is no longer available; the control screen is automatic again.', 'warn');
-      S.manualMonitor = null;
-    }
+    if (S.monitors) cfg.monitors = S.monitors;
+    dropGoneChoices();
     S.monitorMismatchAt = 0;
     noteMonitorMismatch();
     // (Re)announce page state to this host.py connection.
@@ -2545,7 +2706,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     bridgeSend({ t: 'settings', allowGamepad: S.allowGamepad, keepAwake: S.keepAwake });
     bridgeSend({ t: 'sharing', on: !!S.capture });
     for (const v of S.viewers.values()) if (v.control) sendJoin(v); // control off = 'left' for host.py (SPEC 6)
-    if (S.capture && !S.capture.reported) reportCapture(); // re-sends a manual screen choice after it
+    if (S.capture) screensChanged(); // reports it, and re-sends a manual screen choice after it
     else if (S.manualMonitor !== null && S.manualMonitor !== S.monitor) bridgeSend({ t: 'monitor', id: S.manualMonitor });
     log('Connected to host.py' + (cfg.version ? ' ' + cfg.version : '') + ' on "' + cfg.hostName + '" (' + cfg.platform +
       '); input backend: ' + cfg.input.backend + (cfg.input.ok ? '' : ' (not available)'));
@@ -2569,8 +2730,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.monitorAuto = m.auto === true;
     // host.py answers every capture report with an automatic match; while the user has chosen a screen,
     // reportCapture() re-sends that choice right behind the report, so this match is overridden at once.
+    // The same for the page's own match, when the other shares lead to another one (syncControlMonitor).
+    const cap = S.capture;
+    const passing = S.monitorAuto && (manualMonitorValid() || !!(cap && cap.mon && cap.mon !== S.monitor));
     const logKey = S.monitor + '|' + S.monitorAuto;
-    if (!(S.monitorAuto && manualMonitorValid()) && logKey !== S.monitorLogKey) {
+    if (!passing && S.caps.length < 2 && logKey !== S.monitorLogKey) {
       S.monitorLogKey = logKey;
       const mon = S.config ? S.config.monitors.find((x) => x.id === S.monitor) : null;
       log('Control screen: ' + (mon ? monitorText(mon) : S.monitor) + (S.monitorAuto ? ' (matched automatically)' : ''));
@@ -2578,6 +2742,47 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     noteMonitorMismatch();
     renderMonitors();
     updateWarnings();
+  }
+
+  // host.py read the monitors: because this page asked for it (freshMonitors), or because something changed (one was
+  // plugged in, unplugged or moved, or has another resolution).
+  function handleMonitorsMsg(m) {
+    const was = S.config && JSON.stringify(S.config.monitors);
+    S.monitors = parseMonitors(m.monitors);
+    if (typeof m.monitor === 'string' || isNum(m.monitor)) {
+      S.monitorMsgSeq++;
+      S.monitor = String(m.monitor);
+      S.monitorAuto = m.auto === true;
+    }
+    if (!S.config) return; // handleConfig() takes them over
+    S.config.monitors = S.monitors;
+    if (JSON.stringify(S.monitors) !== was) {
+      log('The monitors of this computer changed: ' + S.monitors.map(monitorText).join(', ') + '.');
+      dropGoneChoices();
+      S.monitorTold = '';
+      pollCaptureSizes();
+      screensChanged();
+    }
+    for (const done of S.monitorsAsked.splice(0)) done();
+  }
+
+  // A share is matched with the monitors there are now, not with a list from before one was plugged in.
+  function freshMonitors() {
+    if (!S.bridgeReady || !bridgeSend({ t: 'monitors' })) return Promise.resolve();
+    return new Promise((done) => {
+      S.monitorsAsked.push(done);
+      setTimeout(done, MONITORS_WAIT_MS);
+    });
+  }
+
+  // Monitors chosen by hand that are gone: automatic again.
+  function dropGoneChoices() {
+    const gone = (id) => id !== null && !S.config.monitors.some((m) => m.id === id);
+    if (gone(S.manualMonitor)) {
+      log('The control screen you chose is no longer available; the control screen is automatic again.', 'warn');
+      S.manualMonitor = null;
+    }
+    for (const c of S.caps) if (gone(c.manual)) c.manual = null;
   }
 
   // When host.py ends up on another screen than the one the user chose (e.g. that screen was unplugged, and
@@ -3330,11 +3535,16 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       // them (an older viewer.html), so its connections are set up through the signaling server.
       sig: p.sig ? { ctlId: p.conn.connectionId, send: (m) => sendConn(p.conn, m) } : null,
       sigRate: RD.rateLimit(SIG_BURST, SIG_PER_S),
+      // screen: id of the screen it chose (0: none, it gets the main one); lastScreens: the last list it was sent
+      screen: S.screenOf.get(p.cid) || 0, screenRate: RD.rateLimit(SCREEN_BURST, SCREEN_PER_S), screenLoggedAt: 0, lastScreens: '',
       joinedAt: now(), lastMsg: now(), lastState: '',
       lastPower: JSON.stringify({ t: 'power', display: '', locked: false, wake: false }), wakeAt: 0,
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
-      tuning: { video: false, audio: false }, tuneAgain: { video: false, audio: false },
+      tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
       vq: {}, mmSeq: -1, gpSeq: [-1, -1, -1, -1], pads: new Set(), pings: new Map(),
+      // pointer: where it had the pointer last {screen, x, y}; steers: the window in which it moves the pointer by sight;
+      // heldUntil: until then nothing without a position counts (placeInput, holdInput)
+      pointer: null, steers: 0, heldUntil: 0,
       // Video diagnostics: statreq = the viewer asked for hstats; vstats = the last sample (hstats fields) of its
       // live video call; vverdict = RD.videoVerdict(vstats); vlog = per-problem log bookkeeping.
       statreq: false, vstats: null, vverdict: null, vlog: { code: '', n: 0, at: {} },
@@ -3408,6 +3618,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     switch (m.t) {
       case 'ping': handlePing(v, m); break;
       case 'vq': handleVq(v, m); break;
+      case 'screen': handleScreen(v, m); break;
       case 'statreq': handleStatReq(v, m); break;
       case 'wake': handleWake(v); break;
       case 'sig': if (directTo(v) && v.sigRate(now())) S.direct.receive(v.id, m); break; // too many: dropped
@@ -3433,7 +3644,58 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if ((e.t === 'gp' || e.t === 'gpd') && !gamepadAvailable()) return;
     if (e.t === 'gp') v.pads.add(e.i);
     else if (e.t === 'gpd') v.pads.delete(e.i);
-    bridgeSend({ t: 'in', v: v.id, e: e }); // unchanged, incl. ws.n and gpd.s (host.py validates again)
+    const msg = { t: 'in', v: v.id, e: e }; // unchanged, incl. ws.n and gpd.s (host.py validates again)
+    if (placeInput(v, e, msg)) bridgeSend(msg);
+  }
+
+  // Where an event happens (SPEC 17.3). False: nowhere, it is dropped.
+  function placeInput(v, e, msg) {
+    if (isNum(e.x)) return placeOnMonitor(v, e, msg);
+    if (e.t !== 'mr' && e.t !== 'ws' && !(e.t === 'mb' && e.d)) return true;
+    // Without a position it happens where the pointer is. All viewers share that one, and somebody may have left it on a
+    // monitor that this viewer does not see: then it goes back to where this viewer had it.
+    if (now() < v.heldUntil) return false;
+    const cap = capFor(v), mon = monitorOf(cap), on = (S.pointer && S.pointer.mon) || monitorOf(S.capture);
+    if (cap && cap !== S.capture && !mon) {
+      // A window next to real screens: nobody knows where it is, but who moves the pointer in it sees where that goes.
+      if (e.t === 'mr') v.steers = cap.id;
+      return v.steers === cap.id;
+    }
+    if (mon && on && mon !== on) {
+      const at = v.pointer && v.pointer.screen === cap.id ? v.pointer : { x: 0.5, y: 0.5 };
+      const move = { t: 'in', v: v.id, e: { t: 'mm', x: at.x, y: at.y } };
+      if (cap !== S.capture) move.m = mon;
+      if (bridgeSend(move)) S.pointer = { mon: mon, x: at.x, y: at.y };
+    }
+    if (mon && S.pointer && S.pointer.mon === mon) {
+      const m = e.t === 'mr' ? knownMonitors().find((x) => x.id === mon) : null;
+      if (m && m.w > 0 && m.h > 0) {
+        S.pointer = { mon: mon, x: clamp(S.pointer.x + e.dx / m.w, 0, 1), y: clamp(S.pointer.y + e.dy / m.h, 0, 1) };
+      }
+      v.pointer = { screen: cap.id, x: S.pointer.x, y: S.pointer.y };
+    }
+    return true;
+  }
+
+  // A position belongs to the screen the viewer sees (e.m), also if it arrives after a change (SPEC 17.3). The main
+  // screen is host.py's control monitor; any other one is named in the message. False: that place does not exist (any
+  // more), so the event is dropped. A release always counts, only without its position.
+  function placeOnMonitor(v, e, msg) {
+    const cap = e.m ? capById(e.m) : capFor(v);
+    const here = cap ? cap === S.capture || cap.mon !== '' : !e.m;
+    delete e.m;
+    if (here) {
+      if (cap && cap !== S.capture) msg.m = cap.mon;
+      if (cap) {
+        S.pointer = { mon: monitorOf(cap), x: e.x, y: e.y };
+        v.pointer = { screen: cap.id, x: e.x, y: e.y };
+      }
+      return true;
+    }
+    v.steers = 0;
+    delete e.x;
+    delete e.y;
+    return e.t === 'mb' && !e.d;
   }
 
   function pingKey(id) { return typeof id + ':' + String(id); }
@@ -3488,6 +3750,25 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     syncCaptureFps('');
   }
 
+  // A viewer wants to see another screen (SPEC 17.2).
+  function handleScreen(v, m) {
+    if (!v.screenRate(now())) return;
+    const cap = capById(m.id);
+    if (!cap) { v.lastScreens = ''; sendScreens(v); return; } // gone meanwhile: tell it what there is
+    v.screen = cap.id;
+    v.steers = 0;
+    S.screenOf.delete(v.cid); // re-insert as the newest entry
+    S.screenOf.set(v.cid, cap.id);
+    while (S.screenOf.size > MAX_REMEMBERED_CIDS) S.screenOf.delete(S.screenOf.keys().next().value);
+    if (isNum(m.sc)) v.vq = Object.assign({}, v.vq, { sc: m.sc });
+    showScreen(v);
+    sendState(v, false);
+    updateViewersUI();
+    if (now() - v.screenLoggedAt < 2000) return;
+    v.screenLoggedAt = now();
+    log('Viewer ' + vLabel(v) + ' switched to "' + cap.name + '".');
+  }
+
   // statreq {on}: while on, this viewer gets an hstats message with every video stats sample (about 1/s, only
   // while its video call is live). Per ctl connection: a reconnected viewer asks again.
   function handleStatReq(v, m) {
@@ -3512,7 +3793,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // ===================================================================================
   function stateFor(v) {
     const ctl = canForward(v);
-    const cap = S.capture;
+    const cap = capFor(v);
     return {
       t: 'state',
       streaming: !!cap,
@@ -3529,6 +3810,18 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const key = JSON.stringify(s);
     if ((force || key !== v.lastState) && sendConn(v.ctl, s)) v.lastState = key;
     sendPower(v);
+    sendScreens(v);
+  }
+  // screens (SPEC 17): optional; nothing is sent while there is nothing to choose or to say, then every change.
+  function sendScreens(v) {
+    const cur = capFor(v);
+    const m = {
+      t: 'screens', list: S.caps.map((c) => ({ id: c.id, name: c.name, w: c.nativeW, h: c.nativeH })),
+      cur: cur ? cur.id : 0, more: moreMonitors()
+    };
+    const key = JSON.stringify(m);
+    if (key === v.lastScreens || (!v.lastScreens && (!cur || m.list.length + m.more < 2))) return;
+    if (sendConn(v.ctl, m)) v.lastScreens = key;
   }
   // power (SPEC 15): optional; nothing is sent until host.py knows something about the screen, then every change.
   function sendPower(v) {
@@ -3572,7 +3865,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // the encoder tuned once connected). Otherwise the call is closed with a security warning.
   function callKind(v, kind) {
     if (v.closed || !S.capture || v.calls[kind] || v.retryTimer[kind]) return;
-    const track = kind === 'video' ? S.capture.videoTrack : S.audioTrack;
+    const track = kind === 'video' ? capFor(v).videoTrack : S.audioTrack;
     if (!track || track.readyState === 'ended') return;
     // Only while the signaling socket can deliver (or is not needed): during a PeerJS reconnect its socket silently
     // drops the OFFER and ICE candidates. housekeeping() and the 'open' handler place the call once signaling works again.
@@ -3595,7 +3888,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const pc = call.peerConnection || null;
     const guard = muteSenders(pc, track);
     const rec = {
-      call: call, pc: pc, kind: kind, track: track, sender: guard ? guard.sender : null,
+      // track: the one to send; onWire: the one the sender has (null: muted). They differ while a viewer changes to
+      // another screen (switchTrack).
+      call: call, pc: pc, kind: kind, track: track, onWire: null, switching: false, sender: guard ? guard.sender : null,
       checked: false, verified: false, connected: false, live: false, timer: 0, epoch: S.sigEpoch,
       hints: null, statsPrev: null, statsBusy: false // video: applied fast-start hints; getStats delta state
     };
@@ -3638,10 +3933,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         dropCall(v, kind, true);
         return undefined;
       }
-      return rec.sender.replaceTrack(rec.track).then(() => {
+      const put = rec.track;
+      return rec.sender.replaceTrack(put).then(() => {
         if (v.calls[kind] !== rec) return;
+        rec.onWire = put;
         rec.verified = true;
         markLive(v, kind, rec);
+        switchTrack(v, rec); // the viewer may have changed to another screen meanwhile
       });
     }).catch((e) => {
       if (v.calls[kind] !== rec) return;
@@ -3759,6 +4057,41 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     updateViewerRow(v);
   }
 
+  // Sends the screen this viewer is to get now (capFor), in the call it already has.
+  function showScreen(v) {
+    const rec = v.calls.video, cap = capFor(v);
+    if (!rec || !cap) return;
+    rec.track = cap.videoTrack;
+    if (rec.verified) switchTrack(v, rec); // else the media guard (callKind) puts the right one in
+  }
+
+  // Nothing is negotiated for this: the same connection and the same verified sender. First no track, then the encoder
+  // settings for the new screen, then its track: so the encoder starts once, at the right size (SPEC 17.3). One at a
+  // time; what changes meanwhile is looked at again after it.
+  async function switchTrack(v, rec) {
+    if (rec.switching) return;
+    rec.switching = true;
+    const mine = () => v.calls[rec.kind] === rec;
+    try {
+      while (mine() && rec.onWire !== rec.track) {
+        const track = rec.track;
+        await rec.sender.replaceTrack(null);
+        rec.onWire = null;
+        await Promise.race([tuneCall(v, rec.kind), new Promise((done) => setTimeout(done, TUNE_FIRST_MS))]);
+        if (!mine() || rec.track !== track) continue;
+        await rec.sender.replaceTrack(track);
+        rec.onWire = track;
+        rec.statsPrev = null; // its counters belong to the screen before
+      }
+    } catch (e) {
+      if (!mine()) return;
+      log('Could not switch the screen for ' + vLabel(v) + ' (' + errMsg(e) + '); connecting its video again.', 'warn');
+      dropCall(v, rec.kind, true);
+    } finally {
+      rec.switching = false;
+    }
+  }
+
   function dropCall(v, kind, recall) {
     const rec = v.calls[kind];
     if (!rec) return;
@@ -3807,7 +4140,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 
   function videoParamsFor(v) {
     const st = S.settings;
-    const nativeH = S.capture ? S.capture.nativeH : 0;
+    const cap = capFor(v);
+    const nativeH = cap ? cap.nativeH : 0;
     let sc = 1;
     if (st.res !== 'native' && nativeH > 0) sc = Math.max(1, nativeH / Number(st.res));
     let br = st.br, fps = st.fps;
@@ -3822,17 +4156,22 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     };
   }
 
-  // Serialized per viewer+kind (setParameters must not interleave with getParameters).
-  async function tuneCall(v, kind) {
-    if (v.tuning[kind]) { v.tuneAgain[kind] = true; return; }
-    v.tuning[kind] = true;
+  // Serialized per viewer+kind (setParameters must not interleave with getParameters). Resolves once the settings that
+  // apply now are set.
+  function tuneCall(v, kind) {
+    if (v.closed) return Promise.resolve();
+    v.tuneAgain[kind] = true;
+    if (!v.tuning[kind]) v.tuning[kind] = tuneLoop(v, kind);
+    return v.tuning[kind];
+  }
+  async function tuneLoop(v, kind) {
     try {
-      do {
+      while (v.tuneAgain[kind] && !v.closed) {
         v.tuneAgain[kind] = false;
         await applySenderParams(v, kind);
-      } while (v.tuneAgain[kind] && !v.closed);
+      }
     } finally {
-      v.tuning[kind] = false;
+      v.tuning[kind] = null;
     }
   }
 
@@ -3948,14 +4287,19 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return { fps: Math.min(CAPTURE_FPS_MAX, fps), v: by };
   }
 
-  // Brings the capture to captureFpsWanted(): a higher rate at once, a lower one once it has been wanted for
+  // Every screen is captured at the same rate, watched or not: a change of the rate restarts a capture, and a viewer that
+  // switches to it should not have to wait for that (on macOS a restart can even fail).
+  function syncCaptureFps(how) {
+    for (const cap of S.caps) syncCapFps(cap, how);
+  }
+
+  // Brings a capture to captureFpsWanted(): a higher rate at once, a lower one once it has been wanted for
   // CAPTURE_FPS_LOWER_MS (a viewer that reconnects or steps through its presets does not make the rate drop and come
   // back). how: '' (something changed), 'lower' (that wait is over) or 'user' (the broadcaster changed the setting:
   // at once). One applyConstraints at a time: whatever changes meanwhile is looked at again after it. A rate the
   // browser refused is asked for again only after a change of the setting.
-  function syncCaptureFps(how) {
-    const cap = S.capture;
-    if (!cap) return;
+  function syncCapFps(cap, how) {
+    const runs = () => S.caps.indexOf(cap) >= 0;
     if (cap.fpsBusy) {
       cap.fpsAgain = cap.fpsAgain === 'user' || how === 'user' ? 'user' : (how || cap.fpsAgain || 'yes');
       return;
@@ -3967,7 +4311,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       if (!cap.fpsTimer) {
         cap.fpsTimer = setTimeout(() => {
           cap.fpsTimer = 0;
-          if (S.capture === cap) syncCaptureFps('lower');
+          if (runs()) syncCapFps(cap, 'lower');
         }, CAPTURE_FPS_LOWER_MS);
       }
       return;
@@ -3984,20 +4328,22 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       p = Promise.reject(e);
     }
     p.then(() => {
-      if (S.capture !== cap) return;
+      if (!runs()) return;
       cap.fps = w.fps;
       cap.fpsFailed = 0;
       noteCaptureFps(cap, w.v);
       if (was > 0 && w.fps > was) checkCaptureFps(cap);
     }, (e) => {
-      if (S.capture !== cap) return;
+      if (!runs()) return;
       cap.fpsFailed = w.fps;
       log('Could not change the capture frame rate to ' + Math.round(w.fps) + ' fps: ' + errMsg(e), 'warn');
     }).then(() => {
       cap.fpsBusy = false;
+      cap.stale = true;
       const again = cap.fpsAgain;
       cap.fpsAgain = '';
-      if (S.capture === cap && again) syncCaptureFps(again === 'yes' ? '' : again);
+      if (runs() && again) syncCapFps(cap, again === 'yes' ? '' : again);
+      pollCaptureSizes();
     });
   }
 
@@ -4009,6 +4355,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const was = cap.fpsKey;
     cap.fpsKey = key;
     cap.fpsBy = by;
+    if (cap !== S.capture) return; // said once, for the main screen
     if (by) {
       log('Capturing at ' + Math.round(cap.fps) + ' fps for viewer ' + vLabel(v) + ', which asked for it (your setting: ' +
         S.settings.fps + ' fps).');
@@ -4211,12 +4558,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return S.mode !== 'fatal' && S.mode !== 'dormant';
   }
 
-  // MUST stay synchronous up to getDisplayMedia (transient user activation).
-  function onStartClick() {
-    if (S.starting || !canShare()) return;
+  // One share dialog = one screen. add: one more screen; otherwise it is the first one, or takes the place of the one
+  // that is shared. MUST stay synchronous up to getDisplayMedia (transient user activation).
+  function askForScreen(add) {
+    if (S.starting || !canShare() || S.caps.length >= (add ? RD.MAX_SCREENS : 2)) return;
     readSettingsFromUI();
+    setShareNote('');
     if (S.testCaptureRequested && S.config && S.config.testMode === true && S.mode === 'bridge') {
-      startTestCapture();
+      startTestCapture(add);
       return;
     }
     const md = navigator.mediaDevices;
@@ -4226,7 +4575,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }
     let asked = captureFpsWanted(); // null below: captured without a frame rate
     const fps = asked.fps;
-    const wantDisplayAudio = $('audio-source').value === 'display';
+    // The system's sound is the same whichever screen is shared: one share brings it along.
+    const wantDisplayAudio = $('audio-source').value === 'display' && !(add && S.audioTrack);
     const constraints = {
       video: { frameRate: { ideal: fps, max: fps }, displaySurface: 'monitor', cursor: 'always' },
       audio: wantDisplayAudio
@@ -4243,7 +4593,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     } catch (e) {
       promise = Promise.reject(e);
     }
-    S.starting = true;
+    S.starting = add ? 'add' : 'start';
     updateShareUI();
     promise.then(null, (e) => {
       // Older browsers may reject unknown constraint values: retry once with the bare minimum.
@@ -4253,20 +4603,24 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         return md.getDisplayMedia({ video: true, audio: wantDisplayAudio });
       }
       throw e;
-    }).then((stream) => {
-      S.starting = false;
-      if (!canShare()) { stream.getTracks().forEach((t) => t.stop()); updateShareUI(); return; }
-      onCaptureStream(stream, false, null, asked);
+    }).then((stream) => onCaptureStream(stream, null, null, asked, add)).then(() => {
+      S.starting = '';
+      updateShareUI();
     }, (e) => {
-      S.starting = false;
+      S.starting = '';
       updateShareUI();
       if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) log('Screen sharing was cancelled or not allowed.', 'warn');
       else log('Screen capture failed: ' + errMsg(e), 'error');
     });
   }
 
-  function startTestCapture() {
-    const W = 1280, H = 720;
+  // (Tests.) Every capture stands for the next monitor that is not shared yet: its size, its shape, its src, and a colour
+  // of its own while there are several.
+  function startTestCapture(add) {
+    const mons = knownMonitors();
+    const mon = mons.find((m) => !S.caps.some((c) => c.test && c.test.id === m.id)) || mons[0] || null;
+    const color = TEST_COLORS[Math.max(0, mons.indexOf(mon)) % TEST_COLORS.length];
+    const W = mon && mon.pxH > 0 ? Math.round(360 * mon.pxW / mon.pxH) * 2 : 1280, H = 720;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -4274,7 +4628,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     let frame = 0;
     const draw = () => {
       frame++;
-      ctx.fillStyle = 'hsl(' + ((frame * 2) % 360) + ',55%,30%)';
+      ctx.fillStyle = knownMonitors().length > 1 ? color : 'hsl(' + ((frame * 2) % 360) + ',55%,30%)';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect((frame * 6) % (W - 100), H / 2 - 50, 100, 100);
@@ -4291,7 +4645,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       return;
     }
     let ac = null, osc = null, atrack = null;
-    try {
+    if (!(add && S.audioTrack)) try {
       const AC = window.AudioContext || window.webkitAudioContext;
       ac = new AC();
       osc = ac.createOscillator();
@@ -4315,85 +4669,205 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       try { if (ac) ac.close(); } catch (e) { /* ignore */ }
     };
     log('Using the synthetic test capture (test mode).', 'warn');
-    onCaptureStream(new MediaStream(tracks), true, cleanup, null);
+    const test = mon ? { id: mon.id, w: mon.pxW, h: mon.pxH, src: mon.src } : { id: '', w: 1920, h: 1080, src: '' };
+    S.starting = add ? 'add' : 'start';
+    onCaptureStream(new MediaStream(tracks), test, cleanup, null, add).then(() => { S.starting = ''; updateShareUI(); });
   }
 
-  // asked: the {fps, v} of captureFpsWanted() the capture was started with, or null (no frame rate asked for).
-  function onCaptureStream(stream, isTest, cleanup, asked) {
+  // A share dialog brought a new screen. test: what a test capture stands for ({id, w, h, src}, w x h = the size of the
+  // monitor), else null. asked: the {fps, v} of captureFpsWanted() the capture was started with, or null (no frame rate
+  // asked for).
+  async function onCaptureStream(stream, test, cleanup, asked, add) {
+    const stops = S.stops;
     const vt = stream.getVideoTracks()[0];
     if (!vt) {
       stream.getTracks().forEach((t) => t.stop());
       if (cleanup) cleanup();
       log('The capture has no video track.', 'error');
-      updateShareUI();
       return;
     }
-    if (S.capture) stopCapture('switching to a new capture', true);
+    const size = test ? null : await frameSize(vt);
     let st = {};
     try { st = vt.getSettings ? vt.getSettings() : {}; } catch (e) { st = {}; }
-    // Native size BEFORE any downscale (scaling is done per viewer by the encoder).
-    const nativeW = isNum(st.width) ? Math.round(st.width) : (isTest ? 1280 : 0);
-    const nativeH = isNum(st.height) ? Math.round(st.height) : (isTest ? 720 : 0);
     const cap = {
+      id: 0, no: 0, name: '',  // for the viewers: id (never used twice), number and name
       stream: stream, videoTrack: vt, displayAudioTrack: stream.getAudioTracks()[0] || null,
-      nativeW: nativeW, nativeH: nativeH,
-      surface: isTest ? 'monitor' : (typeof st.displaySurface === 'string' ? st.displaySurface : 'unknown'),
-      test: isTest, cleanup: cleanup, reported: false, startedAt: now(),
+      // Native size BEFORE any downscale (scaling is done per viewer by the encoder). sized: a frame had it. stale: since
+      // the start or the last applyConstraints() no frame has shown that getSettings() is right (frameSize); waiting: for one.
+      nativeW: size ? size.w : (isNum(st.width) ? Math.round(st.width) : (test ? 1280 : 0)),
+      nativeH: size ? size.h : (isNum(st.height) ? Math.round(st.height) : (test ? 720 : 0)),
+      // oldChoice: the control screen was chosen by hand before this share, whose size is not known yet.
+      sized: !!(size || test), stale: true, waiting: false, oldChoice: false,
+      surface: test ? 'monitor' : (typeof st.displaySurface === 'string' ? st.displaySurface : 'unknown'),
+      // Which monitor it is (matchCaps): src = the browser's number of it; manual = chosen by hand (null: automatic;
+      // for the main screen S.manualMonitor counts); mon = the result, '' = none; sure = no guess; matched = the size then.
+      src: test ? test.src : RD.screenSource(vt.label), manual: null, mon: '', sure: false, could: [], matched: '',
+      test: test, cleanup: cleanup, reported: false, ended: false, startedAt: now(), row: null,
       // frame rate (syncCaptureFps): fps = what the capture was last asked for (0: unknown); fpsBy = the viewer it is
       // faster than the setting for, fpsKey = what was logged about that; the rest is syncCaptureFps's bookkeeping
       fps: asked ? asked.fps : 0, fpsBy: null, fpsKey: '', fpsBusy: false, fpsAgain: '', fpsTimer: 0, fpsFailed: 0,
       fpsChecked: false
     };
-    try { vt.contentHint = S.settings.hint; } catch (e) { /* unsupported */ }
-    S.capture = cap;
+    if (wholeScreen(cap)) await freshMonitors();
+    if (S.stops !== stops || !canShare() || vt.readyState === 'ended') { endCap(cap); return; }
+    const known = add && S.capture ? alreadyShared(cap) : '';
+    if (known && known !== S.refused) { // (who picks it once more means it)
+      S.refused = known;
+      endCap(cap);
+      setShareNote('That looks like ' + known + ', which is shared already. Click "Add another monitor" again and pick ' +
+        'another one. If it was another one, pick it once more.');
+      log('Not shared a second time: ' + known + '.', 'warn');
+      return;
+    }
+    startCap(cap, add ? null : S.capture);
+  }
+
+  // The size of the frames of a capture, {w, h}, or null if none comes in time. getSettings() does not know it before the
+  // first frame, and forgets it with applyConstraints(): until the next frame Chrome reports the size it asked for, which
+  // is that of the largest monitor. A new receiver gets a frame at once, also from a screen on which nothing moves.
+  // Not a <video> if there is a choice: while the encoder is being warmed up, that one waits for more than a second.
+  function frameSize(track) {
+    return new Promise((done) => {
+      let stop = null;
+      const end = (w, h) => {
+        if (!stop) return;
+        clearTimeout(timer);
+        stop();
+        stop = null;
+        done(w > 0 && h > 0 ? { w: w, h: h } : null);
+      };
+      const timer = setTimeout(() => end(0, 0), FRAME_WAIT_MS);
+      try {
+        const reader = new window.MediaStreamTrackProcessor({ track: track, maxBufferSize: 1 }).readable.getReader();
+        stop = () => { reader.cancel().catch(() => { /* it has ended */ }); };
+        reader.read().then((r) => {
+          const frame = r.value, w = frame ? frame.displayWidth : 0, h = frame ? frame.displayHeight : 0;
+          if (frame) frame.close();
+          end(w, h);
+        }, () => end(0, 0));
+      } catch (e) { // this browser does not have it
+        const el = document.createElement('video');
+        stop = () => { el.onloadedmetadata = null; el.srcObject = null; };
+        el.muted = true;
+        el.onloadedmetadata = () => end(el.videoWidth, el.videoHeight);
+        el.srcObject = new MediaStream([track]);
+      }
+    });
+  }
+
+  // The new share joins the others, or takes the place of `old`.
+  function startCap(cap, old) {
+    const first = !S.capture;
+    if (first || old) {
+      dropOldChoice(cap);
+      cap.oldChoice = !cap.sized && S.manualMonitor !== null;
+    }
+    S.refused = '';
+    cap.id = ++S.lastScreenId;
+    do cap.no++; while (S.caps.some((c) => c !== old && c.no === cap.no));
+    try { cap.videoTrack.contentHint = S.settings.hint; } catch (e) { /* unsupported */ }
+    if (old) {
+      holdInput([old]);
+      S.caps[S.caps.indexOf(old)] = cap;
+    } else S.caps.push(cap);
+    S.capture = S.caps[0];
     S.shareEndedAt = 0;
     S.shareLost = false;
-    vt.addEventListener('ended', () => {
-      if (S.capture !== cap) return;
-      log('The browser ended the screen share.', 'warn');
-      S.shareEndedAt = now();
-      stopCapture('capture ended', false);
-      noteShareLost();
-      updateAll();
+    cap.videoTrack.addEventListener('ended', () => {
+      if (S.caps.indexOf(cap) < 0) return;
+      cap.ended = true;
+      clearTimeout(S.endedTimer);
+      if (S.caps.length > 1) S.endedTimer = setTimeout(dropEndedCaps, ENDED_WAIT_MS);
+      else dropEndedCaps();
     });
     if (cap.displayAudioTrack) {
       const dat = cap.displayAudioTrack;
       dat.addEventListener('ended', () => {
-        if (S.capture === cap && S.audioTrack === dat) {
+        if (S.capture && S.audioTrack === dat) {
           log('System audio capture ended.', 'warn');
-          setAudioTrack(null, null);
+          applyAudioSource();
         }
       });
     }
-    log('Sharing ' + (isTest ? 'a synthetic test pattern' : 'a ' + surfaceName(cap.surface)) +
-      (nativeW && nativeH ? ' at ' + nativeW + '×' + nativeH : '') + '.');
-    reportCapture();
-    bridgeSend({ t: 'sharing', on: true });
+    log('Sharing ' + (cap.test ? 'a synthetic test pattern' : 'a ' + surfaceName(cap.surface)) +
+      (cap.nativeW && cap.nativeH ? ' at ' + cap.nativeW + '×' + cap.nativeH : '') + '.');
+    if (first) bridgeSend({ t: 'sharing', on: true });
+    screensChanged(); // the viewers of `old` get the new one in the calls they have
+    if (old) endCap(old);
+    for (const v of S.viewers.values()) if (!v.calls.video) { resetRetry(v, 'video'); callKind(v, 'video'); }
+    if (first || old || ($('audio-source').value === 'display' && !S.audioTrack)) applyAudioSource();
+  }
+
+  function endCap(cap) {
+    clearTimeout(cap.fpsTimer);
+    cap.fpsTimer = 0;
+    try { cap.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    if (cap.cleanup) { try { cap.cleanup(); } catch (e) { /* ignore */ } }
+  }
+
+  // The browser ended shares: its own "Stop sharing" bar, a monitor that was unplugged, a locked computer. Several of
+  // them often end at the same moment; one by one, viewers would be moved from one ended screen to the next.
+  function dropEndedCaps() {
+    const gone = S.caps.filter((c) => c.ended || c.videoTrack.readyState === 'ended');
+    if (!gone.length) return;
+    log('The browser ended the screen share.', 'warn');
+    if (gone.length < S.caps.length) { dropCaps(gone); return; }
+    S.shareEndedAt = now();
+    stopCapture('capture ended');
+    noteShareLost();
     updateAll();
-    broadcastState();
-    for (const v of S.viewers.values()) { resetRetry(v, 'video'); resetRetry(v, 'audio'); callKind(v, 'video'); }
-    syncCaptureFps('');
-    applyAudioSource();
+  }
+
+  // The screen that these viewers look at goes away: moves and clicks without a position that are still on their way were
+  // meant for that one. (The viewer page waits as long, from the moment it is told.)
+  function holdInput(gone) {
+    for (const v of S.viewers.values()) if (gone.indexOf(capFor(v)) >= 0) v.heldUntil = now() + SCREEN_HOLD_MS;
+  }
+
+  // Some of several screens stop, the others go on. Whoever looked at one of them gets the main screen.
+  function dropCaps(gone) {
+    const main = S.capture;
+    holdInput(gone);
+    S.caps = S.caps.filter((c) => gone.indexOf(c) < 0);
+    S.capture = S.caps[0];
+    if (S.capture !== main) {
+      S.manualMonitor = S.capture.manual;
+      S.manualForShare = S.manualMonitor !== null;
+      S.capture.manual = null;
+    }
+    for (const c of gone) log('"' + c.name + '" is no longer shared.');
+    for (const v of S.viewers.values()) if (!capById(v.screen)) v.screen = 0;
+    screensChanged();
+    for (const c of gone) endCap(c);
+    if (gone.some((c) => c.displayAudioTrack && c.displayAudioTrack === S.audioTrack)) applyAudioSource();
   }
 
   function reportCapture() {
     const cap = S.capture;
     if (!cap) return;
-    const msg = cap.test
-      ? { t: 'capture', w: 1920, h: 1080, surface: 'monitor' }
-      : { t: 'capture', w: cap.nativeW, h: cap.nativeH, surface: cap.surface };
+    const size = monitorSize(cap);
+    const msg = { t: 'capture', w: size.w, h: size.h, surface: cap.surface };
+    if (cap.src) msg.src = cap.src;
     if (!bridgeSend(msg)) return;
     cap.reported = true;
     cap.reportW = msg.w;
     cap.reportH = msg.h;
-    if (manualMonitorValid()) {
-      // host.py answers every capture report with an automatic match. It handles page messages strictly in
-      // order, so re-sending the user's choice right behind the report wins, and no input lands in between.
-      bridgeSend({ t: 'monitor', id: S.manualMonitor });
-    } else {
-      const warn = autoMatchProblem();
-      if (warn) log(warn, 'warn');
-    }
+    // host.py answers every capture report with an automatic match. It handles page messages strictly in order, so
+    // re-sending the user's choice (or this page's own match) right behind the report wins, and no input lands in between.
+    S.monitorTold = '';
+    syncControlMonitor();
+  }
+
+  // Tells host.py which monitor the main screen is: the user's choice, else, if there are several monitors, the match
+  // that takes the other shares into account (SPEC 17.4). Each result is sent once: host.py may refuse it.
+  function syncControlMonitor() {
+    const cap = S.capture;
+    if (!cap || !cap.reported) return;
+    const manual = manualMonitorValid();
+    const id = manual ? S.manualMonitor : (knownMonitors().length > 1 ? cap.mon : '');
+    const key = (manual ? 'manual|' : 'auto|') + id;
+    if (!id || key === S.monitorTold) return;
+    if (bridgeSend(manual ? { t: 'monitor', id: id } : { t: 'monitor', id: id, auto: true })) S.monitorTold = key;
   }
 
   // ----- control screen (SPEC section 6: host.py auto-matches the capture size; the user may override) -----
@@ -4415,7 +4889,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const cap = S.capture;
     const mons = knownMonitors();
     const matches = sizeMatches();
-    if (!cap || mons.length < 2 || !matches || (!cap.test && cap.surface !== 'monitor')) return '';
+    if (S.caps.length > 1) {
+      const guess = mons.length < 2 ? [] : S.caps.filter((c) => wholeScreen(c) && !c.sure).map((c) => '"' + c.name + '"');
+      return !guess.length ? '' : 'It is not certain which monitor ' + guess.join(' and ') + (guess.length > 1 ? ' are' : ' is') +
+        '. If remote clicks land on the wrong one, choose the monitor below its name under "Screen sharing".';
+    }
+    if (!cap || cap.sure || mons.length < 2 || !matches || !wholeScreen(cap)) return '';
     const size = cap.reportW + '×' + cap.reportH;
     if (matches.length > 1) {
       return matches.length + ' screens are ' + size + ', so remote input goes to the ' +
@@ -4426,30 +4905,209 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       return 'No screen is ' + size + ' pixels, so the control screen is a guess. If remote clicks land on the wrong ' +
         'screen, choose the shared screen under "Control screen" (your choice is kept).';
     }
-    return '';
+    return 'It is not certain which screen is shared. If remote clicks land on the wrong one, choose the shared screen ' +
+      'under "Control screen" (your choice is kept).';
   }
 
-  function stopCapture(why, quiet) {
-    const cap = S.capture;
-    if (!cap) return;
+  // Ends the sharing: every screen.
+  function stopCapture(why) {
+    const caps = S.caps;
+    if (!caps.length) return;
+    if (caps.length > 1 || S.manualForShare) S.manualMonitor = null; // it said which of several screens that one was
+    S.manualForShare = false;
+    S.caps = [];
     S.capture = null;
-    clearTimeout(cap.fpsTimer);
-    cap.fpsTimer = 0;
+    S.shareNote = '';
+    S.refused = '';
+    clearTimeout(S.endedTimer);
     S.audioSeq++; // cancel any audio-device request in flight
     for (const v of S.viewers.values()) {
+      v.screen = 0;
       for (const kind of ['video', 'audio']) { resetRetry(v, kind); dropCall(v, kind, false); }
     }
-    try { cap.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    caps.forEach(endCap);
     if (S.audioDevTrack) { try { S.audioDevTrack.stop(); } catch (e) { /* ignore */ } }
     S.audioDevTrack = null;
     S.audioTrack = null;
-    if (cap.cleanup) { try { cap.cleanup(); } catch (e) { /* ignore */ } }
-    if (!quiet) {
-      log('Sharing stopped (' + why + ').');
-      bridgeSend({ t: 'sharing', on: false });
-      broadcastState();
-    }
+    log('Sharing stopped (' + why + ').');
+    bridgeSend({ t: 'sharing', on: false });
+    broadcastState();
+    renderMonitors();
     updateAll();
+  }
+
+  // ===================================================================================
+  // Several screens (SPEC section 17): one share per monitor, and every viewer chooses which one it gets
+  // ===================================================================================
+  function capById(id) { return S.caps.find((c) => c.id === id) || null; }
+  // The screen this viewer gets: the one it chose while that is shared, else the main one (null: nothing is shared).
+  function capFor(v) { return capById(v.screen) || S.capture; }
+  function wholeScreen(cap) { return cap.surface === 'monitor'; }
+  function monitorSize(cap) { return cap.test || (cap.sized ? { w: cap.nativeW, h: cap.nativeH } : { w: 0, h: 0 }); }
+  function manualOf(cap) { return cap === S.capture ? S.manualMonitor : cap.manual; }
+  // The monitor on which positions in this screen are, '' = not known. For the main one host.py has an idea of its own.
+  function monitorOf(cap) { return (cap && (cap.mon || (cap === S.capture && S.monitor))) || ''; }
+
+  function allMonitorsKnown() {
+    const mons = knownMonitors();
+    return mons.length > 0 && !mons.some((m) => m.placeholder);
+  }
+  // How many monitors of this computer viewers cannot see yet. 0 if it has only one, or if host.py cannot tell.
+  function moreMonitors() {
+    const n = allMonitorsKnown() ? knownMonitors().length : 0;
+    return n < 2 ? 0 : Math.max(0, n - S.caps.filter(wholeScreen).length);
+  }
+
+  // Which monitor each of these shares is (RD.matchScreens); null for a window or a tab. auto: as if nobody had chosen one.
+  function findMonitors(caps, auto) {
+    const whole = caps.filter(wholeScreen);
+    const found = RD.matchScreens(knownMonitors(), whole.map((c) => {
+      const size = monitorSize(c);
+      return {
+        w: size.w, h: size.h, src: c.src, manual: auto ? null : manualOf(c),
+        monitor: c.mon, sure: c.sure, could: c.could, same: c.matched === size.w + 'x' + size.h
+      };
+    }));
+    return caps.map((c) => found[whole.indexOf(c)] || null);
+  }
+
+  function matchCaps() {
+    const found = findMonitors(S.caps, false);
+    S.caps.forEach((c, i) => {
+      const r = found[i], size = monitorSize(c), manual = manualOf(c);
+      // A window or a tab is on no monitor in particular, unless the user says so.
+      c.mon = r ? r.id : (knownMonitors().some((m) => m.id === manual) ? manual : '');
+      c.sure = r ? r.sure : c.mon !== '';
+      c.could = r ? r.could : [];
+      c.matched = r && r.id ? size.w + 'x' + size.h : '';
+    });
+  }
+
+  // -> what a new share shows, if that is shared already, else ''.
+  function alreadyShared(cap) {
+    if (!wholeScreen(cap) || !findMonitors(S.caps.concat(cap), false).pop().taken) return '';
+    const size = monitorSize(cap);
+    const mon = knownMonitors().find((m) => m.src && m.src === cap.src) ||
+      knownMonitors().find((m) => Math.abs(m.pxW - size.w) <= 2 && Math.abs(m.pxH - size.h) <= 2);
+    return mon ? '"' + monitorName(mon) + '"' : 'a screen';
+  }
+
+  // The control screen that somebody chose stays chosen for the next share, but not if that one certainly shows another
+  // monitor, or if the choice only told several shared screens apart.
+  function dropOldChoice(cap) {
+    if (S.manualMonitor === null) return;
+    const found = findMonitors([cap], true)[0];
+    if (!S.manualForShare && !(found && found.could.length && found.could.indexOf(S.manualMonitor) < 0)) return;
+    S.manualMonitor = null;
+    S.manualForShare = false;
+    log('Control screen: automatic again, because another screen is shared now.');
+  }
+
+  // Monitor names from host.py may end with the size, which viewers see anyway.
+  function monitorName(m) { return m.name.replace(/\s*\(\d+\s*[x×]\s*\d+\)$/, '') || m.id; }
+
+  // What viewers read: the monitor's name if that is certain. Never the same name twice.
+  function nameCaps() {
+    const used = [];
+    for (const c of S.caps) {
+      const mon = wholeScreen(c) && c.sure ? knownMonitors().find((m) => m.id === c.mon) : null;
+      const base = mon ? monitorName(mon) : (c.surface === 'window' ? 'Window' : (c.surface === 'browser' ? 'Browser tab' : 'Screen ' + c.no));
+      let name = base;
+      for (let n = 2; used.indexOf(name) >= 0; n++) name = base + ' (' + n + ')';
+      used.push(name);
+      c.name = name;
+    }
+  }
+
+  // After every change of the shares or of the monitors: which monitor is which, what host.py and the viewers have to
+  // know about it, and who gets what.
+  function screensChanged() {
+    S.shareNote = '';
+    matchCaps();
+    nameCaps();
+    if (S.capture && !S.capture.reported) reportCapture();
+    else syncControlMonitor();
+    const problem = manualMonitorValid() && S.caps.length < 2 ? '' : autoMatchProblem();
+    if (problem && problem !== S.matchNoted) log(problem, 'warn');
+    S.matchNoted = problem;
+    for (const v of S.viewers.values()) showScreen(v);
+    renderMonitors();
+    updateAll();
+    broadcastState();
+    syncCaptureFps('');
+  }
+
+  // Which monitor a screen is, chosen by hand (null: automatic). cap null: nothing is shared yet, the choice waits.
+  function chooseMonitor(cap, id) {
+    const main = cap === S.capture;
+    if (id !== (main ? S.manualMonitor : cap.manual) && (id === null || knownMonitors().some((m) => m.id === id))) {
+      if (main) {
+        S.manualMonitor = id;
+        S.manualForShare = S.caps.length > 1;
+        if (cap) cap.oldChoice = false;
+      } else cap.manual = id;
+      for (const c of S.caps) c.matched = ''; // what followed from the choice before is open again
+      if (S.caps.length > 1) log('"' + cap.name + '": the monitor is ' + (id === null ? 'found automatically again.' : 'chosen by you.'));
+      else if (id === null) log('Control screen: automatic again.');
+      else log('Control screen chosen by you; it is kept until you share another monitor.');
+    }
+    if (cap) {
+      if (main && id === null) cap.reported = false; // host.py matches the shared screen again
+      screensChanged();
+    } else if (id !== null) {
+      bridgeSend({ t: 'monitor', id: id });
+    } else {
+      // Back to host.py's start-up choice until sharing starts: the primary screen.
+      const mons = knownMonitors();
+      const primary = mons.find((m) => m.primary) || mons[0];
+      if (primary && primary.id !== S.monitor) bridgeSend({ t: 'monitor', id: primary.id });
+    }
+    S.monitorMismatchAt = 0;
+    noteMonitorMismatch();
+    renderMonitors();
+    updateWarnings();
+  }
+
+  // The size of a screen changed (another resolution). -> true if one did.
+  function pollCaptureSizes() {
+    for (const cap of S.caps) {
+      if (cap.test || cap.fpsBusy) continue;
+      if (cap.stale) checkSize(cap);
+      else takeSize(cap, settingsSize(cap));
+    }
+  }
+
+  function settingsSize(cap) {
+    let st = null;
+    try { st = cap.videoTrack.getSettings(); } catch (e) { st = null; }
+    if (!st || !isNum(st.width) || !isNum(st.height) || !(st.width > 0) || !(st.height > 0)) return null;
+    return { w: Math.round(st.width), h: Math.round(st.height) };
+  }
+
+  // A frame tells the size. Once getSettings() says the same, it can be believed again.
+  function checkSize(cap) {
+    if (cap.waiting) return;
+    cap.waiting = true;
+    frameSize(cap.videoTrack).then((size) => {
+      cap.waiting = false;
+      if (!size || cap.fpsBusy || S.caps.indexOf(cap) < 0) return;
+      takeSize(cap, size);
+      const st = settingsSize(cap);
+      cap.stale = !st || st.w !== size.w || st.h !== size.h;
+    });
+  }
+
+  function takeSize(cap, size) {
+    if (!size || (cap.sized && size.w === cap.nativeW && size.h === cap.nativeH)) return;
+    cap.nativeW = size.w;
+    cap.nativeH = size.h;
+    cap.sized = true;
+    if (cap.oldChoice) dropOldChoice(cap);
+    cap.oldChoice = false;
+    log((S.caps.length > 1 ? 'The size of "' + cap.name + '"' : 'Shared surface size') + ' is now ' + cap.nativeW + '×' + cap.nativeH + '.');
+    if (wholeScreen(cap)) cap.reported = false;
+    retuneAll('video');
+    freshMonitors().then(() => { if (S.capture) screensChanged(); });
   }
 
   function surfaceName(s) {
@@ -4462,12 +5120,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // ----- audio source (display / input device / none) -----
   async function applyAudioSource() {
     const seq = ++S.audioSeq;
-    const cap = S.capture;
-    if (!cap) return;
+    if (!S.capture) return;
     const sel = $('audio-source').value;
     let track = null, devTrack = null;
     if (sel === 'display') {
-      track = cap.displayAudioTrack && cap.displayAudioTrack.readyState === 'live' ? cap.displayAudioTrack : null;
+      track = S.caps.map((c) => c.displayAudioTrack).find((t) => t && t.readyState === 'live') || null;
     } else if (sel.indexOf('dev:') === 0) {
       const deviceId = sel.slice(4);
       try {
@@ -4483,7 +5140,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         log('Could not open the audio input: ' + errMsg(e), 'error');
         devTrack = null;
       }
-      if (seq !== S.audioSeq || S.capture !== cap) {
+      if (seq !== S.audioSeq || !S.capture) {
         if (devTrack) devTrack.stop();
         return;
       }
@@ -4499,7 +5156,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       }
       track = devTrack;
     }
-    if (seq !== S.audioSeq || S.capture !== cap) return;
+    if (seq !== S.audioSeq || !S.capture) return;
     setAudioTrack(track, devTrack);
   }
 
@@ -4639,22 +5296,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }
     syncWarmEncoder();
     syncCaptureFps(''); // e.g. a viewer whose video call could not be placed again (it then has no video)
-    // Capture size changes (e.g. display resolution changed).
-    const cap = S.capture;
-    if (cap && !cap.test && t - S.lastCapturePoll > 2000) {
+    if (t - S.lastCapturePoll > 2000) {
       S.lastCapturePoll = t;
-      let st = null;
-      try { st = cap.videoTrack.getSettings(); } catch (e) { st = null; }
-      if (st && isNum(st.width) && isNum(st.height) && st.width > 0 && st.height > 0 &&
-          (Math.round(st.width) !== cap.nativeW || Math.round(st.height) !== cap.nativeH)) {
-        cap.nativeW = Math.round(st.width);
-        cap.nativeH = Math.round(st.height);
-        log('Shared surface size is now ' + cap.nativeW + '×' + cap.nativeH + '.');
-        if (cap.surface === 'monitor') { cap.reported = false; reportCapture(); }
-        broadcastState();
-        retuneAll('video');
-        updateShareUI();
-      }
+      pollCaptureSizes();
     }
     updateWarnings();
   }
@@ -4740,25 +5384,120 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   }
 
   function updateShareUI() {
-    const cap = S.capture;
-    const start = $('start-share');
-    start.disabled = S.starting || !canShare();
-    start.textContent = S.starting ? 'Choose what to share…' : (cap ? 'Share a different screen' : 'Start sharing');
-    $('stop-share').disabled = !cap;
+    const cap = S.capture, n = S.caps.length, more = moreMonitors();
+    const start = $('start-share'), add = $('add-share'), stop = $('stop-share');
+    const busy = 'Choose what to share…';
+    const off = !!S.starting || !canShare();
+    start.disabled = off;
+    start.hidden = n > 1; // each screen has its own row then
+    start.textContent = S.starting === 'start' ? busy : (cap ? 'Share a different screen' : 'Start sharing');
+    start.classList.toggle('primary', !(cap && more > 0));
+    add.disabled = off;
+    add.hidden = !cap || n >= RD.MAX_SCREENS || (allMonitorsKnown() && !more);
+    add.textContent = S.starting === 'add' ? busy : 'Add another monitor';
+    add.classList.toggle('primary', more > 0);
+    stop.disabled = !cap;
+    stop.textContent = n > 1 ? 'Stop all' : 'Stop sharing';
+    const hint = $('share-hint');
+    hint.textContent = S.shareNote || shareHint();
+    hint.className = S.shareNote ? 'warn' : '';
+    hint.hidden = !hint.textContent;
     let info;
     if (cap) {
-      info = 'Sharing ' + (cap.test ? 'a synthetic test pattern' : 'a ' + surfaceName(cap.surface)) +
-        (cap.nativeW && cap.nativeH ? ' — ' + cap.nativeW + '×' + cap.nativeH : '') +
+      info = 'Sharing ' + (n > 1 ? n + ' screens' : (cap.test ? 'a synthetic test pattern' : 'a ' + surfaceName(cap.surface)) +
+        (cap.nativeW && cap.nativeH ? ' — ' + cap.nativeW + '×' + cap.nativeH : '')) +
         (S.audioTrack ? ' — with audio' : ' — no audio') +
         (cap.fpsBy ? ' — ' + Math.round(cap.fps) + ' fps for a viewer' : '');
     } else {
       info = canShare() ? 'Not sharing. Viewers can connect before you start.' : 'Not sharing.';
     }
     $('capture-info').textContent = info;
+    renderScreens();
+  }
+
+  // Which monitors viewers can see, and how they get the others.
+  function shareHint() {
+    if (!canShare()) return '';
+    const total = allMonitorsKnown() ? knownMonitors().length : 0, more = moreMonitors();
+    const why = ': every viewer can then switch between them.';
+    if (total < 2) return total || !S.capture || S.caps.length > 1 ? '' : 'More than one monitor? Share the others too' + why;
+    if (!S.capture) return 'This computer has ' + total + ' monitors. Share them one after the other' + why;
+    if (!more) return 'All ' + total + ' monitors are shared. Viewers switch between them with "Monitors" in their toolbar.';
+    return 'Viewers cannot see ' + (more === 1 ? 'one' : more) + ' of the ' + total + ' monitors of this computer yet. Click ' +
+      '"Add another monitor" and pick ' + (more === 1 ? 'it' : 'them one after the other') + why;
+  }
+  function setShareNote(text) {
+    S.shareNote = text;
+    updateShareUI();
+  }
+
+  // One row per screen while several are shared: its name, which monitor it is, and a button that stops only this one.
+  function renderScreens() {
+    const box = $('screens'), many = S.caps.length > 1;
+    box.hidden = !many;
+    $('monitor-field').hidden = many;
+    $('monitor-note').hidden = many;
+    for (const el of Array.from(box.children)) {
+      if (!many || !S.caps.some((c) => c.row && c.row.el === el)) box.removeChild(el);
+    }
+    for (const c of S.caps) {
+      if (!many) { c.row = null; continue; }
+      if (!c.row) { c.row = screenRow(c); box.appendChild(c.row.el); }
+      updateScreenRow(c);
+    }
+  }
+
+  function screenRow(cap) {
+    const el = document.createElement('div');
+    el.className = 'screen-row';
+    el.setAttribute('data-screen', String(cap.id));
+    const info = document.createElement('div');
+    info.className = 's-info';
+    const name = document.createElement('div');
+    name.className = 's-name';
+    const sub = document.createElement('div');
+    sub.className = 'muted small';
+    info.appendChild(name);
+    info.appendChild(sub);
+    const sel = document.createElement('select');
+    sel.className = 'screen-monitor';
+    sel.title = 'Which monitor this is: remote clicks go there';
+    sel.setAttribute('aria-label', sel.title);
+    sel.addEventListener('change', () => chooseMonitor(cap, sel.value === '__auto__' ? null : sel.value));
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'screen-stop slim';
+    stop.textContent = 'Stop';
+    stop.addEventListener('click', () => { if (S.caps.length > 1) dropCaps([cap]); else stopCapture('stopped by you'); });
+    el.appendChild(info);
+    el.appendChild(stop);
+    el.appendChild(sel);
+    return { el: el, name: name, sub: sub, sel: sel, key: '' };
+  }
+
+  function updateScreenRow(cap) {
+    const row = cap.row, mons = knownMonitors();
+    const n = Array.from(S.viewers.values()).filter((v) => capFor(v) === cap).length;
+    const mon = mons.find((m) => m.id === (cap === S.capture && S.monitor !== null && !cap.mon ? S.monitor : cap.mon));
+    const manual = mons.some((m) => m.id === manualOf(cap)) ? manualOf(cap) : '__auto__';
+    const sub = (cap.nativeW && cap.nativeH ? cap.nativeW + '×' + cap.nativeH + ' · ' : '') + (n === 1 ? '1 viewer' : n + ' viewers') +
+      (cap === S.capture ? ' · new viewers start here' : '');
+    if (row.name.textContent !== cap.name) row.name.textContent = cap.name;
+    if (row.sub.textContent !== sub) row.sub.textContent = sub;
+    row.sel.hidden = !mons.length;
+    row.sel.disabled = !(S.mode === 'bridge' && S.bridgeReady);
+    const options = [['Automatic' + (manual === '__auto__' && mon ? ': ' + monitorName(mon) + (cap.sure ? '' : ' (a guess)') : ''), '__auto__']]
+      .concat(mons.map((m) => [monitorText(m), m.id]));
+    const key = JSON.stringify([options, manual]);
+    if (key === row.key) return; // an open list is not touched
+    row.key = key;
+    while (row.sel.options.length) row.sel.remove(0);
+    for (const o of options) row.sel.add(new Option(o[0], o[1]));
+    row.sel.value = manual;
   }
 
   function monitorText(m) {
-    return (m.name || m.id) + (m.pxW && m.pxH ? ' — ' + m.pxW + '×' + m.pxH : '') + (m.primary ? ' (primary)' : '');
+    return monitorName(m) + (m.pxW && m.pxH ? ' — ' + m.pxW + '×' + m.pxH : '') + (m.primary ? ' (primary)' : '');
   }
 
   // The select shows the MODE (Auto, or the screen the user chose); the note names host.py's current screen.
@@ -4779,7 +5518,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const cur = mons.find((m) => m.id === S.monitor);
     const curText = cur ? monitorText(cur) : S.monitor;
     if (manualMonitorValid()) {
-      if (S.monitor === S.manualMonitor) return 'Chosen by you; kept when you start or change sharing.';
+      if (S.monitor === S.manualMonitor) return 'Chosen by you; kept until you share another monitor.';
       return 'Chosen by you, but host.py is using ' + curText + '.';
     }
     const cap = S.capture;
@@ -4787,7 +5526,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (!cap.reported) return 'Automatic: ' + curText + ' (waiting for host.py).';
     const problem = autoMatchProblem();
     if (problem) return 'Automatic: ' + curText + '. ' + problem;
-    if (!cap.test && cap.surface !== 'monitor') return 'Automatic: ' + curText + ' (a guess: you are not sharing an entire screen).';
+    if (!wholeScreen(cap)) return 'Automatic: ' + curText + ' (a guess: you are not sharing an entire screen).';
     return 'Matched automatically to the shared screen: ' + curText + '.';
   }
 
@@ -4829,7 +5568,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (!v.rowStatus) return;
     const ctl = v.control ? (canForward(v) ? 'on' : 'paused') : 'off';
     v.rowStatus.textContent = 'video: ' + callLabel(v, 'video') + ' · audio: ' + callLabel(v, 'audio') +
-      ' · control: ' + ctl;
+      ' · control: ' + ctl + (S.caps.length > 1 ? ' · sees: ' + capFor(v).name : '');
     if (v.rowCb && v.rowCb.checked !== v.control) v.rowCb.checked = v.control;
     updateViewerStats(v);
   }
@@ -4912,6 +5651,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     $('viewer-count').textContent = n + ' / ' + max + (S.pending.size ? '  (+' + S.pending.size + ' connecting)' : '');
     $('no-viewers').hidden = n > 0;
     for (const v of S.viewers.values()) updateViewerRow(v);
+    renderScreens(); // they count their viewers
   }
 
   function updateWarnings() {
@@ -4933,11 +5673,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       list.push(['error', 'Sharing ended because this computer was locked or its screen went to sleep: the browser never ' +
         'shares a locked screen. Click "Start sharing" to share it again.']);
     }
-    if (cap && !cap.test && cap.surface !== 'monitor') {
-      list.push(['warn', 'You are sharing a ' + surfaceName(cap.surface) + ', not an entire screen. Share an entire screen ' +
+    const part = S.caps.find((c) => !wholeScreen(c));
+    if (part) {
+      list.push(['warn', 'You are sharing a ' + surfaceName(part.surface) + ', not an entire screen. Share an entire screen ' +
         'for remote control (pointer positions only match a whole screen).']);
     }
-    if (S.mode === 'bridge' && !viewOnly() && !manualMonitorValid()) {
+    if (S.mode === 'bridge' && !viewOnly() && (S.caps.length > 1 || !manualMonitorValid())) {
       const problem = autoMatchProblem();
       if (problem) list.push(['warn', problem]);
     }
@@ -5006,8 +5747,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // Wiring
   // ===================================================================================
   function wireUI() {
-    $('start-share').addEventListener('click', onStartClick);
-    $('stop-share').addEventListener('click', () => stopCapture('stopped by you', false));
+    $('start-share').addEventListener('click', () => askForScreen(false));
+    $('add-share').addEventListener('click', () => askForScreen(true));
+    $('stop-share').addEventListener('click', () => { S.stops++; stopCapture('stopped by you'); });
     $('reload-page').addEventListener('click', () => location.reload());
     $('copy-code').addEventListener('click', () => { if (S.keys) copyText(RD.formatCode(S.keys.norm), 'Code copied.'); });
     $('copy-link').addEventListener('click', () => { const l = viewerLink(); if (l) copyText(l, 'Link copied.'); });
@@ -5023,28 +5765,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     });
     $('monitor-select').addEventListener('change', () => {
       const val = $('monitor-select').value;
-      if (val === '__auto__') {
-        if (S.manualMonitor !== null) {
-          S.manualMonitor = null;
-          log('Control screen: automatic again.');
-        }
-        if (S.capture) {
-          S.capture.reported = false;
-          reportCapture(); // host.py re-matches the shared screen
-        } else {
-          // Back to host.py's start-up choice until sharing starts: the primary screen.
-          const mons = knownMonitors();
-          const primary = mons.find((m) => m.primary) || mons[0];
-          if (primary && primary.id !== S.monitor) bridgeSend({ t: 'monitor', id: primary.id });
-        }
-      } else if (knownMonitors().some((m) => m.id === val) && bridgeSend({ t: 'monitor', id: val })) {
-        S.manualMonitor = val;
-        log('Control screen chosen by you; it is kept when you start or change sharing.');
-      }
-      S.monitorMismatchAt = 0;
-      noteMonitorMismatch();
-      renderMonitors();
-      updateWarnings();
+      chooseMonitor(S.capture, val === '__auto__' ? null : val);
     });
     $('allow-control').addEventListener('change', () => {
       S.allowControl = $('allow-control').checked;
@@ -5078,9 +5799,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       const oldHint = S.settings.hint;
       readSettingsFromUI();
       saveSettings();
-      const cap = S.capture;
-      if (cap) {
-        if (S.settings.fps !== oldFps) syncCaptureFps('user'); // a viewer may still want more (captureFpsWanted)
+      if (S.settings.fps !== oldFps) syncCaptureFps('user'); // a viewer may still want more (captureFpsWanted)
+      for (const cap of S.caps) {
         if (S.settings.hint !== oldHint) { try { cap.videoTrack.contentHint = S.settings.hint; } catch (e) { /* ignore */ } }
       }
       retuneAll('video');
@@ -5117,6 +5837,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         viewers.push({
           id: v.id, name: v.name || '', authed: true, control: !!v.control, cid: v.cid, fp: v.peerFp,
           directSig: !!v.sig, // its connections are set up over its ctl channel (SPEC 16.2)
+          screen: S.capture ? capFor(v).id : 0, // the screen it gets (SPEC 17)
           // video: live = verified + connected; hints = the fast-start hints applied to its answer (null: none);
           // stats = the last hstats-shaped sample; verdict = RD.videoVerdict code; statreq = it asked for hstats.
           video: {
@@ -5140,6 +5861,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         // not known yet, null = not sharing
         captureFps: S.capture ? S.capture.fps : null,
         hasAudio: !!(S.capture && S.audioTrack),
+        // the shares in the order they were made: monitor = which one it is ('' = none), sure = not a guess, main = the
+        // one viewers get that chose none (SPEC 17)
+        screens: S.caps.map((c) => ({
+          id: c.id, name: c.name, w: c.nativeW, h: c.nativeH, surface: c.surface, src: c.src, monitor: c.mon, sure: c.sure,
+          main: c === S.capture
+        })),
         viewers: viewers,
         lockedUntil: lockRemainingMs() > 0 ? S.lockedUntil : 0,
         monitor: S.monitor,

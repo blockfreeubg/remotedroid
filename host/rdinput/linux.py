@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import dataclasses
 import logging
 import math
 import os
@@ -49,7 +50,7 @@ _POINTER = ctypes.POINTER
 # Small helpers shared by both backends
 # --------------------------------------------------------------------------------------
 
-DEFAULT_MONITOR = Monitor("screen0", "Screen", 0, 0, 1920, 1080, 1920, 1080, True)
+DEFAULT_MONITOR = Monitor("screen0", "Screen", 0, 0, 1920, 1080, 1920, 1080, True, placeholder=True)
 MAX_WHEEL_NOTCHES = 100  # per call and axis (the page clamps wheel deltas to +-10000 px)
 
 WAYLAND_X11_REASON = (
@@ -512,7 +513,8 @@ class XlibDisplay:
         if not mons:
             w = int(self._x.XDisplayWidth(self._dpy, self._screen))
             h = int(self._x.XDisplayHeight(self._dpy, self._screen))
-            mons = [Monitor("screen%d" % self._screen, "X screen %d" % self._screen, 0, 0, w, h, w, h, True)]
+            mons = [Monitor("screen%d" % self._screen, "X screen %d" % self._screen, 0, 0, w, h, w, h, True,
+                            placeholder=True)]
         return mons
 
     def _randr_monitors(self) -> List[Monitor]:
@@ -535,7 +537,9 @@ class XlibDisplay:
                     mid = "%s#%d" % (name, k)
                     k += 1
                 used.add(mid)
-                out.append(Monitor(mid, name, m.x, m.y, m.width, m.height, m.width, m.height, bool(m.primary)))
+                # src: Chrome numbers the screens it captures by this atom (webrtc GetScreenList)
+                out.append(Monitor(mid, name, m.x, m.y, m.width, m.height, m.width, m.height, bool(m.primary),
+                                   src=str(int(m.name)) if m.name else ""))
         finally:
             rr.XRRFreeMonitors(arr)
         if out and not any(m.primary for m in out):
@@ -1066,7 +1070,7 @@ def drm_monitors(root: str = "/sys/class/drm") -> List[Monitor]:
         if w <= 0 or h <= 0:
             continue
         connector = entry.split("-", 1)[1]
-        return [Monitor(connector, connector, 0, 0, w, h, w, h, True)]
+        return [Monitor(connector, connector, 0, 0, w, h, w, h, True, placeholder=True)]
     return []
 
 
@@ -1088,8 +1092,7 @@ def probe_uinput_monitors(allow_system: bool = True) -> Tuple[List[Monitor], str
         mons = drm_monitors()
         if mons:
             return mons, "drm"
-    m = DEFAULT_MONITOR
-    return [Monitor(m.id, m.name, m.x, m.y, m.w, m.h, m.px_w, m.px_h, m.primary)], "default"
+    return [dataclasses.replace(DEFAULT_MONITOR)], "default"
 
 
 def monitors_union(mons: Sequence[Monitor]) -> Tuple[float, float, float, float]:

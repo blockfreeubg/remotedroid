@@ -15,6 +15,7 @@ keyboard, touch or a game controller.
 * [How it works](#how-it-works)
 * [Quick start: broadcaster](#quick-start-broadcaster)
 * [Quick start: viewer](#quick-start-viewer)
+* [Several monitors](#several-monitors)
 * [Controls](#controls)
 * [Gaming](#gaming)
 * [Device notes](#device-notes)
@@ -88,6 +89,8 @@ keyboard, touch or a game controller.
    You can minimise it, but don't close it. With `--no-browser`, open the address printed after `RD_HOST_URL=`
    yourself, in Chrome or Edge, including the `#token=…` part.
 6. **Click _Start sharing_ and pick _Entire screen_**, not a window or a tab: remote control maps onto a whole screen.
+   With more than one monitor, click **Add another monitor** for each of the others: viewers can then switch between
+   them (see [Several monitors](#several-monitors)).
    On Windows, tick **Share system audio** (newer versions call it **Also share system audio**) to send sound. macOS
    and Linux need extra steps for sound; see [Broadcaster setup per OS](#broadcaster-setup-per-os).
 7. **Give the code to the viewer, privately.** The broadcaster page lists connected viewers, with live
@@ -190,6 +193,36 @@ sound choices. Address parameters override the saved server, key and ICE setting
 (the page shows a notice when a link changed them), and a remembered code is not offered while they are in effect.
 **Remember the code on this device** is off by default; leave it off on shared devices.
 
+## Several monitors
+
+If the broadcaster has more than one monitor, every viewer chooses which one it sees and controls, and can change that
+at any time.
+
+**On the broadcaster, once per session:**
+1. Click **Start sharing** and pick the first monitor under *Entire screen*.
+2. Click **Add another monitor** and pick the next one. Repeat until the page says that all monitors are shared (up
+   to 8).
+
+A browser only shows what was picked in its share dialog on that computer, one monitor at a time. That is why the viewer
+has no button that adds one. If nobody is at the computer but you control it, try it from the viewer: the RemoteDroid
+page over there is a window like any other, so you can click **Add another monitor** in it if it is on a monitor you see.
+
+**In the viewer, as often as you like:** click **Monitors** in the toolbar and choose one. With a controller, *Monitor*
+in the [controller menu](#controller-menu) shows the next one. The picture changes within a fraction of a second, without
+a new connection, and your clicks go to the monitor you see.
+
+* Every viewer chooses for itself, so two viewers can look at different monitors at the same time. They still share the
+  computer's one mouse pointer and keyboard.
+* If **Monitors** lists only one, the others aren't shared yet; the menu says so.
+* A viewer that loses its connection comes back to the monitor it was looking at.
+* **Stop** next to a monitor on the broadcaster page ends only that one. Whoever was looking at it gets the first
+  monitor in the list instead; the same happens when a monitor is unplugged.
+* Only monitors that somebody looks at are encoded and sent, so sharing all of them costs little.
+* **Two monitors of the same size:** on Windows, and on Linux with X11, the browser says which one is shared. On a Mac and
+  under Wayland it doesn't, so the page guesses and shows a warning. If clicks land on the wrong monitor, choose the
+  right one in the list below its name.
+* Monitors that are plugged in, unplugged or moved while RemoteDroid runs are noticed within about 5 seconds.
+
 ## Controls
 
 ### Mouse and keyboard
@@ -201,6 +234,7 @@ sound choices. Address parameters override the saved server, key and ICE setting
 | Scroll | Mouse wheel or touchpad, vertical and horizontal |
 | Type | Every key is sent by its **physical position** (`KeyboardEvent.code`); the broadcaster's keyboard layout decides the character. Keys typed into the viewer's own fields (code, settings) are not sent. |
 | Relative mouse | The toolbar's mouse button (*Absolute* / *Relative*) switches to **relative mode**: the browser locks the pointer (Pointer Lock) and raw movement is sent, as 3D games need. Your browser shows how to get the pointer back (usually Esc). |
+| Several monitors | The toolbar's **Monitors** button chooses which monitor of the broadcaster you see and control. See [Several monitors](#several-monitors). |
 | Game mode | The toolbar's **Game mode** button turns on relative mode, fullscreen and the *Gaming* video preset in one click. Hold Esc to leave it. See [Gaming](#gaming). |
 | System shortcuts | In fullscreen in desktop Chrome or Edge, the viewer uses Keyboard Lock, so Alt+Tab, the Windows key, Esc and so on go to the remote PC; **hold Esc** to leave fullscreen. Other browsers keep these shortcuts on the viewer device. |
 | Stuck keys | When the viewer loses focus (you switch window or tab, or lock the phone), it releases every key and button it was holding on the remote PC. |
@@ -288,8 +322,8 @@ clicks. On a Mac broadcaster, Alt+Tab is Option+Tab, which doesn't switch apps.
 
 Hold **L3 + R3** (press both sticks) for 1 second, in mouse mode or in passthrough, to open the controller menu:
 Resume · Gamepad: Mouse / Passthrough (when the broadcaster offers passthrough) · Keyboard · Tab · Alt+Tab · Win / Cmd ·
-Escape · Enter · Quality · Stats · Fullscreen · Disconnect (press A again to confirm). Up and down (D-pad or left stick)
-move, **A** selects, **B** or L3 + R3 closes it. While it is open nothing else is sent to the PC, and in passthrough
+Escape · Enter · Monitor (when several are shared) · Quality · Stats · Fullscreen · Disconnect (press A again to
+confirm). Up and down (D-pad or left stick) move, **A** selects, **B** or L3 + R3 closes it. While it is open nothing else is sent to the PC, and in passthrough
 the virtual controller is held neutral. It needs neither View nor Menu, which Xbox Edge keeps for itself. A mouse,
 touch or keyboard works in the menu too.
 
@@ -903,6 +937,7 @@ standard WebRTC `RTCIceServer` objects:
 | `--allow-sleep` | off | Don't keep the computer and its screen awake while `host.py` runs (see [Sleep and wake](#sleep-and-wake)). The keep-awake box on the broadcaster page changes it while `host.py` runs. |
 | `--backend B` | `auto` | Input backend: `auto` \| `windows` \| `macos` \| `x11` \| `uinput` \| `null` \| `recording`. `null` discards input; `recording` writes it to a file instead of injecting it (testing). |
 | `--record-file PATH` | none | Output file (JSON Lines) for `--backend recording`. |
+| `--record-monitors FILE.json` | one 1920×1080 monitor | The monitors that `--backend recording` pretends to have (testing). |
 | `--peer-server URL` | PeerJS cloud | Your own PeerJS server, e.g. `http://127.0.0.1:9000/rd` or `https://peer.example.com/rd`. |
 | `--peer-key KEY` | `peerjs` | PeerJS server API key: 1-128 characters from `A-Z a-z 0-9 . _ ~ -` (the viewer accepts the same set). |
 | `--ice-servers FILE.json` | PeerJS defaults | STUN/TURN servers as a JSON array of `RTCIceServer` objects. |
@@ -938,7 +973,8 @@ also prints two machine-readable lines: `RD_HOST_URL=…` and `RD_READY`.
 | Viewer: "a different RemoteDroid version" | The viewer and the broadcaster speak different protocol versions. Use the `viewer.html` that came with this `host.py`. |
 | Viewer: "cannot make a verified secure connection" | The browser can't create the WebRTC certificate RemoteDroid needs. Use a current Chrome, Edge, Firefox or Safari. |
 | Picture but no control | Check **Allow viewers to control this computer** and the per-viewer control switch on the broadcaster page, and that `--view-only` isn't set. On macOS, grant Accessibility (see [macOS](#macos)). On Windows, admin apps need `host.py` run as administrator. On Wayland, set up uinput. `host.py`'s console tells you if its input backend isn't working. |
-| Clicks land in the wrong place | Share an **entire screen**, not a window or tab. With several monitors, pick the right one in the broadcaster page's control-monitor list (the automatic choice matches by pixel size and can't tell identical monitors apart). |
+| The viewer shows only one of the broadcaster's monitors | On the broadcaster page, click **Add another monitor** and pick the other one. Then choose it in the viewer with **Monitors** in the toolbar. See [Several monitors](#several-monitors). |
+| Clicks land in the wrong place | Share an **entire screen**, not a window or tab. With several monitors, choose the right one on the broadcaster page: below the monitor's name, or under **Control screen** when only one is shared (two monitors of the same size can't always be told apart, see [Several monitors](#several-monitors)). |
 | No sound | Windows: tick Share system audio in the picker. macOS / Linux: see the per-OS sections. iPhone/iPad: tap **Tap to enable sound**. Check the broadcaster page's audio source isn't *none*. |
 | Lags badly and turns blurry while you move windows or scroll, although still screens look fine | Work through [Laggy or blurry when moving windows](#laggy-or-blurry-when-moving-windows). In short: update RemoteDroid on the broadcaster and restart `host.py`: the broadcaster now gives the video a [fast start](#moving-windows-after-a-still-screen) (viewer pages you host keep working). If it still happens, read the hint under the viewer's [stats overlay](#stats-overlay) or under the viewer in the broadcaster's [Viewers list](#broadcaster-stats). A **relay (TURN) server**: see [Same network, but `relay`](#same-network-but-relay). **Encoder can't keep up**: lower the resolution or frame rate, keep Content on *Motion*, and turn on graphics acceleration in Chrome/Edge. **Software encoder with Detail/Text**: set Content to *Motion*. **The network only carries about … Mbit/s**: use 5 GHz Wi-Fi or Ethernet, or pick a lower Quality preset. |
 | `host.py` opens a second Chrome or Edge without your bookmarks | That is on purpose: the [low-delay window](#the-low-delay-window). `--normal-browser` uses your usual window. |
@@ -1000,7 +1036,7 @@ src/
   rdcommon.js                shared JS (codes, key derivation, auth, SDP helpers), inlined into both pages
   viewer-input.js            viewer input handling (mouse, keyboard, touch, controllers), inlined into viewer.html
 tools/sync_common.py         re-inlines src/*.js into the HTML files (--check only verifies)
-tests/                       js/, py/ and e2e/ tests, vectors.json (cross-language crypto vectors), run_all.sh and
+tests/                       js/, py/ and e2e/ tests, vectors.json (cross-language test cases), run_all.sh and
                              run_parallel.py (runs them), perf/ (manual window-dragging video benchmark)
 SPEC.md                      the technical contract between the components
 ```

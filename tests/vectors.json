@@ -328,5 +328,413 @@
       "sdp": "",
       "fp": null
     }
+  ],
+  "monitorCases": [
+    {
+      "name": "the exact size",
+      "monitors": [
+        {
+          "id": "1",
+          "x": 0,
+          "y": 0,
+          "w": 1512,
+          "h": 982,
+          "pxW": 3024,
+          "pxH": 1964,
+          "primary": true
+        },
+        {
+          "id": "2",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 1920,
+        "h": 1080,
+        "src": ""
+      },
+      "id": "2"
+    },
+    {
+      "name": "two pixels off",
+      "monitors": [
+        {
+          "id": "1",
+          "x": 0,
+          "y": 0,
+          "w": 1512,
+          "h": 982,
+          "pxW": 3024,
+          "pxH": 1964,
+          "primary": true
+        },
+        {
+          "id": "2",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 3022,
+        "h": 1966,
+        "src": ""
+      },
+      "id": "1"
+    },
+    {
+      "name": "the same shape",
+      "monitors": [
+        {
+          "id": "1",
+          "x": 0,
+          "y": 0,
+          "w": 1512,
+          "h": 982,
+          "pxW": 3024,
+          "pxH": 1964,
+          "primary": true
+        },
+        {
+          "id": "2",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 3840,
+        "h": 2160,
+        "src": ""
+      },
+      "id": "2"
+    },
+    {
+      "name": "nothing fits: the primary one",
+      "monitors": [
+        {
+          "id": "1",
+          "x": 0,
+          "y": 0,
+          "w": 1512,
+          "h": 982,
+          "pxW": 3024,
+          "pxH": 1964,
+          "primary": true
+        },
+        {
+          "id": "2",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 1000,
+        "h": 1000,
+        "src": ""
+      },
+      "id": "1"
+    },
+    {
+      "name": "no size: the primary one",
+      "monitors": [
+        {
+          "id": "1",
+          "x": 0,
+          "y": 0,
+          "w": 1512,
+          "h": 982,
+          "pxW": 3024,
+          "pxH": 1964,
+          "primary": true
+        },
+        {
+          "id": "2",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 0,
+        "h": 0,
+        "src": ""
+      },
+      "id": "1"
+    },
+    {
+      "name": "two of that size: the primary one",
+      "monitors": [
+        {
+          "id": "a",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false,
+          "src": "0"
+        },
+        {
+          "id": "b",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": true,
+          "src": "3"
+        },
+        {
+          "id": "c",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "pxW": 2880,
+          "pxH": 1800,
+          "primary": false,
+          "src": "5"
+        }
+      ],
+      "capture": {
+        "w": 1920,
+        "h": 1080,
+        "src": ""
+      },
+      "id": "b"
+    },
+    {
+      "name": "two of that size, but the browser says which",
+      "monitors": [
+        {
+          "id": "a",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false,
+          "src": "0"
+        },
+        {
+          "id": "b",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": true,
+          "src": "3"
+        },
+        {
+          "id": "c",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "pxW": 2880,
+          "pxH": 1800,
+          "primary": false,
+          "src": "5"
+        }
+      ],
+      "capture": {
+        "w": 1920,
+        "h": 1080,
+        "src": "0"
+      },
+      "id": "a"
+    },
+    {
+      "name": "the browser's number counts more than the size",
+      "monitors": [
+        {
+          "id": "a",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false,
+          "src": "0"
+        },
+        {
+          "id": "b",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": true,
+          "src": "3"
+        },
+        {
+          "id": "c",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "pxW": 2880,
+          "pxH": 1800,
+          "primary": false,
+          "src": "5"
+        }
+      ],
+      "capture": {
+        "w": 1920,
+        "h": 1080,
+        "src": "5"
+      },
+      "id": "c"
+    },
+    {
+      "name": "a number nobody has",
+      "monitors": [
+        {
+          "id": "a",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false,
+          "src": "0"
+        },
+        {
+          "id": "b",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": true,
+          "src": "3"
+        },
+        {
+          "id": "c",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "pxW": 2880,
+          "pxH": 1800,
+          "primary": false,
+          "src": "5"
+        }
+      ],
+      "capture": {
+        "w": 2880,
+        "h": 1800,
+        "src": "9"
+      },
+      "id": "c"
+    },
+    {
+      "name": "two of that shape: the primary one",
+      "monitors": [
+        {
+          "id": "a",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": false,
+          "src": "0"
+        },
+        {
+          "id": "b",
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080,
+          "pxW": 1920,
+          "pxH": 1080,
+          "primary": true,
+          "src": "3"
+        },
+        {
+          "id": "c",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "pxW": 2880,
+          "pxH": 1800,
+          "primary": false,
+          "src": "5"
+        }
+      ],
+      "capture": {
+        "w": 1280,
+        "h": 720,
+        "src": ""
+      },
+      "id": "b"
+    },
+    {
+      "name": "no primary one: the first",
+      "monitors": [
+        {
+          "id": "x",
+          "x": 0,
+          "y": 0,
+          "w": 800,
+          "h": 600,
+          "pxW": 800,
+          "pxH": 600,
+          "primary": false
+        },
+        {
+          "id": "y",
+          "x": 0,
+          "y": 0,
+          "w": 800,
+          "h": 600,
+          "pxW": 800,
+          "pxH": 600,
+          "primary": false
+        }
+      ],
+      "capture": {
+        "w": 800,
+        "h": 600,
+        "src": ""
+      },
+      "id": "x"
+    }
   ]
 }

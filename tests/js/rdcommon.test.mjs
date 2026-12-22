@@ -97,7 +97,9 @@ test('API surface used by the other components exists', () => {
     // video bandwidth-estimate hints and diagnostics (SPEC sections 5 and 10)
     'sdpVideoBitrate', 'videoBitrateHints', 'videoVerdict',
     // direct signaling and the video scale (SPEC sections 5 and 10)
-    'directSignaling', 'rateLimit', 'snapVideoScale'];
+    'directSignaling', 'rateLimit', 'snapVideoScale',
+    // several monitors (SPEC section 17)
+    'screenSource', 'matchScreens'];
   for (const f of fns) assert.equal(typeof RD[f], 'function', f);
   for (const c of ['VIDEO_START_KBPS', 'VIDEO_BWE_MAX_KBPS']) assert.equal(typeof RD[c], 'number', c);
   // round-1 variants are gone: exactly one proof API
@@ -3033,6 +3035,176 @@ test('validateHostMessage: power (whitelisted display, strict booleans)', () => 
   for (const bad of ['ON', 'dim', '<b>', 1, null, true, {}, ['off']]) assert.deepEqual(P({ display: bad }), none, String(bad));
   for (const bad of [1, 'true', {}, [], null]) assert.deepEqual(P({ locked: bad, wake: bad }), none, String(bad));
   assert.equal(V({ t: 'power', display: 'on', locked: false, wake: true }), null, 'a viewer never sends it');
+});
+
+// Several monitors (SPEC section 17)
+test('validateViewerMessage: screen, and the screen of a position', () => {
+  assert.deepEqual(V({ t: 'screen', id: 3, sc: 1.5, x: 1 }), { t: 'screen', id: 3, sc: 1.5 });
+  assert.deepEqual(V({ t: 'screen', id: 1 }), { t: 'screen', id: 1 });
+  assert.deepEqual(V({ t: 'screen', id: 1, sc: 99 }), { t: 'screen', id: 1, sc: 8 });
+  for (const id of [0, -1, 1.5, '1', null, undefined, NaN, 1e10, [1]]) assert.equal(V({ t: 'screen', id }), null, String(id));
+  assert.equal(V({ t: 'screen', id: 1, sc: 'x' }), null);
+  assert.equal(V({ t: 'screen', id: 1 }, 'rt'), null, 'not on rt');
+  assert.equal(V({ t: 'screen', id: 1 }, 'ctl', false), null, 'not before auth');
+
+  assert.deepEqual(V({ t: 'mm', x: 0.5, y: 2, s: 1, m: 4 }, 'rt'), { t: 'mm', x: 0.5, y: 1, s: 1, m: 4 });
+  assert.deepEqual(V({ t: 'mb', b: 0, d: 1, x: 0.5, y: 0.5, m: 4 }), { t: 'mb', b: 0, d: 1, x: 0.5, y: 0.5, m: 4 });
+  assert.deepEqual(V({ t: 'mb', b: 0, d: 0, m: 4 }), { t: 'mb', b: 0, d: 0 }, 'no position, no screen');
+  for (const m of [0, -1, 1.5, '4', NaN, {}, true]) { // never guess where a click with a broken screen belongs
+    assert.equal(V({ t: 'mm', x: 0.5, y: 0.5, s: 1, m }, 'rt'), null, String(m));
+    assert.equal(V({ t: 'mb', b: 0, d: 1, x: 0.5, y: 0.5, m }), null, String(m));
+  }
+  assert.deepEqual(V({ t: 'mm', x: 0, y: 0, s: 1, m: null }, 'rt'), { t: 'mm', x: 0, y: 0, s: 1 });
+});
+
+test('validateHostMessage: screens', () => {
+  const H = RD.validateHostMessage;
+  const one = { id: 7, name: 'Display 2', w: 1920, h: 1080 };
+  assert.deepEqual(H({ t: 'screens', list: [{ ...one, src: '0' }], cur: 7, more: 1, x: 1 }), { t: 'screens', list: [one], cur: 7, more: 1 });
+  assert.deepEqual(H({ t: 'screens', list: [] }), { t: 'screens', list: [], cur: 0, more: 0 });
+  for (const list of [undefined, null, {}, 'x', 5]) assert.equal(H({ t: 'screens', list }), null, String(list));
+  // broken entries are left out, a second one with the same id too; cur is always one of the list (or 0)
+  assert.deepEqual(H({ t: 'screens', list: [null, 5, { name: 'no id' }, { id: 0 }, { id: '1' }, one, { ...one, name: 'again' }, { id: 2, name: ' ', w: -1, h: 'x' }], cur: 3, more: -1 }),
+    { t: 'screens', list: [one, { id: 2, name: 'Screen 2', w: 0, h: 0 }], cur: 0, more: 0 });
+  assert.equal(H({ t: 'screens', list: [{ id: 1, name: 'a\u202eb\n' + 'c'.repeat(100) }] }).list[0].name, 'ab ' + 'c'.repeat(61));
+  assert.equal(H({ t: 'screens', list: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: 'n' })), cur: 9 }).list.length, RD.MAX_SCREENS);
+  assert.equal(V({ t: 'screens', list: [] }), null, 'a viewer never sends it');
+});
+
+test('screenSource: the number of a captured screen, never the counter of the macOS dialog', () => {
+  assert.equal(RD.screenSource('screen:0:0'), '0');
+  assert.equal(RD.screenSource('screen:3:0'), '3');
+  assert.equal(RD.screenSource('screen:-1:0'), '-1');
+  assert.equal(RD.screenSource('screen:1234567:0'), '1234567');
+  for (const label of ['screen:1:0:s', 'screen:2:0:p', 'window:123:0', 'web-contents-media-stream://1:2', 'Screen 1', 'screen:', 'screen:x:0',
+    ' screen:1:0', 'screen:1:0\n', '', null, undefined, 5, {}]) {
+    assert.equal(RD.screenSource(label), '', String(label));
+  }
+});
+
+test('matchScreens: one share alone is matched like host.py does it (tests/vectors.json)', () => {
+  assert.ok(VECTORS.monitorCases.length >= 10);
+  for (const c of VECTORS.monitorCases) assert.equal(RD.matchScreens(c.monitors, [c.capture])[0].id, c.id, c.name);
+});
+
+test('matchScreens: several shares, and how certain each one is', () => {
+  const M = (id, pxW, pxH, more) => ({ id, pxW, pxH, ...more });
+  const S = (w, h, more) => ({ w, h, ...more });
+  const match = (mons, shares) => RD.matchScreens(mons, shares).map((r) => r.id + (r.sure ? '!' : '?') + (r.taken ? 'taken' : ''));
+  const FHD = [1920, 1080];
+  const laptop = M('L', 3024, 1964, { primary: true }), a = M('A', ...FHD), b = M('B', ...FHD);
+
+  assert.deepEqual(match([laptop, a], [S(3024, 1964), S(...FHD)]), ['L!', 'A!']);
+  assert.deepEqual(match([laptop, a], [S(...FHD), S(3024, 1964)]), ['A!', 'L!'], 'in any order');
+  assert.deepEqual(match([laptop, a], [S(...FHD), S(...FHD)]), ['A!', 'L?taken'], 'the same one twice');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD)]), ['A?'], 'two of that size: a guess');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD), S(...FHD)]), ['A?', 'B?'], '... but never the same guess twice');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD, { monitor: 'B' }), S(...FHD)]), ['B?', 'A?'], 'it stays where it was');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD), S(...FHD, { manual: 'A' })]), ['B!', 'A!'], 'one by hand settles the other');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD), S(...FHD), S(...FHD)]), ['A?', 'B?', 'L?'], 'a third one of that size: the monitor nobody has yet');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD, { manual: 'A' }), S(...FHD, { manual: 'B' }), S(...FHD)]), ['A!', 'B!', 'L?taken']);
+  assert.deepEqual(match([laptop, a], [S(...FHD, { manual: 'gone' })]), ['A!'], 'a monitor chosen by hand that is gone');
+  assert.deepEqual(match([laptop, a], [S(3024, 1964, { manual: 'A' }), S(...FHD)]), ['A!', 'L?'],
+    'by hand counts more than the size, but what it says against the size does not make another share the same one twice');
+  assert.deepEqual(match([laptop, a], [S(3024, 1964), S(0, 0)]), ['L!', 'A?'], 'no size known: a guess, and never "taken"');
+  assert.deepEqual(match([laptop], [S(3024, 1964), S(...FHD)]), ['L!', 'L?'], 'more shares than monitors');
+
+  // A running share stays on its monitor while its size is the same, whatever the list says now.
+  const ran = (w, h, monitor, sure) => S(w, h, { monitor, sure, same: true });
+  assert.deepEqual(match([a, M('B', 5120, 2880)], [ran(...FHD, 'B', false)]), ['B?'], 'its monitor has another resolution now');
+  assert.deepEqual(match([a, M('B', 1920, 1200)], [ran(...FHD, 'A', true), ran(2560, 1440, 'B', true)]), ['A!', 'B!']);
+  assert.deepEqual(match([laptop, a, b], [ran(...FHD, 'A', true)]), ['A!'], 'another one of that size was plugged in');
+  assert.deepEqual(match([laptop, b], [ran(...FHD, 'A', true)]), ['B!'], 'its monitor is gone');
+  assert.deepEqual(match([laptop, a], [ran(...FHD, 'A', false)]), ['A!'], 'the only one of that size that is left');
+  assert.deepEqual(match([laptop, a, b], [S(...FHD), ran(...FHD, 'A', false)]), ['B?', 'A?'], 'a new share before it takes another one');
+  assert.deepEqual(match([laptop, a, b], [ran(...FHD, 'A', false), S(...FHD, { manual: 'A' })]), ['B!', 'A!']);
+  assert.deepEqual(match([laptop, a], [ran(1280, 800, 'L', false)]), ['L?'], 'a wild guess does not become certain');
+  assert.deepEqual(match([laptop, a], [S(3024, 1964, { monitor: 'A', sure: true })]), ['L!'], 'another size: matched again');
+
+  // The browser's own number (Windows, X11) decides between equal monitors, also without a list.
+  const w0 = M('A', ...FHD, { src: '0' }), w1 = M('B', ...FHD, { src: '1' });
+  assert.deepEqual(match([w0, w1], [S(...FHD, { src: '1' }), S(...FHD, { src: '0' })]), ['B!', 'A!']);
+  assert.deepEqual(match([w0, w1], [S(...FHD, { src: '1' }), S(...FHD, { src: '1' })]), ['B!', 'B!taken']);
+  assert.deepEqual(match([], [S(...FHD, { src: '1' }), S(...FHD, { src: '1' }), S(...FHD)]), ['?', '?taken', '?']);
+  // A number that none of them has (Wayland, where host.py may also read scaled sizes): the size is no proof.
+  const x = M('X', ...FHD, { src: '412' }), y = M('Y', 1536, 864, { src: '413', primary: true });
+  assert.deepEqual(match([x, y], [S(...FHD, { src: '1' })]), ['X?']);
+  assert.deepEqual(match([x, y], [S(...FHD, { src: '1' }), S(3840, 2160, { src: '2' })]), ['X?', 'Y?']);
+  assert.deepEqual(match([laptop, a], [S(...FHD, { src: '1' })]), ['A!'], 'a list without numbers: by size');
+
+  // A list that is only a stand-in proves nothing: no share is certain, none is called a second one of the same monitor.
+  const whole = M('screen0', ...FHD, { primary: true, placeholder: true });
+  assert.deepEqual(match([whole], [S(...FHD), S(...FHD)]), ['screen0?', 'screen0?']);
+  assert.deepEqual(match([], [S(...FHD)]), ['?']);
+  assert.deepEqual(match([laptop, a], []), []);
+});
+
+// What the broadcaster page does with it while screens are shared and stopped (matchCaps in host.html). A capture keeps its
+// size when its monitor gets another resolution, as on a Mac. shows = the monitor it really is.
+function screenSession(monitors) {
+  const list = monitors.map((m) => ({ ...m, there: true, first: [m.pxW, m.pxH] }));
+  const s = {
+    shares: [], monitor: (id) => list.find((m) => m.id === id),
+    match() {
+      const found = RD.matchScreens(list.filter((m) => m.there), s.shares.map((c) => (
+        { w: c.w, h: c.h, manual: c.manual, monitor: c.id, sure: c.sure, could: c.could, same: c.matched })));
+      s.shares.forEach((c, i) => Object.assign(c, { id: found[i].id, sure: found[i].sure, could: found[i].could, matched: found[i].id !== '' }));
+      return s.shares.map((c) => c.id + (c.sure ? '!' : '?')).join(' ');
+    },
+    share(id) { s.shares.push({ shows: id, w: s.monitor(id).pxW, h: s.monitor(id).pxH, manual: null, id: '', sure: false, could: [], matched: false }); return s.match(); },
+    stop(i) { s.shares.splice(i, 1); return s.match(); },
+    choose(i, id) { s.shares[i].manual = id; for (const c of s.shares) c.matched = false; return s.match(); },
+    mode(id) { const m = s.monitor(id); [m.pxW, m.pxH] = m.pxW === 2560 ? m.first : [2560, 1440]; return s.match(); },
+    plug(id) { const m = s.monitor(id); m.there = !m.there; s.shares = s.shares.filter((c) => s.monitor(c.shows).there); return s.match(); }
+  };
+  return s;
+}
+
+test('matchScreens: a wrong or uncertain match ends as soon as it can be known better, and not before', () => {
+  const L = { id: 'L', pxW: 3024, pxH: 1964, primary: true }, A = { id: 'A', pxW: 1920, pxH: 1080 }, B = { ...A, id: 'B' };
+  let s = screenSession([L, A]);
+  assert.equal(s.share('L') + ' | ' + s.share('A'), 'L! | L! A!');
+  assert.equal(s.choose(0, 'A'), 'A! L?', 'chosen by mistake: the other share has to take what is left');
+  assert.equal(s.stop(0), 'A!', '... and is right again without that one');
+  s = screenSession([L, A]);
+  assert.equal(s.share('L') + ' | ' + s.share('L'), 'L! | L! A?', 'the same one twice');
+  assert.equal(s.stop(0), 'L!');
+
+  s = screenSession([L, A, B]);
+  assert.equal(s.share('B'), 'A?', 'two of that size');
+  assert.deepEqual(s.shares[0].could, ['A', 'B']);
+  assert.equal(s.mode('B'), 'A?', 'the other one has another size now, but this can still be it');
+  assert.equal(s.share('A'), 'B? A!', 'so the one of that size is not taken');
+  s = screenSession([L, A, B]);
+  s.share('B');
+  assert.equal(s.mode('A') + ' | ' + s.plug('A'), 'A? | B!', 'it can only be the one that is left');
+
+  const odd = { id: 'N', pxW: 1600, pxH: 900 };
+  s = screenSession([L, A, odd]);
+  s.plug('N');
+  s.shares.push({ shows: 'L', w: 1600, h: 900, manual: null, id: '', sure: false, could: [], matched: false });
+  assert.equal(s.match(), 'A?', 'a size that no monitor has');
+  assert.equal(s.plug('N'), 'A?', 'a monitor of that size is plugged in: it is not that one');
+});
+
+test('matchScreens: whatever happens, a share that is called certain is right', () => {
+  const monitors = [{ id: 'L', pxW: 3024, pxH: 1964, primary: true }, { id: 'A', pxW: 1920, pxH: 1080 }, { id: 'B', pxW: 1920, pxH: 1080 }];
+  const actions = [];
+  for (const id of ['L', 'A', 'B']) for (const what of ['share', 'mode', 'plug']) actions.push([what, id]);
+  actions.push(['stop', 0], ['stop', 1]);
+  let checked = 0;
+  (function next(done) {
+    const s = screenSession(monitors);
+    for (const [what, arg] of done) {
+      // (Two shares of one monitor are left out: nobody can tell two equal monitors from one that is shared twice.)
+      if (what === 'stop' ? arg >= s.shares.length : what === 'share' && (!s.monitor(arg).there || s.shares.some((c) => c.shows === arg))) return;
+      s[what](arg);
+    }
+    checked++;
+    for (const c of s.shares) assert.ok(!c.sure || c.id === c.shows, JSON.stringify(done) + ': ' + c.shows + ' is called ' + c.id);
+    if (done.length < 5) for (const a of actions) next(done.concat([a]));
+  })([]);
+  assert.ok(checked > 20000, String(checked));
 });
 
 test('validateViewerMessage: statreq (ctl only, after auth, boolean on)', () => {

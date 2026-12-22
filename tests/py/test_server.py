@@ -825,6 +825,148 @@ def test_pick_monitor_rules():
     assert pick_monitor(mons, 0, 0) is b
 
 
+def test_pick_monitor_is_the_rule_of_the_page():
+    """RD.matchScreens (host.html) and pick_monitor() agree about a share that is alone: tests/vectors.json."""
+    with open(os.path.join(ROOT, "tests", "vectors.json"), encoding="utf-8") as fh:
+        cases = json.load(fh)["monitorCases"]
+    assert len(cases) >= 10
+    for c in cases:
+        mons = [Monitor.from_json(d) for d in c["monitors"]]
+        assert pick_monitor(mons, c["capture"]["w"], c["capture"]["h"], c["capture"]["src"]).id == c["id"], c["name"]
+
+
+def test_monitor_json_round_trip():
+    m = Monitor("\\\\.\\DISPLAY2", "Display 2", -1920, 0, 1920, 1080, 1920, 1080, True, src="1")
+    assert Monitor.from_json(m.to_json()) == m
+    plain = Monitor("a", "A", 0, 0, 10, 10, 20, 20).to_json()
+    assert "src" not in plain and "placeholder" not in plain  # as before for older pages
+    assert NullBackend("x").monitors()[0].to_json()["placeholder"] is True
+
+
+def test_positions_on_another_monitor(tmp_path):
+    """`in.m` (SPEC section 17.5): the event is on that monitor, whatever the control monitor is."""
+    async def body():
+        async with Harness(tmp_path, backend_cls=MultiMonBackend) as h:
+            ws = await h.connect()
+            await ws.send_json({"t": "monitor", "id": "main", "auto": True})
+            assert await ws.receive_json(timeout=5) == {"t": "monitor", "id": "main", "auto": True}
+
+            async def send(e, m):
+                await ws.send_json({"t": "in", "v": V1, "e": e, "m": m})
+
+            async def moved():
+                await h.barrier(ws)
+                return [(e["op"], e.get("x"), e.get("y")) for e in h.events[seen:]]
+
+            seen = 0
+            await send({"t": "mm", "x": 0, "y": 0, "s": 1}, "left")
+            assert await moved() == [("move_abs", -1280, -200)]
+            seen = len(h.events)
+            await send({"t": "mb", "b": 0, "d": 1, "x": 1, "y": 1}, "side")
+            await h.send_in(ws, {"t": "mb", "b": 0, "d": 0, "x": 0, "y": 0})  # without m: the control monitor
+            assert await moved() == [("move_abs", 3839, 1079), ("button", None, None), ("move_abs", 0, 0), ("button", None, None)]
+
+            # That monitor is not there: only a release counts, where the pointer is.
+            seen = len(h.events)
+            for bad in ("gone", "", 5, {}, [], "x" * 500, True):
+                await send({"t": "mm", "x": 0.5, "y": 0.5, "s": 9}, bad)
+                await send({"t": "mb", "b": 0, "d": 1, "x": 0.5, "y": 0.5}, bad)
+            assert await moved() == []
+            await h.send_in(ws, {"t": "mb", "b": 0, "d": 1})
+            await send({"t": "mb", "b": 0, "d": 0, "x": 0.5, "y": 0.5}, "gone")
+            await send({"t": "mb", "b": 2, "d": 1}, "gone")  # no position: m says nothing
+            assert await moved() == [("button", None, None)] * 3
+
+            # Moves that wait together end on the monitor of the last one.
+            seen = len(h.events)
+            gate = h.pause_worker()
+            await h.wait_queue(0)
+            for s, (x, m) in enumerate(((0.1, "left"), (0.2, "side"), (0, "left"))):
+                await send({"t": "mm", "x": x, "y": 0, "s": 20 + s}, m)
+            await ws.send_json({"t": "ping", "v": V1, "id": 999, "ts": 1})
+            await h.wait_queue(4)
+            gate.set()
+            assert (await moved())[-1] == ("move_abs", -1280, -200)
+            await ws.close()
+
+    run(body())
+
+
+def test_capture_src_decides_between_equal_monitors(tmp_path):
+    class Twins(RecordingBackend):
+        def monitors(self):
+            return [Monitor("a", "A", 0, 0, 1920, 1080, 1920, 1080, True, src="0"),
+                    Monitor("b", "B", 1920, 0, 1920, 1080, 1920, 1080, False, src="7")]
+
+    async def body():
+        async with Harness(tmp_path, backend_cls=Twins) as h:
+            ws = await h.connect()
+            for src, want in (("7", "b"), ("0", "a"), ("9", "a"), (7, "a"), (None, "a")):
+                await ws.send_json({"t": "capture", "w": 1920, "h": 1080, "surface": "monitor", "src": src})
+                assert await ws.receive_json(timeout=5) == {"t": "monitor", "id": want, "auto": True}, src
+            await ws.close()
+
+    run(body())
+
+
+def test_monitors_plugged_moved_and_unplugged(tmp_path):
+    """The list is read again at every tick: the page hears about a change, and clicks land where the monitor is now."""
+    one = Monitor("1", "One", 0, 0, 1920, 1080, 1920, 1080, True)
+    two = Monitor("2", "Two", 1920, 0, 1280, 1024, 1280, 1024, False)
+    stand_in = Monitor("0", "Screen", 0, 0, 1920, 1080, 1920, 1080, True, placeholder=True)
+
+    class Changing(RecordingBackend):
+        mons = [one]
+
+        def monitors(self):
+            return list(self.mons)
+
+    async def body():
+        async with Harness(tmp_path, backend_cls=Changing, tick_interval=0.1) as h:
+            ws = await h.connect()
+
+            async def news(timeout=3.0):
+                while True:
+                    m = await ws.receive_json(timeout=timeout)
+                    if m["t"] != "tick":
+                        return m
+
+            async def at(x, y):
+                await h.send_in(ws, {"t": "mm", "x": x, "y": y, "s": int(time.monotonic() * 1000)})
+                await h.barrier(ws)
+                return h.events[-1]["x"], h.events[-1]["y"]
+
+            Changing.mons = [one, two]
+            assert await news() == {"t": "monitors", "monitors": [one.to_json(), two.to_json()], "monitor": "1", "auto": True}
+            await ws.send_json({"t": "monitor", "id": "2"})
+            assert (await news())["id"] == "2" and await at(0, 0) == (1920, 0)
+
+            moved = Monitor("2", "Two", -1280, 50, 1280, 1024, 1280, 1024, False)
+            Changing.mons = [one, moved]
+            m = await news()
+            assert (m["t"], m["monitor"], m["auto"], m["monitors"][1]["x"]) == ("monitors", "2", False, -1280)
+            assert await at(0, 0) == (-1280, 50)
+
+            Changing.mons = [stand_in]  # every screen asleep: nothing is known at the moment, and nothing changes
+            seen = []
+            await asyncio.sleep(0.35)
+            await h.barrier(ws, collect=seen)
+            assert {m["t"] for m in seen} <= {"tick"} and await at(0, 0) == (-1280, 50)
+
+            # Asked for (the page does that before it matches a share), the list comes in any case.
+            await ws.send_json({"t": "monitors"})
+            m = await news()
+            assert m == {"t": "monitors", "monitors": [one.to_json(), moved.to_json()], "monitor": "2", "auto": False}
+
+            Changing.mons = [one]  # unplugged: back to the primary one
+            m = await news()
+            assert (m["t"], m["monitor"], m["auto"], len(m["monitors"])) == ("monitors", "1", True, 1)
+            assert await at(0, 0) == (0, 0)
+            await ws.close()
+
+    run(body())
+
+
 def test_map_abs():
     m = Monitor("m", "M", -1920, -100, 1920, 1080, 1920, 1080, True)
     assert map_abs(m, 0, 0) == (-1920, -100)

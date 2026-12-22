@@ -34,6 +34,9 @@ class Monitor:
     x/y/w/h: the space move_abs() expects (Windows: physical px of the virtual
     desktop; macOS: global points; X11: root-window px).
     px_w/px_h: physical pixel size (what a screen capture of this monitor yields).
+    src: the number Chrome/Edge gives this monitor in a screen share ('' = not known), see
+    SPEC.md section 17.4.
+    placeholder: stands in for the real list, which the system did not give (or not completely).
     """
 
     id: str
@@ -45,9 +48,11 @@ class Monitor:
     px_w: int
     px_h: int
     primary: bool = False
+    src: str = ""
+    placeholder: bool = False
 
     def to_json(self) -> Dict[str, Any]:
-        return {
+        out = {
             "id": self.id,
             "name": self.name,
             "x": self.x,
@@ -57,7 +62,18 @@ class Monitor:
             "pxW": self.px_w,
             "pxH": self.px_h,
             "primary": self.primary,
-        }
+        }  # type: Dict[str, Any]
+        if self.src:
+            out["src"] = self.src
+        if self.placeholder:
+            out["placeholder"] = True
+        return out
+
+    @classmethod
+    def from_json(cls, d: Dict[str, Any]) -> "Monitor":
+        """The inverse of to_json() (tests: `--record-monitors`)."""
+        return cls(str(d["id"]), str(d.get("name") or d["id"]), d["x"], d["y"], d["w"], d["h"],
+                   int(d.get("pxW") or d["w"]), int(d.get("pxH") or d["h"]), d.get("primary") is True, str(d.get("src") or ""))
 
 
 @dataclass
@@ -163,7 +179,7 @@ class NullBackend(InputBackend):
         return {"ok": False, "reason": self.reason, "mouse": False, "keyboard": False, "text": False}
 
     def monitors(self) -> List[Monitor]:
-        return [Monitor("null0", "Screen", 0, 0, 1920, 1080, 1920, 1080, True)]
+        return [Monitor("null0", "Screen", 0, 0, 1920, 1080, 1920, 1080, True, placeholder=True)]
 
     def move_abs(self, x: float, y: float) -> None:
         pass
@@ -213,9 +229,10 @@ class RecordingBackend(InputBackend):
 
     name = "recording"
 
-    def __init__(self, path: Optional[str] = None, dry_run: bool = False) -> None:
+    def __init__(self, path: Optional[str] = None, dry_run: bool = False, monitors_file: Optional[str] = None) -> None:
         super().__init__(dry_run)
         self._out = _JsonlWriter(path)
+        self._monitors_file = monitors_file
 
     def _rec(self, op: str, **kw: Any) -> None:
         entry: Dict[str, Any] = {"op": op}
@@ -224,6 +241,9 @@ class RecordingBackend(InputBackend):
         self._out.write(entry)
 
     def monitors(self) -> List[Monitor]:
+        if self._monitors_file:  # read again every time: a test can plug monitors in and out
+            with open(self._monitors_file, encoding="utf-8") as fh:
+                return [Monitor.from_json(d) for d in json.load(fh)]
         return [Monitor("rec0", "Recording screen", 0, 0, 1920, 1080, 1920, 1080, True)]
 
     def move_abs(self, x: float, y: float) -> None:

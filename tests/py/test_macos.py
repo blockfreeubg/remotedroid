@@ -1174,6 +1174,7 @@ def test_monitors_fallback_when_no_displays(make_backend):
     b._n.CGMainDisplayID = lambda: 0
     mons = b.monitors()
     assert len(mons) == 1 and mons[0].primary and (mons[0].w, mons[0].h) == (1920.0, 1080.0)
+    assert mons[0].placeholder  # a stand-in: nobody should conclude anything from it
     b._rects_cache = None
     b.move_abs(-50, 99999)  # no displays known: no clamping, no crash
     assert (last(b)["x"], last(b)["y"]) == (-50, 99999)

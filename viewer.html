@@ -168,10 +168,11 @@ details[open] summary::before { transform: rotate(90deg); }
   position: absolute; z-index: 32; background: rgba(16,23,33,.97); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: 0 12px 36px rgba(0,0,0,.55); padding: 8px;
 }
-#quality-menu { top: calc(var(--sat) + 76px); left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 4px; }
-#quality-menu .qopt { justify-content: flex-start; text-align: left; min-height: 48px; border: 0; background: transparent; }
-#quality-menu .qopt[aria-checked="true"] { background: rgba(77,141,255,.22); }
-#quality-menu .qopt small { color: var(--muted); font-weight: 400; }
+.menu { top: calc(var(--sat) + 76px); left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 4px; }
+.menu .qopt { justify-content: flex-start; text-align: left; min-height: 48px; border: 0; background: transparent; }
+.menu .qopt[aria-checked="true"] { background: rgba(77,141,255,.22); }
+.menu .qopt small { color: var(--muted); font-weight: 400; }
+.menu .menu-note { margin: 4px 10px 6px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 #keysbar {
   left: calc(var(--sal) + 6px); right: calc(var(--sar) + 6px); bottom: calc(var(--sab) + var(--kb) + 6px);
   display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; padding: 6px;
@@ -215,6 +216,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <symbol id="i-pad" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/></symbol>
     <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></symbol>
     <symbol id="i-quality" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-screens" viewBox="0 0 24 24"><rect x="1.5" y="6" width="9.5" height="8" rx="1.5"/><rect x="13" y="6" width="9.5" height="8" rx="1.5"/><path d="M6.2 14v4M3.8 18h4.9M17.8 14v4M15.3 18h4.9"/></symbol>
     <symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></symbol>
@@ -262,7 +264,7 @@ details[open] summary::before { transform: rotate(90deg); }
       <summary>Using a game controller</summary>
       <ul class="padmap">
         <li>Here: <b>D-pad</b> or <b>left stick</b> moves between fields and buttons, <b>A</b> selects, <b>B</b> goes back.</li>
-        <li>In a session, hold <b>L3 + R3</b> (press both sticks in) for 1&nbsp;second to open the <b>controller menu</b>: keyboard, Tab, Alt+Tab, Win/Cmd, Escape, Enter, quality, stats, fullscreen, disconnect and the gamepad mode.</li>
+        <li>In a session, hold <b>L3 + R3</b> (press both sticks in) for 1&nbsp;second to open the <b>controller menu</b>: keyboard, Tab, Alt+Tab, Win/Cmd, Escape, Enter, monitor, quality, stats, fullscreen, disconnect and the gamepad mode.</li>
         <li>Mouse mode: <b>left stick</b> moves the pointer (hold <b>LT</b> for precision), <b>right stick</b> scrolls, <b>A</b> or <b>RT</b> left click (hold to drag), <b>B</b> right click, <b>X</b> Backspace, <b>Y</b> on-screen keyboard, <b>LB</b> Escape, <b>RB</b> Enter, <b>D-pad</b> arrow keys, <b>L3</b> tap middle click, <b>R3</b> tap Win/Cmd.</li>
         <li><b>View</b> = Tab and <b>Menu</b> = Alt+Tab only where the browser passes them on (Xbox keeps them for itself: use the controller menu).</li>
         <li>Passthrough mode (if the broadcaster allows it): the controller becomes an Xbox controller on the remote computer.</li>
@@ -295,6 +297,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="tb-gamepad" class="tb" type="button" title="Controller mode"><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><span class="tl" id="tb-gamepad-v">Pad: mouse</span></button>
     <button id="tb-zoom" class="tb" type="button" title="Reset zoom"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg><span class="tl">Reset zoom</span></button>
     <div class="tb-sep" aria-hidden="true"></div>
+    <button id="tb-screen" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Choose which monitor you see" hidden><svg class="icon" aria-hidden="true"><use href="#i-screens"/></svg><span class="tl">Monitors</span></button>
     <button id="tb-game" class="tb" type="button" aria-pressed="false" title="Game mode: fullscreen, captured mouse and the Gaming quality"><svg class="icon" aria-hidden="true"><use href="#i-game"/></svg><span class="tl">Game mode</span></button>
     <button id="tb-quality" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Video quality"><svg class="icon" aria-hidden="true"><use href="#i-quality"/></svg><span class="tl">Quality</span></button>
     <button id="tb-stats" class="tb" type="button" aria-pressed="false" title="Connection statistics"><svg class="icon" aria-hidden="true"><use href="#i-stats"/></svg><span class="tl">Stats</span></button>
@@ -304,7 +307,8 @@ details[open] summary::before { transform: rotate(90deg); }
     <div class="tb-sep" aria-hidden="true"></div>
     <button id="disconnect" class="tb danger" type="button" title="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="tl">Disconnect</span></button>
   </div>
-  <div id="quality-menu" class="panel" role="menu" aria-label="Video quality" hidden></div>
+  <div id="quality-menu" class="panel menu" role="menu" aria-label="Video quality" hidden></div>
+  <div id="screen-menu" class="panel menu" role="menu" aria-label="Monitors" hidden></div>
   <div id="keysbar" class="panel" role="toolbar" aria-label="Special keys" hidden></div>
   <div id="paste-dialog" class="panel" role="dialog" aria-label="Paste text" hidden>
     <label for="paste-text">Text to type on the remote computer</label>
@@ -368,6 +372,8 @@ details[open] summary::before { transform: rotate(90deg); }
   var VIDEO_CODECS = ['auto', 'H264', 'VP8', 'VP9', 'AV1'];
   var AUTO_CODEC_ORDER = ['H264', 'VP8', 'VP9', 'AV1'];
   var MAX_SAFE_INT = 9007199254740991;
+  var MAX_SCREENS = 8;            // shared at the same time (SPEC section 17)
+  var MAX_SCREEN_ID = 1000000000;
 
   // ---------------------------------------------------------------------------------------------
   // Small helpers
@@ -1736,6 +1742,14 @@ details[open] summary::before { transform: rotate(90deg); }
     return { t: 'sig', type: m.type, payload: r };
   }
 
+  // m (optional) on a position: the shared screen it is on (SPEC section 17). Copies it to r; null if it is not an id.
+  function onScreen(m, r) {
+    if (absent(m.m)) return r;
+    if (!isInt(m.m, 1, MAX_SCREEN_ID)) return null;
+    r.m = m.m;
+    return r;
+  }
+
   var VIEWER_VALIDATORS = {
     // ---- ctl ----
     // v === PROTO: {t, v, vn, cid, name?, sig?}. Any other numeric v: {t, v, versionMismatch: true} (nothing
@@ -1761,8 +1775,10 @@ details[open] summary::before { transform: rotate(90deg); }
       var d = flag01(m.d);
       if (!isInt(m.b, 0, 4) || d < 0) return null;
       var r = { t: 'mb', b: m.b, d: d };
-      if (isNum(m.x) && isNum(m.y)) { r.x = clamp(m.x, 0, 1); r.y = clamp(m.y, 0, 1); }
-      return r;
+      if (!isNum(m.x) || !isNum(m.y)) return r;
+      r.x = clamp(m.x, 0, 1);
+      r.y = clamp(m.y, 0, 1);
+      return onScreen(m, r);
     },
     k: function (m) {
       var d = flag01(m.d);
@@ -1810,6 +1826,14 @@ details[open] summary::before { transform: rotate(90deg); }
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
+    screen: function (m) {
+      var sc = optNum(m.sc, 1, 8);
+      if (!isInt(m.id, 1, MAX_SCREEN_ID) || sc.bad) return null;
+      var r = { t: 'screen', id: m.id };
+      if (!sc.skip) r.sc = sc.value;
+      return r;
+    },
     // Turn the broadcaster computer's sleeping screen on (SPEC section 15). The host decides whether this viewer may.
     wake: function () {
       return { t: 'wake' };
@@ -1820,7 +1844,7 @@ details[open] summary::before { transform: rotate(90deg); }
     // ---- rt (also accepted on ctl) ----
     mm: function (m) {
       if (!isNum(m.x) || !isNum(m.y) || !isInt(m.s, 0, MAX_SAFE_INT)) return null;
-      return { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s };
+      return onScreen(m, { t: 'mm', x: clamp(m.x, 0, 1), y: clamp(m.y, 0, 1), s: m.s });
     },
     mr: function (m) {
       var dx = optNum(m.dx, -2000, 2000), dy = optNum(m.dy, -2000, 2000);
@@ -1915,6 +1939,18 @@ details[open] summary::before { transform: rotate(90deg); }
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+    },
+    // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
+    screens: function (m) {
+      if (!Array.isArray(m.list)) return null;
+      var r = { t: 'screens', list: [], cur: 0, more: isInt(m.more, 0, 99) ? m.more : 0 }, ids = [];
+      m.list.slice(0, MAX_SCREENS).forEach(function (s) {
+        if (!isObj(s) || !isInt(s.id, 1, MAX_SCREEN_ID) || ids.indexOf(s.id) >= 0) return;
+        ids.push(s.id);
+        r.list.push({ id: s.id, name: cleanText(s.name, 64) || 'Screen ' + ids.length, w: dimension(s.w), h: dimension(s.h) });
+      });
+      if (ids.indexOf(m.cur) >= 0) r.cur = m.cur;
+      return r;
     },
     pong: function (m) {
       return (isPingId(m.id) && isNum(m.ts)) ? { t: 'pong', id: m.id, ts: m.ts, py: m.py === true } : null;
@@ -2055,6 +2091,100 @@ details[open] summary::before { transform: rotate(90deg); }
     };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Several monitors (SPEC section 17)
+
+  // Chrome's number of a captured whole screen, from the label of its video track ('screen:<n>:<m>'); '' if there is
+  // none that host.py's list could know: with Apple's share dialog (four parts) <n> only counts the dialogs.
+  function screenSource(label) {
+    var m = /^screen:(-?\d{1,20}):-?\d{1,20}$/.exec(typeof label === 'string' ? label : '');
+    return m ? m[1] : '';
+  }
+
+  // Which monitor does each share show? monitors: host.py's list ({id, pxW, pxH, primary, src?, placeholder?});
+  // shares: [{w, h, src?, manual?, monitor?, sure?, could?, same?}] (whole screens in the order they were shared; w x h =
+  // native size, 0 = not known; manual = id of the monitor chosen by hand; monitor, sure and could = the last result;
+  // same = the size has not changed since then).
+  // -> for each share {id: monitor id or '', sure: certain or only a guess, could: ids of the monitors it can be, taken:
+  // true = whichever monitor it can be is certainly another share's already}.
+  function matchScreens(monitors, shares) {
+    var certain = [], used = [], shown = []; // shown: certain, and no choice by hand that the size speaks against
+    var known = monitors.length > 0 && !monitors.some(function (m) { return m.placeholder; }); // the list is complete
+    var out = shares.map(function () { return { id: '', sure: false, taken: false }; });
+    function which(test) {
+      return monitors.map(function (m, k) { return k; }).filter(function (k) { return test(monitors[k]); });
+    }
+    function give(i, k, sure, doubt) {
+      out[i].id = monitors[k].id;
+      out[i].sure = sure;
+      used[k] = true;
+      if (sure) certain[k] = true;
+      if (sure && !doubt) shown[k] = true;
+    }
+    function fits(m, s) { return s.w > 0 && s.h > 0 && Math.abs(m.pxW - s.w) <= 2 && Math.abs(m.pxH - s.h) <= 2; }
+    function sameShape(m, s) {
+      return s.w > 0 && s.h > 0 && m.pxH > 0 && Math.abs(m.pxW / m.pxH - s.w / s.h) <= 0.01 * s.w / s.h;
+    }
+    function before(s) { return which(function (m) { return !!s.same && m.id === s.monitor; }); }
+    // Sizes prove nothing if the list is a stand-in, or if the browser's number is none of host.py's: then they look at the
+    // screens in different ways (Wayland), sizes included.
+    function sized(s) { return known && !(s.src && monitors.some(function (m) { return m.src; })); }
+    // The monitors of its size, and those that a running share could be before: a capture may keep its size when its
+    // monitor gets another resolution.
+    function can(s) {
+      return which(function (m) { return fits(m, s) || (!!s.same && (s.could || [s.monitor]).indexOf(m.id) >= 0); });
+    }
+
+    shares.forEach(function (s, i) {
+      var k = s.manual ? which(function (m) { return m.id === s.manual; }) : [];
+      if (k.length) give(i, k[0], true, !fits(monitors[k[0]], s));
+    });
+    // A running share stays on its monitor, whatever happens to the list: monitors come and go and change their resolution.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && s.sure && k.length && !certain[k[0]]) give(i, k[0], true);
+    });
+    shares.forEach(function (s, i) {
+      if (!s.src) return;
+      out[i].taken = shares.some(function (o, j) { return j < i && o.src === s.src; });
+      var k = which(function (m) { return m.src === s.src; });
+      if (k.length && !out[i].id) give(i, k[0], true);
+    });
+    // The size is certain when only one monitor of that size is left, which can settle the next share in turn.
+    for (var again = true; again;) {
+      again = false;
+      shares.forEach(function (s, i) {
+        if (out[i].id || out[i].taken || !sized(s)) return;
+        var all = can(s), left = all.filter(function (k) { return !certain[k]; });
+        if (all.length && all.every(function (k) { return shown[k]; })) out[i].taken = true;
+        if (left.length !== 1 || !fits(monitors[left[0]], s)) return;
+        give(i, left[0], true);
+        again = true;
+      });
+    }
+    // Guesses: the same one as before, else the monitor that is most like it, one that no other share has if possible.
+    shares.forEach(function (s, i) {
+      var k = before(s);
+      if (!out[i].id && k.length && !used[k[0]]) give(i, k[0], false);
+    });
+    shares.forEach(function (s, i) {
+      if (out[i].id || !monitors.length) return;
+      var like = [which(function (m) { return fits(m, s); }), which(function (m) { return sameShape(m, s); }),
+        which(function () { return true; })];
+      var free = like.map(function (l) { return l.filter(function (k) { return !used[k]; }); });
+      var all = free.concat(like).filter(function (l) { return l.length; })[0];
+      var best = all.filter(function (k) { return monitors[k].id === s.monitor; })
+        .concat(all.filter(function (k) { return monitors[k].primary; }), all);
+      give(i, best[0], false);
+    });
+    shares.forEach(function (s, i) {
+      var list = sized(s) ? can(s) : [];
+      out[i].could = out[i].sure ? [out[i].id] : (list.length ? list : which(function () { return true; }))
+        .map(function (k) { return monitors[k].id; });
+    });
+    return out;
+  }
+
   var SW_ENCODER_RE = /openh264|libvpx|libaom|svt/i;
 
   // The most likely cause of laggy / blurry video, from hstats-shaped data s (the host's own figures
@@ -2152,6 +2282,9 @@ details[open] summary::before { transform: rotate(90deg); }
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
     rateLimit: rateLimit,
+    MAX_SCREENS: MAX_SCREENS,
+    screenSource: screenSource,
+    matchScreens: matchScreens,
     videoVerdict: videoVerdict,
     cleanText: cleanText,
     clamp: clamp,
@@ -2255,7 +2388,7 @@ details[open] summary::before { transform: rotate(90deg); }
 
   // Controller menu items, in SPEC 11a order. MENU_KEY_ITEMS send keys; MENU_NEEDS_CONTROL items act only
   // while canControl() is true (the others also work in a view-only session).
-  var MENU_KEYS = ['resume', 'gamepad', 'keyboard', 'tab', 'alttab', 'meta', 'escape', 'enter', 'quality',
+  var MENU_KEYS = ['resume', 'gamepad', 'keyboard', 'tab', 'alttab', 'meta', 'escape', 'enter', 'screen', 'quality',
     'stats', 'fullscreen', 'disconnect'];
   var MENU_KEY_ITEMS = {
     tab: ['Tab'], alttab: ['AltLeft', 'Tab'], meta: ['MetaLeft'], escape: ['Escape'], enter: ['Enter']
@@ -2499,6 +2632,7 @@ details[open] summary::before { transform: rotate(90deg); }
     // Absolute pointer (normalized). ptrX/ptrY = latest position (mouse or trackpad virtual cursor).
     var ptrX = 0.5, ptrY = 0.5;
     var mvPending = false, mvX = 0.5, mvY = 0.5, sentX = NaN, sentY = NaN, mvLastT = -1e9, mvTimer = 0;
+    var placing = false;                 // the remote pointer is not on the screen that is shown (viewChanged)
     var relAX = 0, relAY = 0, relLastT = -1e9, relTimer = 0;
     var wsAX = 0, wsAY = 0, wsLastT = -1e9, wsTimer = 0, wsN = false;
     var lastRawTs = {};          // pointerType -> timeStamp of the last pointerrawupdate handled
@@ -2635,10 +2769,10 @@ details[open] summary::before { transform: rotate(90deg); }
       return false;
     }
 
-    function sendNow(msg) {
+    function sendNow(msg, ch) {
       if (!sendFn || !canSend()) return false;
       if (menuOpen && !menuAllows(msg)) return false;
-      var ch = (msg.t === 'mm' || msg.t === 'mr' || msg.t === 'gp') ? 'rt' : 'ctl';
+      if (!ch) ch = (msg.t === 'mm' || msg.t === 'mr' || msg.t === 'gp') ? 'rt' : 'ctl';
       try {
         return sendFn(msg, ch) !== false;
       } catch (e) {
@@ -2829,6 +2963,27 @@ details[open] summary::before { transform: rotate(90deg); }
       setView(1, 0, 0);
     }
 
+    // The video shows another screen of the broadcaster now (SPEC 17.3). What is held was pressed on the old one: it is
+    // released. The pointer counts as being in the middle of the new screen, but the remote one is moved there only
+    // before the first input that acts where it is (placePointer): who only watches must not move it.
+    function viewChanged() {
+      if (destroyed) return;
+      resetView();
+      modeSwitchRelease();
+      ptrX = ptrY = 0.5;
+      sentX = sentY = NaN;
+      placing = true;
+      renderCursor();
+      if (menuOpen) renderMenu();
+    }
+
+    function placePointer(ch) {
+      if (placing && sendNow({ t: 'mm', x: ptrX, y: ptrY, s: ++mmSeq }, ch)) {
+        placing = false;
+        sentX = ptrX; sentY = ptrY;
+      }
+    }
+
     function onLayoutChange() {
       if (destroyed) return;
       cursorOrigin = null;
@@ -2938,6 +3093,7 @@ details[open] summary::before { transform: rotate(90deg); }
       mvPending = false;
       if (mvX === sentX && mvY === sentY) return;
       if (out({ t: 'mm', x: mvX, y: mvY, s: ++mmSeq })) {
+        placing = false;
         sentX = mvX; sentY = mvY;
         mvLastT = nowMs();
       }
@@ -2967,6 +3123,7 @@ details[open] summary::before { transform: rotate(90deg); }
       var iy = relAY < 0 ? Math.ceil(relAY) : Math.floor(relAY);
       if (!ix && !iy) return;
       relAX -= ix; relAY -= iy;
+      placePointer('ctl'); // (on rt a click could overtake it)
       if (out({ t: 'mr', dx: clamp(ix, -MR_LIMIT, MR_LIMIT) + 0, dy: clamp(iy, -MR_LIMIT, MR_LIMIT) + 0 })) {
         relLastT = nowMs();
       }
@@ -3004,6 +3161,7 @@ details[open] summary::before { transform: rotate(90deg); }
       wsAX -= dx; wsAY -= dy;
       flushMove();      // the host scrolls where the cursor is: send the latest position first
       flushRel();
+      placePointer('ctl');
       var m = { t: 'ws', dx: clamp(dx, -WS_LIMIT, WS_LIMIT) + 0, dy: clamp(dy, -WS_LIMIT, WS_LIMIT) + 0 };
       if (wsN) m.n = 1;
       if (out(m)) wsLastT = nowMs();
@@ -3085,12 +3243,13 @@ details[open] summary::before { transform: rotate(90deg); }
       if (before === after) return;
       flushMotion();
       var m = { t: 'mb', b: b, d: down ? 1 : 0 };
+      if (!pos && placing && down) pos = [ptrX, ptrY];
       if (pos) {
         m.x = pos[0]; m.y = pos[1];
         ptrX = pos[0]; ptrY = pos[1];
         sentX = pos[0]; sentY = pos[1];
       }
-      out(m);
+      if (out(m) && pos) placing = false;
     }
 
     function click(src, b, pos) {
@@ -3337,6 +3496,10 @@ details[open] summary::before { transform: rotate(90deg); }
       }
       if (!ctl()) return;
       e.preventDefault();
+      if (placing && modes.mouseMode !== 'relative') {      // the mouse rests on the new screen: scroll right there
+        var at = mapClient(e.clientX, e.clientY);
+        if (at) { ptrX = at[0]; ptrY = at[1]; }
+      }
       if (dx || dy) addScroll(dx, dy, wheelIsDiscrete(e));
     }
 
@@ -4590,7 +4753,7 @@ details[open] summary::before { transform: rotate(90deg); }
     // An overlay inside the stage, opened by holding L3 + R3 for 1 s (or openMenu()). Pad: D-pad / LS
     // up-down (auto-repeat 400 ms, then 120 ms), A select, B or L3 + R3 close. Keyboard: arrows, Enter /
     // Space, Escape. Mouse / touch: click an item; a click beside the panel closes it. Key items send
-    // their keys and close the menu; toggles (gamepad mode, quality, stats, fullscreen) keep it open.
+    // their keys and close the menu; toggles (gamepad mode, screen, quality, stats, fullscreen) keep it open.
 
     function actionFn(name) {
       return (actionsObj && typeof actionsObj[name] === 'function') ? actionsObj[name] : null;
@@ -4620,6 +4783,10 @@ details[open] summary::before { transform: rotate(90deg); }
         case 'meta': return [true, 'Win / Cmd'];
         case 'escape': return [true, 'Escape'];
         case 'enter': return [true, 'Enter'];
+        case 'screen': {
+          var name = actionFn('cycleScreen') ? shortLabel(callAction('screenLabel')) : '';
+          return [!!name, 'Monitor: ' + name];
+        }
         case 'quality': {
           if (!actionFn('cycleQuality')) return [false, ''];
           var q = actionFn('qualityLabel') ? shortLabel(callAction('qualityLabel')) : menuQuality;
@@ -4847,6 +5014,8 @@ details[open] summary::before { transform: rotate(90deg); }
       } else if (k === 'quality') {
         var r = callAction('cycleQuality');
         if (typeof r === 'string' || typeof r === 'number') menuQuality = shortLabel(r);
+      } else if (k === 'screen') {
+        callAction('cycleScreen');
       } else if (k === 'stats') {
         callAction('toggleStats');
       } else if (k === 'fullscreen') {
@@ -5099,6 +5268,7 @@ details[open] summary::before { transform: rotate(90deg); }
       sendText: sendText,
       releaseAll: releaseAll,
       resetView: resetView,
+      viewChanged: viewChanged,
       getContentRect: getContentRect,
       destroy: destroy,
       openMenu: openMenu,
@@ -5521,6 +5691,7 @@ details[open] summary::before { transform: rotate(90deg); }
   var CERT_RECONNECT_MS = 300000;  // while connected: reconnect (new certificate) 5 min before the page certificate expires
   var CERT_RENEW_MS = 86400000;    // make a new certificate before an attempt when the current one expires within 1 day
   var HSTATS_FRESH_MS = 3500;      // stats overlay: broadcaster encoder stats (hstats, ~1/s) older than this are not shown
+  var SCREEN_HOLD_MS = 500;        // no clicks for this long after the picture changed to another monitor by itself
   var NOTE_HOLD_MS = 4000;         // stats overlay: a diagnosis note stays this long after its cause was last seen
   var PASTE_MAX = 16000;
   var NAME_MAX = 32;
@@ -5577,8 +5748,8 @@ details[open] summary::before { transform: rotate(90deg); }
     'advanced', 'pad-help', 'settings-server', 'settings-key', 'settings-ice', 'settings-reset', 'ios-hint', 'viewer', 'stage', 'video', 'audio',
     'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-viewonly', 'stats',
     'tb-handle', 'toolbar', 'tb-keyboard', 'tb-keys', 'tb-mouse', 'tb-mouse-v', 'tb-touch', 'tb-touch-v', 'tb-gamepad', 'tb-gamepad-v',
-    'tb-zoom', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-fullscreen',
-    'disconnect', 'quality-menu', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
+    'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-fullscreen',
+    'disconnect', 'quality-menu', 'screen-menu', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
   var el = {};
   ids.forEach(function (id) { el[id] = $(id); });
 
@@ -5667,7 +5838,8 @@ details[open] summary::before { transform: rotate(90deg); }
     gamepadAllowed: false, audioOn: false, hostW: 0, hostH: 0, inputRtt: null, inputPy: false, statusText: '',
     peerFp: null, localFp: null,  // verified DTLS fingerprints of the broadcaster / this page (SPEC 3, 12)
     directSig: false,             // this session's connections are set up over its ctl channel (SPEC 16.2)
-    power: null                   // last power message of this session {display, locked, wake}, null = none (SPEC 15)
+    power: null,                  // last power message of this session {display, locked, wake}, null = none (SPEC 15)
+    screens: null                 // last screens message of this session {list, cur, more}, null = none (SPEC 17)
   };
   // ONE DTLS certificate for every RTCPeerConnection of this page (SPEC 3), made at page load. Renewed only when
   // it is about to expire (browsers limit certificates to ~30 days): see currentCert().
@@ -5698,6 +5870,7 @@ details[open] summary::before { transform: rotate(90deg); }
   var linkSig = {};
   var linkCodeNorm = null;
   var rememberTouched = false;
+  var screensHinted = false; // the toast about several monitors: once per page load
 
   function currentModes() {
     var m = null;
@@ -5725,6 +5898,7 @@ details[open] summary::before { transform: rotate(90deg); }
         error: S.error, mouseMode: m.mouseMode, touchMode: m.touchMode, gamepadMode: m.gamepadMode,
         menuOpen: menuOpen(), peerFp: S.peerFp, localFp: S.localFp, directSig: S.directSig,
         power: S.power ? { display: S.power.display, locked: S.power.locked, wake: S.power.wake } : null,
+        screens: S.screens ? JSON.parse(JSON.stringify(S.screens)) : null,
         waiting: !!(recon && recon.waiting)
       };
     },
@@ -6019,6 +6193,8 @@ details[open] summary::before { transform: rotate(90deg); }
     el['tb-game'].disabled = !gameMode && S.phase !== 'connected';
     el['tb-game'].title = gameMode ? 'Game mode is on \u2014 click to leave it (or hold Esc to leave fullscreen)'
       : 'Game mode: fullscreen, captured mouse and the Gaming quality (1080p, ' + gameFps() + ' fps)';
+    el['tb-screen'].hidden = !screenChoice();
+    el['tb-screen'].setAttribute('aria-pressed', el['screen-menu'].hidden ? 'false' : 'true');
     el['tb-quality'].setAttribute('aria-pressed', el['quality-menu'].hidden ? 'false' : 'true');
     el['tb-stats'].setAttribute('aria-pressed', settings.stats ? 'true' : 'false');
     el['tb-mute'].setAttribute('aria-pressed', settings.muted ? 'true' : 'false');
@@ -6170,6 +6346,10 @@ details[open] summary::before { transform: rotate(90deg); }
       sigRate: null,          // limits the broadcaster's sig messages
       powerSeen: false,       // a power message arrived (SPEC 15)
       wakingUntil: 0,         // until then the overlay says that the screen is being turned on, and keeps its button
+      screenSeen: 0,          // the last screen (id) this session showed (SPEC 17)
+      screenAsked: [],        // the ones this page asked for and that the broadcaster has not confirmed yet
+      screenTimer: null,      // gives up on them
+      screenHold: 0,          // until then pointer input is held back: the picture changed under the user's hand
       frames: null, moving: false, // video frames shown so far (looked at every second); the picture is moving
       note: null              // stats overlay diagnosis being shown: {code, text, at}
     };
@@ -6389,6 +6569,7 @@ details[open] summary::before { transform: rotate(90deg); }
     else if (msg.t === 'pong') onPong(s, msg);
     else if (msg.t === 'hstats') onHostStats(s, msg);
     else if (msg.t === 'power') onPower(s, msg);
+    else if (msg.t === 'screens') onScreens(s, msg);
     else if (msg.t === 'sig') { if (s.sig && s.sigRate(now())) s.direct.receive(s.keys.peerId, msg); } // too many: dropped
     // unknown types are ignored
   }
@@ -6875,7 +7056,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.authed = false; S.control = false; S.streaming = false; S.audioOn = false; S.viewerId = null;
     S.inputRtt = null; S.hostW = 0; S.hostH = 0;
     S.peerFp = null; S.localFp = null; S.directSig = false;
-    S.power = null;
+    S.power = null; S.screens = null;
   }
 
   function safeClose(c) {
@@ -6916,6 +7097,10 @@ details[open] summary::before { transform: rotate(90deg); }
       if (!dc) dc = openChannel(conn);
       if (!dc) return false;
       if (realtime && dc.bufferedAmount > RT_MAX_BUFFERED) return false; // never queue stale realtime input
+      if (S.screens && (msg.t === 'mm' || msg.t === 'mr' || msg.t === 'ws' || (msg.t === 'mb' && msg.d))) {
+        if (now() < s.screenHold) return false;
+      }
+      if (S.screens && S.screens.cur && typeof msg.x === 'number') msg.m = S.screens.cur; // SPEC 17.3
       conn.send(msg);
       return true;
     } catch (e) { return false; }
@@ -7155,47 +7340,49 @@ details[open] summary::before { transform: rotate(90deg); }
     var q = QUALITY[name];
     return name === 'game' ? q.res + 'p, ' + gameFps() + ' fps, up to ' + (q.br / 1000) + ' Mbps' : q.sub;
   }
-  function vqMessage(name) {
+  function vqMessage(name, height) { // height: of the broadcaster's screen
     var p = QUALITY[name];
     if (!p || name === 'host') return { t: 'vq' };
     var sc = 1;
-    if (p.res && S.hostH > p.res) sc = Math.min(8, Math.round((S.hostH / p.res) * 1000) / 1000);
+    if (p.res && height > p.res) sc = Math.min(8, Math.round((height / p.res) * 1000) / 1000);
     return { t: 'vq', br: p.br, fps: name === 'game' ? gameFps() : p.fps, sc: sc };
   }
   function sendQuality(s, userInitiated) {
     if (!s || s !== sess || !s.authed) return;
     var name = effectiveQuality();
     if (name === 'host' && !userInitiated && s.vqKey === null) { s.vqKey = 'host'; return; }
-    var msg = vqMessage(name);
+    var msg = vqMessage(name, S.hostH);
     var key = JSON.stringify(msg);
     if (!userInitiated && key === s.vqKey) return;
     if (sendMsg(msg, 'ctl')) s.vqKey = key;
+  }
+  function menuOption(label, sub, checked, onClick) {
+    var b = D.createElement('button');
+    b.type = 'button';
+    b.className = 'btn qopt';
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', checked ? 'true' : 'false');
+    var span = D.createElement('span');
+    var strong = D.createElement('span');
+    strong.textContent = label;
+    var small = D.createElement('small');
+    small.textContent = sub ? '\u00a0\u2014 ' + sub : '';
+    span.appendChild(strong);
+    span.appendChild(small);
+    b.appendChild(span);
+    b.addEventListener('click', onClick);
+    return b;
   }
   function buildQualityMenu() {
     var menu = el['quality-menu'];
     var cur = effectiveQuality();
     while (menu.firstChild) menu.removeChild(menu.firstChild);
     QUALITY_ORDER.forEach(function (name) {
-      var q = QUALITY[name];
-      var b = D.createElement('button');
-      b.type = 'button';
-      b.className = 'btn qopt';
-      b.setAttribute('role', 'menuitemradio');
-      b.setAttribute('aria-checked', cur === name ? 'true' : 'false');
-      var span = D.createElement('span');
-      var strong = D.createElement('span');
-      strong.textContent = q.label;
-      var small = D.createElement('small');
-      small.textContent = '\u00a0\u2014 ' + qualitySub(name);
-      span.appendChild(strong);
-      span.appendChild(small);
-      b.appendChild(span);
-      b.addEventListener('click', function () {
+      menu.appendChild(menuOption(QUALITY[name].label, qualitySub(name), cur === name, function () {
         setQuality(name);
         hidePanel(el['quality-menu']);
-        toast('Video quality: ' + q.label);
-      });
-      menu.appendChild(b);
+        toast('Video quality: ' + QUALITY[name].label);
+      }));
     });
   }
   function setQuality(name) {
@@ -7213,6 +7400,92 @@ details[open] summary::before { transform: rotate(90deg); }
     var i = QUALITY_ORDER.indexOf(effectiveQuality());
     setQuality(QUALITY_ORDER[(i + 1) % QUALITY_ORDER.length]);
     return qualityLabel();
+  }
+
+  // ---------------------------------------------------------------- several monitors (SPEC 17)
+  // The broadcaster shares each monitor once; from then on every viewer picks the one it wants to see and control.
+  function screenById(id) {
+    var list = S.screens ? S.screens.list : [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  // Is there something to choose, or a monitor that is not shared to point out?
+  function screenChoice() {
+    return !!S.screens && S.screens.list.length > 0 && S.screens.list.length + S.screens.more > 1;
+  }
+  // The one asked for last, else the one shown.
+  function wantedScreen() {
+    var asked = sess ? sess.screenAsked : [];
+    return asked.length ? asked[asked.length - 1] : (S.screens ? S.screens.cur : 0);
+  }
+  function screenLabel() {
+    var c = S.screens && S.screens.list.length > 1 ? screenById(wantedScreen()) : null;
+    return c ? c.name : '';
+  }
+  function chooseScreen(id) {
+    var s = sess, c = screenById(id);
+    if (!s || !c || id === wantedScreen()) return;
+    var msg = { t: 'screen', id: id };
+    var q = vqMessage(effectiveQuality(), c.h);
+    if (q.sc) msg.sc = q.sc;
+    if (!sendMsg(msg, 'ctl')) return;
+    s.screenAsked.push(id);
+    cancelLater(s, s.screenTimer);
+    s.screenTimer = later(s, function () { s.screenAsked = []; screensChanged(); }, 3000);
+    screensChanged();
+  }
+  function cycleScreen() {
+    var list = S.screens ? S.screens.list : [];
+    var i = list.indexOf(screenById(wantedScreen()));
+    if (list.length > 1) chooseScreen(list[(i + 1) % list.length].id);
+  }
+  function onScreens(s, msg) {
+    var before = screenById(s.screenSeen);
+    var changed = !!msg.cur && !!s.screenSeen && msg.cur !== s.screenSeen;
+    var mine = s.screenAsked.indexOf(msg.cur);
+    S.screens = { list: msg.list, cur: msg.cur, more: msg.more };
+    s.screenAsked = s.screenAsked.slice(mine + 1);
+    if (s.screenAsked.length && !screenById(wantedScreen())) {
+      s.screenAsked = [];
+      toast('That monitor is no longer shared.');
+    }
+    if (msg.cur) s.screenSeen = msg.cur;
+    if (changed && mine < 0) {
+      // Not this viewer's doing: a click that is on its way was meant for the picture before this one.
+      s.screenHold = now() + SCREEN_HOLD_MS;
+      toast((before && !screenById(before.id) ? '\u201c' + before.name + '\u201d is no longer shared. ' : '') +
+        'Now showing \u201c' + screenById(msg.cur).name + '\u201d.', 5000);
+    }
+    if (changed && controller) { try { controller.viewChanged(); } catch (e) { warn(errText(e)); } }
+    if (msg.list.length > 1 && !screensHinted) {
+      screensHinted = true;
+      toast('More than one monitor is shared. Switch with \u201cMonitors\u201d in the toolbar.', 6000);
+      if (!gameMode) showToolbar(6000);
+    }
+    screensChanged();
+  }
+  function screensChanged() {
+    if (!screenChoice()) hidePanel(el['screen-menu']);
+    else if (!el['screen-menu'].hidden) buildScreenMenu();
+    render();
+  }
+  function buildScreenMenu() {
+    var menu = el['screen-menu'], cur = wantedScreen(), more = S.screens.more;
+    while (menu.firstChild) menu.removeChild(menu.firstChild);
+    S.screens.list.forEach(function (c) {
+      var b = menuOption(c.name, c.w && c.h ? c.w + '\u00d7' + c.h : '', c.id === cur, function () {
+        chooseScreen(c.id);
+        hidePanel(menu);
+      });
+      b.setAttribute('data-screen', String(c.id));
+      menu.appendChild(b);
+    });
+    if (!more) return;
+    var note = D.createElement('p');
+    note.className = 'menu-note';
+    note.textContent = (more === 1 ? 'One more monitor of that computer is' : more + ' more monitors of that computer are') +
+      ' not shared yet. Click \u201cAdd another monitor\u201d on the RemoteDroid page there to add ' + (more === 1 ? 'it' : 'them') + '.';
+    menu.appendChild(note);
   }
 
   // ---------------------------------------------------------------- display refresh rate (Gaming preset)
@@ -7310,6 +7583,8 @@ details[open] summary::before { transform: rotate(90deg); }
           toggleFullscreen: function () { if (mine()) toggleFullscreen(); },
           cycleQuality: function () { return mine() ? cycleQuality() : qualityLabel(); },
           qualityLabel: function () { return qualityLabel(); },
+          cycleScreen: function () { if (mine()) cycleScreen(); },
+          screenLabel: function () { return screenLabel(); },
           statsOn: function () { return !!settings.stats; }
         }
       });
@@ -7442,7 +7717,7 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------- panels / toolbar visibility
   var tbTimer = null;
   var tbHover = false;
-  function anyPanelOpen() { return !el['quality-menu'].hidden || !el['paste-dialog'].hidden; }
+  function anyPanelOpen() { return !el['quality-menu'].hidden || !el['screen-menu'].hidden || !el['paste-dialog'].hidden; }
   // The paste dialog is modal: while it is open canControl() is false and RDInput.uiNav drives it with a controller.
   function coreModalOpen() { return !el['paste-dialog'].hidden; }
   function showPanel(p) {
@@ -7463,7 +7738,24 @@ details[open] summary::before { transform: rotate(90deg); }
     // control). Arm it again, or the next click on the video would reach the remote computer.
     if (p === el['paste-dialog'] && gameMode) setTimeout(function () { syncGameMouse(false); }, 0);
   }
-  function hidePanels() { el['quality-menu'].hidden = true; el['paste-dialog'].hidden = true; el.keysbar.hidden = true; }
+  function hidePanels() {
+    [el['quality-menu'], el['screen-menu'], el['paste-dialog'], el.keysbar].forEach(function (p) { p.hidden = true; });
+  }
+  // The toolbar's drop-down menus: one at a time.
+  function closeMenus() {
+    var open = !el['quality-menu'].hidden || !el['screen-menu'].hidden;
+    hidePanel(el['quality-menu']);
+    hidePanel(el['screen-menu']);
+    return open;
+  }
+  function toggleMenu(menu, build) {
+    var open = menu.hidden;
+    closeMenus();
+    if (!open) return;
+    while (el.toasts.firstChild) el.toasts.removeChild(el.toasts.firstChild); // they would cover it
+    build();
+    showPanel(menu);
+  }
   function showToolbar(ms) {
     el.toolbar.classList.remove('tb-hidden');
     el['tb-handle'].classList.add('away');
@@ -7739,7 +8031,7 @@ details[open] summary::before { transform: rotate(90deg); }
   }
   function enterGame() {
     if (gameMode || S.phase !== 'connected') return;
-    hidePanel(el['quality-menu']);
+    closeMenus();
     var fs = !!fsElement();
     gameMode = {
       prevMouse: currentModes().mouseMode, prevFs: fs, fs: fs, quality: true,
@@ -7810,12 +8102,21 @@ details[open] summary::before { transform: rotate(90deg); }
       warn('RDInput.uiNav failed:', errText(e));
     }
   }
-  // Escape (keyboard, or uiNav's B button) closes the open dialog / menu, or a section of the connect screen.
+  // An open toolbar menu closes with Escape, also while the remote computer gets the keys (this listener comes before
+  // RDInput's), and with a press on the video.
+  var menuEscape = false; // the Escape key that is down closed a menu: if it is held, its repeats are not sent on either
+  function onEscapeFirst(e) {
+    if (e.key !== 'Escape' && e.code !== 'Escape') return;
+    if (!e.repeat) menuEscape = closeMenus();
+    if (!menuEscape) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  // Escape (keyboard, or uiNav's B button) closes the open dialog, or a section of the connect screen.
   function onEscapeKey(e) {
     if (!e || (e.key !== 'Escape' && e.code !== 'Escape')) return;
     if (e.defaultPrevented && e.isTrusted && !coreModalOpen()) return; // RDInput sent it to the remote computer
     if (!el['paste-dialog'].hidden) { el['paste-text'].value = ''; hidePanel(el['paste-dialog']); }
-    else if (!el['quality-menu'].hidden) hidePanel(el['quality-menu']);
     else if (S.phase !== 'connected' && S.phase !== 'reconnecting') {
       // connect screen: close the open section (Advanced settings, controller help) holding the focus, else the first
       var open = [el.advanced, el['pad-help']].filter(function (d) { return d && d.open; });
@@ -7930,6 +8231,7 @@ details[open] summary::before { transform: rotate(90deg); }
     noFocusSteal(el.toolbar);
     noFocusSteal(el.keysbar);
     noFocusSteal(el['quality-menu']);
+    noFocusSteal(el['screen-menu']);
 
     el['tb-keyboard'].addEventListener('click', function () {
       if (controller) { try { controller.toggleKeyboard(); } catch (e) { warn(errText(e)); } }
@@ -7957,9 +8259,8 @@ details[open] summary::before { transform: rotate(90deg); }
     });
     el['tb-zoom'].addEventListener('click', function () { if (controller) { try { controller.resetView(); } catch (e) { warn(errText(e)); } } });
     el['tb-game'].addEventListener('click', toggleGame);
-    el['tb-quality'].addEventListener('click', function () {
-      if (el['quality-menu'].hidden) { buildQualityMenu(); showPanel(el['quality-menu']); } else hidePanel(el['quality-menu']);
-    });
+    el['tb-quality'].addEventListener('click', function () { toggleMenu(el['quality-menu'], buildQualityMenu); });
+    el['tb-screen'].addEventListener('click', function () { toggleMenu(el['screen-menu'], buildScreenMenu); });
     el['tb-stats'].addEventListener('click', function () { setStats(!settings.stats); });
     el['tb-mute'].addEventListener('click', function () {
       settings.muted = !settings.muted;
@@ -8021,7 +8322,9 @@ details[open] summary::before { transform: rotate(90deg); }
     });
     W.addEventListener('online', retryNow);
     // Escape / the controller's B button (RDInput.uiNav) closes dialogs and settings
+    W.addEventListener('keydown', onEscapeFirst, true);
     D.addEventListener('keydown', onEscapeKey);
+    el.stage.addEventListener('pointerdown', closeMenus);
     D.addEventListener('fullscreenchange', onFullscreenChange);
     D.addEventListener('webkitfullscreenchange', onFullscreenChange);
     D.addEventListener('contextmenu', function (e) {

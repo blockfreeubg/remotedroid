@@ -871,19 +871,37 @@ class HostApp:
         fut = self.worker.call(fn)
         return await asyncio.wait_for(asyncio.wrap_future(fut), timeout)
 
-    async def _refresh_monitors(self) -> None:
+    async def _refresh_monitors(self, tell: bool = True) -> None:
         try:
             mons = await self._worker_call(self.worker.list_monitors)
         except Exception as exc:  # noqa: BLE001
             log.warning("monitor refresh failed: %s", exc)
             return
-        if mons:
-            self.monitors = list(mons)
-        if not any(m.id == self.monitor_id for m in self.monitors):
-            primary = next((m for m in self.monitors if m.primary), self.monitors[0])
-            self.monitor_id = primary.id
-            self.monitor_auto = True
-            self.worker.submit(("monitor", primary), droppable=False)
+        self._set_monitors(mons, tell)
+
+    def _monitors_msg(self) -> Dict[str, Any]:
+        return {"t": "monitors", "monitors": [m.to_json() for m in self.monitors],
+                "monitor": self.monitor_id, "auto": self.monitor_auto}
+
+    def _set_monitors(self, mons: List[Monitor], tell: bool = True) -> None:
+        """Take over a freshly read monitor list (SPEC section 17.5). After a change the input
+        worker gets the control monitor again, because it may be somewhere else now."""
+        if not mons or mons == self.monitors:
+            return
+        if all(m.placeholder for m in mons) and not all(m.placeholder for m in self.monitors):
+            return  # the system lists nothing at the moment (every screen asleep): keep what is known
+        self.monitors = list(mons)
+        mon = self._find_monitor(self.monitor_id)
+        if mon is None:
+            mon = next((m for m in self.monitors if m.primary), self.monitors[0])
+            self.monitor_id, self.monitor_auto = mon.id, True
+        self.worker.submit(("monitor", mon), droppable=False)
+        log.info("monitors: %s", ", ".join("%s %gx%g at %g,%g" % (m.name, m.w, m.h, m.x, m.y) for m in self.monitors))
+        if tell:
+            self._to_page(self._monitors_msg())
+
+    def _find_monitor(self, mid: Any) -> Optional[Monitor]:
+        return next((m for m in self.monitors if m.id == mid), None)
 
     def build_config(self) -> Dict[str, Any]:
         cfg = self.cfg
@@ -918,19 +936,14 @@ class HostApp:
             snap = await self._worker_call(self.worker.snapshot)
             self.input_status = dict(snap["status"])
             self.pad_status = dict(snap["gamepad"])
-            if snap["monitors"]:
-                self.monitors = list(snap["monitors"])
-            if not any(m.id == self.monitor_id for m in self.monitors):
-                primary = next((m for m in self.monitors if m.primary), self.monitors[0])
-                self.monitor_id, self.monitor_auto = primary.id, True
-                self.worker.submit(("monitor", primary), droppable=False)
+            self._set_monitors(snap["monitors"], tell=False)  # they are in the config below
         except Exception as exc:  # noqa: BLE001
             log.warning("input worker did not answer (%s); using cached status", exc)
         sess.send(self.build_config())
 
     async def _tick_loop(self, sess: Session) -> None:
-        """`tick` every tick_interval; input-backend health is checked alongside without
-        ever delaying the ticks (a busy worker must not stall the page's watchdog)."""
+        """`tick` every tick_interval; input-backend health and the monitors are checked alongside
+        without ever delaying the ticks (a busy worker must not stall the page's watchdog)."""
         check = None  # type: Optional[asyncio.Future]
         try:
             while sess.active:
@@ -939,18 +952,20 @@ class HostApp:
                     return
                 sess.send({"t": "tick", "now": int(time.time() * 1000)})
                 if check is None or check.done():
-                    check = asyncio.ensure_future(self._check_input_health(sess))
+                    check = asyncio.ensure_future(self._check_computer(sess))
         except asyncio.CancelledError:
             pass
         finally:
             if check is not None and not check.done():
                 check.cancel()
 
-    async def _check_input_health(self, sess: Session) -> None:
+    async def _check_computer(self, sess: Session) -> None:
         try:
-            st = await self._worker_call(self.worker.input_status)
+            st, mons = await self._worker_call(lambda: (self.worker.input_status(), self.worker.list_monitors()))
         except Exception:  # noqa: BLE001 - includes timeouts while the worker is busy
             return
+        if sess.active:
+            self._set_monitors(mons)
         if st["ok"] != self.input_status.get("ok") or st["reason"] != self.input_status.get("reason"):
             self.input_status = dict(st)
             log.info("input backend status changed: ok=%s reason=%s", st["ok"], st["reason"])
@@ -1020,27 +1035,33 @@ class HostApp:
                 return
             w, h, surface = cap
             await self._refresh_monitors()
-            mon = pick_monitor(self.monitors, w, h)
+            src = msg.get("src")
+            mon = pick_monitor(self.monitors, w, h, src if isinstance(src, str) else "")
             if mon is None or not sess.active:
                 return
             log.info("capture %dx%d (%s) -> control monitor %s", w, h, surface or "?", mon.id)
             self.select_monitor(mon, True)
         elif t == "monitor":
             mid = msg.get("id")
-            if not isinstance(mid, str) or len(mid) > 256:
+            if not rdproto.is_monitor_id(mid):
                 return
-            mon = next((m for m in self.monitors if m.id == mid), None)
+            auto = msg.get("auto") is True  # the page's own match (SPEC section 17.4), not a choice of the user
+            mon = self._find_monitor(mid)
             if mon is None:
                 await self._refresh_monitors()
                 if not sess.active:
                     return
-                mon = next((m for m in self.monitors if m.id == mid), None)
+                mon = self._find_monitor(mid)
             if mon is None:
                 sess.send({"t": "status", "level": "warn", "msg": "Unknown monitor; keeping the current one."})
                 sess.send({"t": "monitor", "id": self.monitor_id, "auto": self.monitor_auto})
                 return
-            log.info("control monitor set manually: %s", mon.id)
-            self.select_monitor(mon, False)
+            log.info("control monitor set %s: %s", "by the page" if auto else "manually", mon.id)
+            self.select_monitor(mon, auto)
+        elif t == "monitors":  # the page is about to match a share: it has to know them as they are now
+            await self._refresh_monitors(tell=False)
+            if sess.active:
+                sess.send(self._monitors_msg())
         elif t == "sharing":
             on = rdproto.as_flag(msg.get("on"))
             if on is not None and self.power is not None:
@@ -1075,6 +1096,14 @@ class HostApp:
             return
         if e["t"] in ("gp", "gpd") and not self.allow_gamepad:
             return
+        if msg.get("m") is not None and "x" in e:  # the position is on another screen than the main one
+            mon = self._find_monitor(msg["m"])
+            if mon is not None:
+                e["mon"] = mon
+            elif e["t"] == "mb" and not e["d"]:
+                del e["x"], e["y"]  # a release always counts, wherever it was
+            else:
+                return
         st = sess.viewer(v)
         if st is None:
             # More than MAX_TRACKED_VIEWERS ids in this session: none of this viewer's

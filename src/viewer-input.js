@@ -82,7 +82,7 @@
 
   // Controller menu items, in SPEC 11a order. MENU_KEY_ITEMS send keys; MENU_NEEDS_CONTROL items act only
   // while canControl() is true (the others also work in a view-only session).
-  var MENU_KEYS = ['resume', 'gamepad', 'keyboard', 'tab', 'alttab', 'meta', 'escape', 'enter', 'quality',
+  var MENU_KEYS = ['resume', 'gamepad', 'keyboard', 'tab', 'alttab', 'meta', 'escape', 'enter', 'screen', 'quality',
     'stats', 'fullscreen', 'disconnect'];
   var MENU_KEY_ITEMS = {
     tab: ['Tab'], alttab: ['AltLeft', 'Tab'], meta: ['MetaLeft'], escape: ['Escape'], enter: ['Enter']
@@ -326,6 +326,7 @@
     // Absolute pointer (normalized). ptrX/ptrY = latest position (mouse or trackpad virtual cursor).
     var ptrX = 0.5, ptrY = 0.5;
     var mvPending = false, mvX = 0.5, mvY = 0.5, sentX = NaN, sentY = NaN, mvLastT = -1e9, mvTimer = 0;
+    var placing = false;                 // the remote pointer is not on the screen that is shown (viewChanged)
     var relAX = 0, relAY = 0, relLastT = -1e9, relTimer = 0;
     var wsAX = 0, wsAY = 0, wsLastT = -1e9, wsTimer = 0, wsN = false;
     var lastRawTs = {};          // pointerType -> timeStamp of the last pointerrawupdate handled
@@ -462,10 +463,10 @@
       return false;
     }
 
-    function sendNow(msg) {
+    function sendNow(msg, ch) {
       if (!sendFn || !canSend()) return false;
       if (menuOpen && !menuAllows(msg)) return false;
-      var ch = (msg.t === 'mm' || msg.t === 'mr' || msg.t === 'gp') ? 'rt' : 'ctl';
+      if (!ch) ch = (msg.t === 'mm' || msg.t === 'mr' || msg.t === 'gp') ? 'rt' : 'ctl';
       try {
         return sendFn(msg, ch) !== false;
       } catch (e) {
@@ -656,6 +657,27 @@
       setView(1, 0, 0);
     }
 
+    // The video shows another screen of the broadcaster now (SPEC 17.3). What is held was pressed on the old one: it is
+    // released. The pointer counts as being in the middle of the new screen, but the remote one is moved there only
+    // before the first input that acts where it is (placePointer): who only watches must not move it.
+    function viewChanged() {
+      if (destroyed) return;
+      resetView();
+      modeSwitchRelease();
+      ptrX = ptrY = 0.5;
+      sentX = sentY = NaN;
+      placing = true;
+      renderCursor();
+      if (menuOpen) renderMenu();
+    }
+
+    function placePointer(ch) {
+      if (placing && sendNow({ t: 'mm', x: ptrX, y: ptrY, s: ++mmSeq }, ch)) {
+        placing = false;
+        sentX = ptrX; sentY = ptrY;
+      }
+    }
+
     function onLayoutChange() {
       if (destroyed) return;
       cursorOrigin = null;
@@ -765,6 +787,7 @@
       mvPending = false;
       if (mvX === sentX && mvY === sentY) return;
       if (out({ t: 'mm', x: mvX, y: mvY, s: ++mmSeq })) {
+        placing = false;
         sentX = mvX; sentY = mvY;
         mvLastT = nowMs();
       }
@@ -794,6 +817,7 @@
       var iy = relAY < 0 ? Math.ceil(relAY) : Math.floor(relAY);
       if (!ix && !iy) return;
       relAX -= ix; relAY -= iy;
+      placePointer('ctl'); // (on rt a click could overtake it)
       if (out({ t: 'mr', dx: clamp(ix, -MR_LIMIT, MR_LIMIT) + 0, dy: clamp(iy, -MR_LIMIT, MR_LIMIT) + 0 })) {
         relLastT = nowMs();
       }
@@ -831,6 +855,7 @@
       wsAX -= dx; wsAY -= dy;
       flushMove();      // the host scrolls where the cursor is: send the latest position first
       flushRel();
+      placePointer('ctl');
       var m = { t: 'ws', dx: clamp(dx, -WS_LIMIT, WS_LIMIT) + 0, dy: clamp(dy, -WS_LIMIT, WS_LIMIT) + 0 };
       if (wsN) m.n = 1;
       if (out(m)) wsLastT = nowMs();
@@ -912,12 +937,13 @@
       if (before === after) return;
       flushMotion();
       var m = { t: 'mb', b: b, d: down ? 1 : 0 };
+      if (!pos && placing && down) pos = [ptrX, ptrY];
       if (pos) {
         m.x = pos[0]; m.y = pos[1];
         ptrX = pos[0]; ptrY = pos[1];
         sentX = pos[0]; sentY = pos[1];
       }
-      out(m);
+      if (out(m) && pos) placing = false;
     }
 
     function click(src, b, pos) {
@@ -1164,6 +1190,10 @@
       }
       if (!ctl()) return;
       e.preventDefault();
+      if (placing && modes.mouseMode !== 'relative') {      // the mouse rests on the new screen: scroll right there
+        var at = mapClient(e.clientX, e.clientY);
+        if (at) { ptrX = at[0]; ptrY = at[1]; }
+      }
       if (dx || dy) addScroll(dx, dy, wheelIsDiscrete(e));
     }
 
@@ -2417,7 +2447,7 @@
     // An overlay inside the stage, opened by holding L3 + R3 for 1 s (or openMenu()). Pad: D-pad / LS
     // up-down (auto-repeat 400 ms, then 120 ms), A select, B or L3 + R3 close. Keyboard: arrows, Enter /
     // Space, Escape. Mouse / touch: click an item; a click beside the panel closes it. Key items send
-    // their keys and close the menu; toggles (gamepad mode, quality, stats, fullscreen) keep it open.
+    // their keys and close the menu; toggles (gamepad mode, screen, quality, stats, fullscreen) keep it open.
 
     function actionFn(name) {
       return (actionsObj && typeof actionsObj[name] === 'function') ? actionsObj[name] : null;
@@ -2447,6 +2477,10 @@
         case 'meta': return [true, 'Win / Cmd'];
         case 'escape': return [true, 'Escape'];
         case 'enter': return [true, 'Enter'];
+        case 'screen': {
+          var name = actionFn('cycleScreen') ? shortLabel(callAction('screenLabel')) : '';
+          return [!!name, 'Monitor: ' + name];
+        }
         case 'quality': {
           if (!actionFn('cycleQuality')) return [false, ''];
           var q = actionFn('qualityLabel') ? shortLabel(callAction('qualityLabel')) : menuQuality;
@@ -2674,6 +2708,8 @@
       } else if (k === 'quality') {
         var r = callAction('cycleQuality');
         if (typeof r === 'string' || typeof r === 'number') menuQuality = shortLabel(r);
+      } else if (k === 'screen') {
+        callAction('cycleScreen');
       } else if (k === 'stats') {
         callAction('toggleStats');
       } else if (k === 'fullscreen') {
@@ -2926,6 +2962,7 @@
       sendText: sendText,
       releaseAll: releaseAll,
       resetView: resetView,
+      viewChanged: viewChanged,
       getContentRect: getContentRect,
       destroy: destroy,
       openMenu: openMenu,

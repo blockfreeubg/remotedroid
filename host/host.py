@@ -106,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "(sharing usually ends when it sleeps or locks)")
     p.add_argument("--backend", choices=BACKEND_KINDS, default="auto", help="input backend (default auto)")
     p.add_argument("--record-file", metavar="PATH", help="JSONL output for --backend recording")
+    p.add_argument("--record-monitors", metavar="FILE.json", help="the monitors of --backend recording (tests)")
     p.add_argument("--peer-server", metavar="URL", help="PeerJS server, e.g. http://127.0.0.1:9000/rd (default: PeerJS cloud)")
     p.add_argument("--peer-key", metavar="KEY", default="peerjs", help="PeerJS server key (default %(default)s)")
     p.add_argument("--ice-servers", metavar="FILE.json", help="JSON array of RTCIceServer objects (STUN/TURN)")
@@ -881,7 +882,7 @@ def _main(argv: Optional[List[str]]) -> int:
 
     backend_kind = args.backend
     worker = InputWorker(
-        lambda: create_backend(backend_kind, record_file=args.record_file),
+        lambda: create_backend(backend_kind, record_file=args.record_file, monitors_file=args.record_monitors),
         lambda: create_gamepad_manager(backend_kind, record_file=args.record_file, enabled=not args.no_gamepad),
     )
     worker.start()

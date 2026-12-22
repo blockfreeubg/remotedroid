@@ -87,12 +87,17 @@ def _px_size(m: Monitor) -> Tuple[float, float]:
     return float(w), float(h)
 
 
-def pick_monitor(monitors: List[Monitor], w: int, h: int) -> Optional[Monitor]:
-    """Auto-match a capture of native size w x h (SPEC section 6, `capture`):
-    exact pixel match (+-2 px, primary preferred) -> aspect-ratio match (primary
-    preferred) -> primary (-> first)."""
+def pick_monitor(monitors: List[Monitor], w: int, h: int, src: str = "") -> Optional[Monitor]:
+    """Auto-match a capture of native size w x h (SPEC section 6, `capture`): the
+    browser's own id of the captured screen (Monitor.src) -> exact pixel match
+    (+-2 px, primary preferred) -> aspect-ratio match (primary preferred) ->
+    primary (-> first)."""
     if not monitors:
         return None
+    if src:
+        for m in monitors:
+            if m.src == src:
+                return m
     primary = next((m for m in monitors if m.primary), monitors[0])
     if not w or not h or w <= 0 or h <= 0:
         return primary
@@ -137,7 +142,7 @@ def map_abs(mon: Monitor, nx: float, ny: float, eps: float = 1.0) -> Tuple[float
     return x, y
 
 
-FALLBACK_MONITOR = Monitor("default", "Screen", 0, 0, 1920, 1080, 1920, 1080, True)
+FALLBACK_MONITOR = Monitor("default", "Screen", 0, 0, 1920, 1080, 1920, 1080, True, placeholder=True)
 
 
 # ---------------------------------------------------------------------------
@@ -158,7 +163,9 @@ class InputWorker:
     """Owns the backend + pad manager on one thread; see module docstring.
 
     Queue items (tuples):
-      ("in", viewer, event)        sanitised event from rdproto.validate_input_event
+      ("in", viewer, event)        sanitised event from rdproto.validate_input_event; its "mon" (a
+                                   Monitor, set by the server) is where its x/y are, instead of the
+                                   control monitor
       ("ping", callback)           callback() runs on the worker thread when reached
       ("join", viewer) / ("leave", viewer)   release + unplug + forget sequence state
       ("release_all", unplug_pads)
@@ -206,6 +213,7 @@ class InputWorker:
         self.backend = None  # type: Optional[InputBackend]
         self.pads = None  # type: Optional[GamepadManager]
         self.monitor = FALLBACK_MONITOR
+        self._monitor_problem = None  # type: Optional[str]
         self._eps = 1.0
         self._keys = {}  # type: Dict[str, Set[str]]
         self._buttons = {}  # type: Dict[str, Set[str]]
@@ -375,11 +383,14 @@ class InputWorker:
     def list_monitors(self) -> List[Monitor]:
         """backend.monitors() (never empty: falls back to a 1920x1080 placeholder). Worker thread only."""
         assert self.backend is not None
+        problem = None
         try:
             mons = [m for m in self.backend.monitors() if m.w > 0 and m.h > 0]
         except Exception as exc:  # noqa: BLE001
-            log.warning("monitor enumeration failed: %s", exc)
-            mons = []
+            problem, mons = str(exc), []
+        if problem is not None and problem != self._monitor_problem:  # asked every few seconds: say it once
+            log.warning("monitor enumeration failed: %s", problem)
+        self._monitor_problem = problem
         return mons or [FALLBACK_MONITOR]
 
     def _loop(self) -> None:
@@ -447,7 +458,7 @@ class InputWorker:
                     if last is not None and s <= last:
                         continue
                     self._mm_seq[v] = s
-                pending = map_abs(self.monitor, e["x"], e["y"], self._eps)
+                pending = map_abs(e.get("mon") or self.monitor, e["x"], e["y"], self._eps)
                 pending_v = v
                 continue
             if pending is not None:
@@ -530,7 +541,7 @@ class InputWorker:
                 backend.move_rel(e["dx"], e["dy"])
         elif t == "mb":
             if "x" in e:
-                self._move_abs(map_abs(self.monitor, e["x"], e["y"], self._eps))
+                self._move_abs(map_abs(e.get("mon") or self.monitor, e["x"], e["y"], self._eps))
             self._button(v, DOM_BUTTONS[e["b"]], e["d"])
         elif t == "k":
             self._key(v, e["c"], e["d"], e["r"])
@@ -554,7 +565,7 @@ class InputWorker:
                 self._set_gp_floor(slot, s)
             self._unplug(slot)
         elif t == "mm":  # only reached if called directly; normally coalesced in _process
-            self._move_abs(map_abs(self.monitor, e["x"], e["y"], self._eps))
+            self._move_abs(map_abs(e.get("mon") or self.monitor, e["x"], e["y"], self._eps))
 
     def _type_text(self, v: str, s: str) -> None:
         """backend.text() in TEXT_PIECE-character pieces, stopping between pieces once the

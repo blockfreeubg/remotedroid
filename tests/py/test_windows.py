@@ -90,6 +90,7 @@ class FakeWin:
         self.sent = []  # list of (count, cbSize, [describe_input...])
         self.info_fail = set()
         self.enum_ok = True
+        self.adapters = ["\\\\.\\DISPLAY1"]  # EnumDisplayDevicesW: every output, with or without a monitor
 
         user32 = type("FakeUser32", (), {})()
         funcs = {
@@ -97,6 +98,7 @@ class FakeWin:
             "GetSystemMetrics": self._metrics,
             "EnumDisplayMonitors": self._enum,
             "GetMonitorInfoW": self._info,
+            "EnumDisplayDevicesW": self._device,
             "SetProcessDpiAwarenessContext": self._set_process_ctx,
             "SetThreadDpiAwarenessContext": lambda ctx: 0x5555,
             "GetThreadDpiAwarenessContext": lambda: 0x22,
@@ -178,6 +180,14 @@ class FakeWin:
                     info.szDevice[i] = ord(ch)
                 return 1
         return 0
+
+    def _device(self, device, index, pdev, flags):
+        dev = pdev.contents
+        if device is not None or flags or dev.cb != ctypes.sizeof(w.DISPLAY_DEVICEW) or index >= len(self.adapters):
+            return 0
+        for i, ch in enumerate(self.adapters[index]):
+            dev.DeviceName[i] = ord(ch)
+        return 1
 
     def _send_input(self, count, arr, cb):
         self.sent.append((count, cb, [w.describe_input(arr[i]) for i in range(count)]))
@@ -680,6 +690,27 @@ def test_monitors_enumeration_order_and_fields():
     assert fake.calls("SetThreadDpiAwarenessContext")[-2:] == [(-4,), (0x5555,)]
 
 
+def test_monitors_carry_the_browsers_number_of_each_screen():
+    """Monitor.src = the index for EnumDisplayDevicesW, as Chrome counts the screens it captures: outputs without a
+    monitor count too. Asked again only after a change (monitors() runs every few seconds)."""
+    one = FakeMon(1, 0, 0, 1920, 1080, "\\\\.\\DISPLAY1", True)
+    three = FakeMon(3, 1920, 0, 3840, 1080, "\\\\.\\DISPLAY3", False)
+    b, fake = make(monitors=[three, one])
+    fake.adapters = ["\\\\.\\DISPLAY1", "\\\\.\\DISPLAY2", "\\\\.\\DISPLAY3"]
+    assert [(m.name, m.src) for m in b.monitors()] == [("Display 1", "0"), ("Display 3", "2")]
+    asked = len(fake.calls("EnumDisplayDevicesW"))
+    b.monitors()
+    assert len(fake.calls("EnumDisplayDevicesW")) == asked == 4
+    fake.monitors = [one, three._replace(left=-1920, right=0)]
+    fake.adapters = ["\\\\.\\DISPLAY3", "\\\\.\\DISPLAY1"]
+    assert [m.src for m in b.monitors()] == ["1", "0"]
+    fake.monitors = [one]
+    fake.adapters = []
+    assert [m.src for m in b.monitors()] == [""]  # not known: the page then compares the sizes
+    b2, _ = make(missing=("EnumDisplayDevicesW",))
+    assert [m.src for m in b2.monitors()] == [""]
+
+
 def test_monitors_refresh_virtual_screen_and_skip_failures():
     mons = [FakeMon(1, 0, 0, 1920, 1080, "\\\\.\\DISPLAY1", True),
             FakeMon(2, 1920, 0, 3840, 1080, "\\\\.\\DISPLAY2", False)]
@@ -695,7 +726,7 @@ def test_monitors_fallback_and_duplicate_ids():
     b, fake = make(vscreen=(-100, 0, 3000, 1000), monitors=[])
     fake.enum_ok = False
     (m,) = b.monitors()
-    assert (m.x, m.y, m.w, m.h, m.primary) == (-100, 0, 3000, 1000, True)
+    assert (m.x, m.y, m.w, m.h, m.primary, m.placeholder) == (-100, 0, 3000, 1000, True, True)
     dup = [FakeMon(1, 0, 0, 800, 600, "\\\\.\\DISPLAY1", True), FakeMon(2, 800, 0, 1600, 600, "\\\\.\\DISPLAY1", False)]
     b2, _ = make(monitors=dup)
     assert [m.id for m in b2.monitors()] == ["\\\\.\\DISPLAY1", "\\\\.\\DISPLAY1#2"]
