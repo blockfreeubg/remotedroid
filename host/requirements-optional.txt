@@ -1,0 +1,13 @@
+# Optional extras for the RemoteDroid broadcaster.
+# host.py itself needs only the Python standard library; nothing here is required.
+#
+# vgamepad (Windows only): makes a viewer's game controller appear on the
+# broadcaster as a virtual Xbox 360 controller ("passthrough" mode).
+# Installing it on Windows also runs the ViGEmBus driver installer: accept the
+# licence, click Install, then Finish. Install it with the same Python that
+# runs host.py:
+#     py -3 -m pip install -r host\requirements-optional.txt
+#
+# On macOS and Linux this file installs nothing. Linux passthrough uses
+# /dev/uinput instead (see README.md), and macOS has no virtual-gamepad support.
+vgamepad; sys_platform == "win32"

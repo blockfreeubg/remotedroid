@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RemoteDroid desktop-motion benchmark</title>
+<style>
+  html, body { margin: 0; background: #000; color: #ccc; font: 12px sans-serif; }
+  #v { width: 480px; height: 270px; background: #111; display: block; }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<!-- The product's own SDP helpers (served by bench.py from --rd-root/src/rdcommon.js): window.RD -->
+<script src="/src/rdcommon.js"></script>
+<script>
+'use strict';
+/*
+ * One page, two roles (bench.py opens it twice, from two origins so they get separate renderer processes):
+ *   sender   = a synthetic 1080p/1440p/2160p "desktop" drawn on a canvas, streamed with canvas.captureStream()
+ *              through a plain RTCPeerConnection that copies RemoteDroid's host settings (host/host.html);
+ *   receiver = an RTCPeerConnection that copies viewer.html (recvonly answer, jitterBufferTarget = 0) and
+ *              decodes the per-frame timestamp barcode in requestVideoFrameCallback.
+ * For frame rates above headless Chrome's 60 Hz (gaming configs): cfg.drawHz draws the sender's canvas on a timer
+ * instead of requestAnimationFrame, and cfg.mstp reads every decoded frame with a MediaStreamTrackProcessor instead.
+ * All timestamps are Date.now() epoch ms (same clock in both pages). Nothing here is product code.
+ */
+(function () {
+  // ------------------------------------------------------------------ shared: barcode + helpers
+  var BC_COLS = 12, BC_ROWS = 4, BC_BLOCK_1080 = 24; // 48 bits: 32-bit payload + CRC-16; 24 px blocks at 1080p
+  function crc16(bytes) { // CRC-16/CCITT-FALSE
+    var crc = 0xffff;
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (var b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+    return crc;
+  }
+  function encodeBits(ts) { // ts: epoch ms -> 48 bits (MSB first)
+    var p = ts % 4294967296;
+    var bytes = [(p >>> 24) & 255, (p >>> 16) & 255, (p >>> 8) & 255, p & 255];
+    var c = crc16(bytes);
+    var bits = [];
+    for (var i = 0; i < 4; i++) for (var b = 7; b >= 0; b--) bits.push((bytes[i] >> b) & 1);
+    for (var k = 15; k >= 0; k--) bits.push((c >> k) & 1);
+    return bits;
+  }
+  function decodeBits(bits, nowMs) { // -> epoch ms or null
+    var bytes = [0, 0, 0, 0], c = 0, i;
+    for (i = 0; i < 32; i++) bytes[i >> 3] = (bytes[i >> 3] << 1) | bits[i];
+    for (i = 32; i < 48; i++) c = (c << 1) | bits[i];
+    if (crc16(bytes) !== c) return null;
+    var p = ((bytes[0] << 24) >>> 0) + (bytes[1] << 16) + (bytes[2] << 8) + bytes[3];
+    var nowP = nowMs % 4294967296;
+    var d = nowP - p;
+    if (d < -2147483648) d += 4294967296; else if (d > 2147483648) d -= 4294967296;
+    return nowMs - d;
+  }
+  function rng(seed) { // mulberry32
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function waitGathering(pc, ms) {
+    if (pc.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise(function (res) {
+      var done = false;
+      var fin = function () { if (!done) { done = true; res(); } };
+      pc.addEventListener('icegatheringstatechange', function () { if (pc.iceGatheringState === 'complete') fin(); });
+      setTimeout(fin, ms || 5000);
+    });
+  }
+  function waitConnected(pc, ms) {
+    return new Promise(function (res, rej) {
+      var t0 = Date.now();
+      (function poll() {
+        if (pc.connectionState === 'connected') return res();
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') return rej(new Error('pc ' + pc.connectionState));
+        if (Date.now() - t0 > (ms || 15000)) return rej(new Error('connect timeout (' + pc.connectionState + ')'));
+        setTimeout(poll, 20);
+      })();
+    });
+  }
+  // Optional capture flag: Chrome only exposes encoderImplementation / powerEfficientEncoder (and the decoder
+  // equivalents) while the page is capturing; a fake microphone (--use-fake-device-for-media-stream) unlocks them.
+  var gumTrack = null;
+  function unlockHwStats() {
+    if (gumTrack || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(false);
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (s) {
+      gumTrack = s.getAudioTracks()[0] || null; return !!gumTrack;
+    }, function () { return false; });
+  }
+
+  // ------------------------------------------------------------------ SDP helpers (bench-only munging)
+  var VIDEO_CODECS = { H264: 1, VP8: 1, VP9: 1, AV1: 1, H265: 1 };
+  // Merge x-google-{start,min,max}-bitrate (kbps) into the fmtp of every primary video codec payload type.
+  function sdpBitrate(sdp, b) {
+    if (!b) return sdp;
+    var params = [];
+    if (b.start) params.push('x-google-start-bitrate=' + b.start);
+    if (b.min) params.push('x-google-min-bitrate=' + b.min);
+    if (b.max) params.push('x-google-max-bitrate=' + b.max);
+    if (!params.length) return sdp;
+    var eol = sdp.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
+    var lines = sdp.split(eol), out = [], inVideo = false, names = {}, i, m;
+    for (i = 0; i < lines.length; i++) {
+      m = /^a=rtpmap:(\d+) ([^\/]+)\//.exec(lines[i]);
+      if (m) names[m[1]] = m[2].toUpperCase();
+    }
+    var hasFmtp = {};
+    for (i = 0; i < lines.length; i++) { m = /^a=fmtp:(\d+) /.exec(lines[i]); if (m) hasFmtp[m[1]] = true; }
+    for (i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf('m=') === 0) inVideo = line.indexOf('m=video') === 0;
+      m = /^a=fmtp:(\d+) (.*)$/.exec(line);
+      if (inVideo && m && VIDEO_CODECS[names[m[1]]]) {
+        var kept = m[2].split(';').filter(function (p) { return !/^x-google-(start|min|max)-bitrate=/.test(p.trim()); });
+        line = 'a=fmtp:' + m[1] + ' ' + kept.concat(params).join(';');
+      }
+      out.push(line);
+      m = /^a=rtpmap:(\d+) /.exec(line);
+      if (inVideo && m && VIDEO_CODECS[names[m[1]]] && !hasFmtp[m[1]]) out.push('a=fmtp:' + m[1] + ' ' + params.join(';'));
+    }
+    return out.join(eol);
+  }
+  // Replace every ICE candidate by one host candidate (ip, port): routes the media through bench.py's UDP relay.
+  function sdpOnlyCandidate(sdp, ip, port) {
+    var eol = sdp.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
+    var lines = sdp.split(eol).filter(function (l) { return l.indexOf('a=candidate:') !== 0 && l.indexOf('a=end-of-candidates') !== 0; });
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      out.push(lines[i]);
+      if (/^a=mid:/.test(lines[i])) {
+        out.push('a=candidate:1 1 udp 2122260223 ' + ip + ' ' + port + ' typ host generation 0 network-id 1');
+        out.push('a=end-of-candidates');
+      }
+    }
+    return out.join(eol);
+  }
+  function hostCandidates(sdp) {
+    var res = [];
+    sdp.split(/\r?\n/).forEach(function (l) {
+      var m = /^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ host/.exec(l);
+      if (m) res.push({ ip: m[1], port: +m[2] });
+    });
+    return res;
+  }
+  function negotiatedCodec(sdp) {
+    var lines = sdp.split(/\r?\n/), mline = null, i;
+    for (i = 0; i < lines.length; i++) if (lines[i].indexOf('m=video') === 0) { mline = lines[i]; break; }
+    if (!mline) return null;
+    var pt = mline.split(' ')[3];
+    var fmtp = '';
+    var name = null;
+    for (i = 0; i < lines.length; i++) {
+      if (lines[i].indexOf('a=rtpmap:' + pt + ' ') === 0) name = lines[i].split(' ')[1];
+      if (lines[i].indexOf('a=fmtp:' + pt + ' ') === 0) fmtp = lines[i].slice(('a=fmtp:' + pt + ' ').length);
+    }
+    return { pt: pt, name: name, fmtp: fmtp };
+  }
+
+  // ------------------------------------------------------------------ stats sampling
+  var OUT_KEYS = ['timestamp', 'frameWidth', 'frameHeight', 'framesPerSecond', 'framesEncoded', 'framesSent', 'keyFramesEncoded',
+    'hugeFramesSent', 'qpSum', 'totalEncodeTime', 'totalEncodedBytesTarget', 'bytesSent', 'headerBytesSent', 'packetsSent',
+    'retransmittedPacketsSent', 'retransmittedBytesSent', 'totalPacketSendDelay', 'targetBitrate', 'encoderImplementation',
+    'powerEfficientEncoder', 'qualityLimitationReason', 'qualityLimitationDurations', 'qualityLimitationResolutionChanges',
+    'nackCount', 'firCount', 'pliCount', 'scalabilityMode', 'active', 'mid', 'rid'];
+  var IN_KEYS = ['timestamp', 'frameWidth', 'frameHeight', 'framesPerSecond', 'framesDecoded', 'framesReceived', 'framesDropped',
+    'framesRendered', 'keyFramesDecoded', 'totalDecodeTime', 'totalProcessingDelay', 'totalAssemblyTime', 'framesAssembledFromMultiplePackets',
+    'jitterBufferDelay', 'jitterBufferTargetDelay', 'jitterBufferMinimumDelay', 'jitterBufferEmittedCount', 'freezeCount',
+    'totalFreezesDuration', 'pauseCount', 'totalPausesDuration', 'packetsLost', 'packetsReceived', 'nackCount', 'pliCount', 'firCount',
+    'bytesReceived', 'headerBytesReceived', 'decoderImplementation', 'powerEfficientDecoder', 'qpSum', 'totalInterFrameDelay',
+    'totalSquaredInterFrameDelay', 'jitter'];
+  var PAIR_KEYS = ['timestamp', 'availableOutgoingBitrate', 'availableIncomingBitrate', 'currentRoundTripTime', 'bytesSent', 'bytesReceived', 'state'];
+  function pick(o, keys) { var r = {}; for (var i = 0; i < keys.length; i++) if (o[keys[i]] !== undefined) r[keys[i]] = o[keys[i]]; return r; }
+  function sampleStats(pc) {
+    return pc.getStats().then(function (rep) {
+      var s = { t: Date.now() }, byId = {}, transport = null;
+      rep.forEach(function (r) { byId[r.id] = r; if (r.type === 'transport') transport = r; });
+      rep.forEach(function (r) {
+        if (r.type === 'outbound-rtp' && r.kind === 'video') {
+          s.out = pick(r, OUT_KEYS);
+          var c = r.codecId && byId[r.codecId];
+          if (c) s.out.codec = c.mimeType + (c.sdpFmtpLine ? ' ' + c.sdpFmtpLine : '');
+        } else if (r.type === 'inbound-rtp' && r.kind === 'video') {
+          s.inb = pick(r, IN_KEYS);
+          var c2 = r.codecId && byId[r.codecId];
+          if (c2) s.inb.codec = c2.mimeType;
+        } else if (r.type === 'remote-inbound-rtp' && r.kind === 'video') {
+          s.rin = pick(r, ['roundTripTime', 'fractionLost', 'packetsLost', 'jitter', 'totalRoundTripTime', 'roundTripTimeMeasurements']);
+        } else if (r.type === 'media-source' && r.kind === 'video') {
+          s.src = pick(r, ['frames', 'framesPerSecond', 'width', 'height']);
+        }
+      });
+      var pair = transport && transport.selectedCandidatePairId ? byId[transport.selectedCandidatePairId] : null;
+      if (!pair) rep.forEach(function (r) { if (!pair && r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+      if (pair) s.pair = pick(pair, PAIR_KEYS);
+      return s;
+    });
+  }
+  function startSampler(pc, arr, periodMs) {
+    var stop = false;
+    (function tick() {
+      if (stop) return;
+      var t0 = Date.now();
+      sampleStats(pc).then(function (s) { arr.push(s); }, function () {}).then(function () {
+        if (!stop) setTimeout(tick, Math.max(0, periodMs - (Date.now() - t0)));
+      });
+    })();
+    return function () { stop = true; };
+  }
+
+  // ------------------------------------------------------------------ sender: synthetic desktop
+  var WORDS = ('the of and to in is you that it he was for on are as with his they at be this have from or one had by word but not ' +
+    'what all were we when your can said there use an each which she do how their if will up other about out many then them these so ' +
+    'function return const let var import export class async await new null true false while for if else switch case break continue ' +
+    'window document render update frame buffer stream encoder decoder bitrate latency packet socket viewer host remote desktop').split(' ');
+  function sentence(r, n) { var a = []; for (var i = 0; i < n; i++) a.push(WORDS[Math.floor(r() * WORDS.length)]); return a.join(' '); }
+
+  function makeCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+  function drawWallpaper(ctx, W, H, s, r) {
+    var g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#0f2b5b'); g.addColorStop(0.45, '#2f5fa8'); g.addColorStop(0.75, '#7a4fa0'); g.addColorStop(1, '#d9825b');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < 9; i++) { // soft blobs
+      var x = r() * W, y = r() * H, rad = (200 + r() * 500) * s;
+      var rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      rg.addColorStop(0, 'hsla(' + Math.floor(r() * 360) + ',70%,60%,0.35)'); rg.addColorStop(1, 'hsla(0,0%,0%,0)');
+      ctx.fillStyle = rg; ctx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+    }
+    for (var k = 0; k < 2500; k++) { // texture (photo-like detail)
+      ctx.fillStyle = 'hsla(' + Math.floor(r() * 360) + ',40%,' + Math.floor(30 + r() * 50) + '%,' + (0.08 + r() * 0.18).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(r() * W, r() * H, (1 + r() * 6) * s, 0, 6.2832); ctx.fill();
+    }
+  }
+  function drawTextBlock(ctx, x, y, w, h, s, r, opts) {
+    var fs = Math.round((opts.font || 12) * s), lh = Math.round(fs * 1.35);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.font = fs + 'px ' + (opts.mono ? 'Menlo, Consolas, monospace' : 'Helvetica, Arial, sans-serif');
+    ctx.textBaseline = 'top';
+    var colors = opts.colors || ['#222'];
+    for (var yy = y + 4 * s, ln = 1; yy < y + h; yy += lh, ln++) {
+      var xx = x + 6 * s;
+      if (opts.lineNumbers) { ctx.fillStyle = '#8a8a8a'; ctx.fillText(String(ln), xx, yy); xx += 34 * s; }
+      xx += Math.floor(r() * 4) * 16 * s * (opts.indent ? 1 : 0);
+      var n = 3 + Math.floor(r() * 14);
+      for (var k = 0; k < n && xx < x + w; k++) {
+        var wd = WORDS[Math.floor(r() * WORDS.length)];
+        ctx.fillStyle = colors[Math.floor(r() * colors.length)];
+        ctx.fillText(wd, xx, yy);
+        xx += ctx.measureText(wd + ' ').width;
+      }
+    }
+    ctx.restore();
+  }
+  function drawChrome(ctx, x, y, w, h, s, title, dark) { // window frame + title bar
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 6 * s, y + 8 * s, w, h); // shadow
+    ctx.fillStyle = dark ? '#1e1e1e' : '#ffffff'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = dark ? '#323233' : '#ececec'; ctx.fillRect(x, y, w, 32 * s);
+    ctx.fillStyle = dark ? '#ddd' : '#222'; ctx.font = Math.round(13 * s) + 'px Helvetica, Arial, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText(title, x + 14 * s, y + 16 * s);
+    var bx = x + w - 138 * s;
+    ['#999', '#999', '#e81123'].forEach(function (c, i) { ctx.fillStyle = c; ctx.fillRect(bx + i * 46 * s + 16 * s, y + 10 * s, 14 * s, 12 * s); });
+    ctx.strokeStyle = dark ? '#444' : '#bbb'; ctx.lineWidth = Math.max(1, s); ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+  function buildScene(W, H, seed) {
+    var s = H / 1080, r = rng(seed);
+    var bg = makeCanvas(W, H), b = bg.getContext('2d');
+    drawWallpaper(b, W, H, s, r);
+    // desktop icons (left column, below the barcode area)
+    b.textBaseline = 'top';
+    for (var col = 0; col < 2; col++) {
+      for (var row = 0; row < 7; row++) {
+        var ix = (24 + col * 96) * s, iy = (130 + row * 118) * s;
+        b.fillStyle = 'hsl(' + Math.floor(r() * 360) + ',65%,55%)'; b.fillRect(ix + 12 * s, iy, 48 * s, 48 * s);
+        b.fillStyle = 'rgba(255,255,255,0.85)'; b.fillRect(ix + 20 * s, iy + 8 * s, 32 * s, 6 * s); b.fillRect(ix + 20 * s, iy + 20 * s, 24 * s, 6 * s);
+        b.font = Math.round(12 * s) + 'px Helvetica, Arial, sans-serif'; b.fillStyle = '#fff';
+        b.fillText(sentence(r, 2).slice(0, 12), ix, iy + 56 * s);
+      }
+    }
+    // static background windows with lots of small text
+    drawChrome(b, 980 * s, 40 * s, 900 * s, 950 * s, s, 'Browser - news, docs and mail', false);
+    drawTextBlock(b, 980 * s, 72 * s, 900 * s, 918 * s, s, r, { font: 12, colors: ['#202124', '#1a0dab', '#5f6368', '#202124'] });
+    drawChrome(b, 230 * s, 560 * s, 700 * s, 420 * s, s, 'Terminal', true);
+    drawTextBlock(b, 230 * s, 592 * s, 700 * s, 388 * s, s, r, { font: 12, mono: true, colors: ['#cccccc', '#6a9955', '#4fc1ff', '#ce9178'] });
+    // taskbar
+    var tb = 48 * s;
+    b.fillStyle = 'rgba(28,28,30,0.96)'; b.fillRect(0, H - tb, W, tb);
+    for (var t = 0; t < 12; t++) {
+      b.fillStyle = 'hsl(' + Math.floor(r() * 360) + ',60%,55%)';
+      b.fillRect(W / 2 - 330 * s + t * 56 * s, H - tb + 8 * s, 32 * s, 32 * s);
+    }
+    b.fillStyle = '#fff'; b.font = Math.round(12 * s) + 'px Helvetica, Arial, sans-serif'; b.textBaseline = 'middle';
+    b.fillText('14:32   18/12/2026', W - 150 * s, H - tb / 2);
+    // the window that gets dragged
+    var ww = Math.round(1100 * s), wh = Math.round(700 * s);
+    var win = makeCanvas(ww + Math.round(8 * s), wh + Math.round(10 * s)), w = win.getContext('2d');
+    drawChrome(w, 0, 0, ww, wh, s, 'main.js - Visual Editor', false);
+    w.fillStyle = '#f3f3f3'; w.fillRect(1, 32 * s, ww - 2, 28 * s); // toolbar
+    for (var q = 0; q < 14; q++) { w.fillStyle = '#7a7a7a'; w.fillRect((10 + q * 30) * s, 38 * s, 18 * s, 16 * s); }
+    w.fillStyle = '#f7f7f7'; w.fillRect(1, 60 * s, 200 * s, wh - 61 * s); // sidebar
+    drawTextBlock(w, 1, 60 * s, 200 * s, wh - 61 * s, s, r, { font: 12, colors: ['#333', '#555'] });
+    drawTextBlock(w, 202 * s, 60 * s, ww - 220 * s, wh - 61 * s, s, r,
+      { font: 13, mono: true, lineNumbers: true, indent: true, colors: ['#0000ff', '#267f99', '#a31515', '#008000', '#001080', '#000000', '#000000'] });
+    w.fillStyle = '#ddd'; w.fillRect(ww - 16 * s, 60 * s, 14 * s, wh - 61 * s); w.fillStyle = '#aaa'; w.fillRect(ww - 14 * s, 90 * s, 10 * s, 120 * s);
+    return { bg: bg, win: win, ww: ww, wh: wh, s: s };
+  }
+  // Time-parameterised drag path: random waypoints, 1500-3000 px/s (in 1080p units, scaled with the scene).
+  function buildPath(W, H, sc, seed, totalMs) {
+    var r = rng(seed), segs = [], s = H / 1080;
+    var maxX = W - sc.ww, maxY = H - 48 * s - sc.wh;
+    var x = maxX * 0.3, y = maxY * 0.4, t = 0;
+    while (t < totalMs) {
+      var nx, ny, d;
+      do { nx = r() * maxX; ny = r() * maxY; d = Math.hypot(nx - x, ny - y); } while (d < 250 * s);
+      var v = (1500 + r() * 1500) * s; // px/s
+      var dur = d / v * 1000;
+      segs.push({ t0: t, t1: t + dur, x0: x, y0: y, x1: nx, y1: ny });
+      x = nx; y = ny; t += dur;
+    }
+    return { segs: segs, x0: maxX * 0.3, y0: maxY * 0.4 };
+  }
+  function pathAt(p, tm) {
+    var segs = p.segs;
+    if (!segs.length || tm <= 0) return { x: p.x0, y: p.y0 };
+    for (var i = 0; i < segs.length; i++) {
+      var g = segs[i];
+      if (tm < g.t1) { var f = (tm - g.t0) / (g.t1 - g.t0); return { x: g.x0 + (g.x1 - g.x0) * f, y: g.y0 + (g.y1 - g.y0) * f }; }
+    }
+    var last = segs[segs.length - 1];
+    return { x: last.x1, y: last.y1 };
+  }
+
+  var SND = null;
+  window.bench = {
+    // ---------------------------------------------------------------- sender API
+    setupSender: async function (cfg) {
+      await unlockHwStats();
+      var W = cfg.sceneW, H = cfg.sceneH;
+      var sc = buildScene(W, H, 12345);
+      var path = buildPath(W, H, sc, 777, 600000);
+      var canvas = makeCanvas(W, H);
+      var ctx = canvas.getContext('2d', { alpha: false, desynchronized: false });
+      var block = Math.round(BC_BLOCK_1080 * H / 1080);
+      var st = {
+        cfg: cfg, W: W, H: H, sc: sc, path: path, canvas: canvas, ctx: ctx, block: block,
+        pos: pathAt(path, 0), motionMs: 0, lastTick: 0, phases: null, draws: [], fullDraws: 0, running: true
+      };
+      SND = st;
+      ctx.drawImage(sc.bg, 0, 0); ctx.drawImage(sc.win, st.pos.x, st.pos.y);
+      // One frame of the scene. cfg.pan: the whole wallpaper scrolls by that many px/s while moving (every pixel
+      // changes, like a game's camera), else it stands still under the dragged window.
+      var drawOnce = function () {
+        var nowMs = Date.now();
+        var ph = null;
+        if (st.phases) for (var i = 0; i < st.phases.length; i++) if (nowMs >= st.phases[i].start && nowMs < st.phases[i].end) ph = st.phases[i];
+        var moving = !!(ph && ph.motion);
+        if (!moving && ph && st.cfg.idleStatic) { st.lastTick = 0; return; } // 0 Hz static: no canvas change at all
+        if (moving) {
+          st.motionMs += st.lastTick ? Math.min(100, nowMs - st.lastTick) : 0;
+          st.pos = pathAt(path, st.motionMs);
+          if (st.cfg.pan) {
+            var off = Math.round((st.motionMs * st.cfg.pan / 1000) % W);
+            ctx.drawImage(sc.bg, -off, 0); ctx.drawImage(sc.bg, W - off, 0);
+          } else {
+            ctx.drawImage(sc.bg, 0, 0);
+          }
+          ctx.drawImage(sc.win, Math.round(st.pos.x), Math.round(st.pos.y));
+          st.fullDraws++;
+        }
+        st.lastTick = moving ? nowMs : 0;
+        var bits = encodeBits(nowMs);
+        for (var k = 0; k < 48; k++) {
+          ctx.fillStyle = bits[k] ? '#ffffff' : '#000000';
+          ctx.fillRect((k % BC_COLS) * block, Math.floor(k / BC_COLS) * block, block, block);
+        }
+        st.draws.push(nowMs);
+      };
+      if (cfg.drawHz) {
+        // cfg.drawHz: draw on a drift-corrected timer at that rate (requestAnimationFrame runs at 60 Hz in headless
+        // Chrome, so a 120 fps source needs this); a source that falls behind skips ahead instead of bursting.
+        var period = 1000 / cfg.drawHz, next = performance.now();
+        var tick = function () {
+          if (!st.running) return;
+          drawOnce();
+          next += period;
+          var nowP = performance.now();
+          if (next < nowP - period) next = nowP;
+          setTimeout(tick, Math.max(0, next - nowP));
+        };
+        setTimeout(tick, 0);
+      } else {
+        var loop = function () {
+          if (!st.running) return;
+          requestAnimationFrame(loop);
+          drawOnce();
+        };
+        requestAnimationFrame(loop);
+      }
+      var stream = canvas.captureStream(cfg.fps);
+      var track = stream.getVideoTracks()[0];
+      try { track.contentHint = cfg.hint; } catch (e) { /* ignore */ }
+      st.stream = stream; st.track = track;
+      // host.html callKind(): PeerJS -> new RTCPeerConnection(config) + addTrack(track, stream) + createOffer(undefined)
+      var pc = new RTCPeerConnection({ iceServers: [] });
+      st.pc = pc;
+      var sender = pc.addTrack(track, stream);
+      st.sender = sender;
+      // host.html muteSenders(): replaceTrack(null) right after peer.call() returns, until the viewer is verified
+      var muted = sender.replaceTrack(null);
+      var offer = await pc.createOffer();
+      var sdp = offer.sdp;
+      sdp = RD.sdpPreferVideoCodec(sdp, cfg.codec); // the product's sdpTransform for video calls
+      if (cfg.sdpBitrateOffer) sdp = sdpBitrate(sdp, cfg.sdpBitrateOffer);
+      await pc.setLocalDescription({ type: 'offer', sdp: sdp });
+      await muted;
+      await waitGathering(pc, 5000);
+      return { sdp: pc.localDescription.sdp, cands: hostCandidates(pc.localDescription.sdp) };
+    },
+    applyAnswer: async function (answerSdp) {
+      var st = SND, cfg = st.cfg, pc = st.pc;
+      var sdp = answerSdp;
+      if (cfg.sdpBitrateAnswerAtSender) sdp = sdpBitrate(sdp, cfg.sdpBitrateAnswerAtSender);
+      // productHints: exactly what host.html callKind() does to every video answer before PeerJS applies it, with
+      // the SHIPPED helpers of the served src/rdcommon.js (RD.videoBitrateHints(br) -> RD.sdpVideoBitrate). With an
+      // rdcommon.js that has no such helpers (e.g. --rd-root <pre-fix snapshot>) nothing changes: same as 'default'.
+      st.hints = null;
+      if (cfg.productHints) {
+        if (typeof RD.sdpVideoBitrate === 'function' && typeof RD.videoBitrateHints === 'function') {
+          var h = RD.videoBitrateHints(cfg.br);
+          var munged = RD.sdpVideoBitrate(sdp, h);
+          st.hints = { available: true, hints: h, changed: munged !== sdp };
+          sdp = munged;
+        } else {
+          st.hints = { available: false };
+        }
+      }
+      await pc.setRemoteDescription({ type: 'answer', sdp: sdp });
+      await waitConnected(pc, 15000);
+      // fingerprint verified -> replaceTrack(track) -> markLive -> tuneCall -> applySenderParams (host.html)
+      await st.sender.replaceTrack(st.track);
+      var res = await this.applyParams(cfg);
+      st.connectedAt = Date.now();
+      return { params: res, codec: negotiatedCodec(pc.currentRemoteDescription.sdp), localCodec: negotiatedCodec(pc.currentLocalDescription.sdp),
+        hints: st.hints };
+    },
+    applyParams: async function (cfg) {
+      var st = SND, sender = st.sender;
+      var sc = cfg.res === 'native' ? 1 : Math.max(1, st.H / Number(cfg.res));
+      if (cfg.scaleResolutionDownBy) sc = cfg.scaleResolutionDownBy;
+      var dp = cfg.degradationPreference || (cfg.hint === 'motion' ? 'maintain-framerate' : 'maintain-resolution');
+      var err = null;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        var params = sender.getParameters();
+        var enc = params.encodings[0];
+        enc.maxBitrate = Math.round(cfg.br * 1000);
+        enc.maxFramerate = cfg.fps;
+        enc.scaleResolutionDownBy = sc;
+        if (cfg.priority) { enc.priority = cfg.priority; enc.networkPriority = cfg.priority; }
+        if (cfg.scalabilityMode) enc.scalabilityMode = cfg.scalabilityMode;
+        if (attempt === 0 && dp !== 'unset') params.degradationPreference = dp; else delete params.degradationPreference;
+        try { await sender.setParameters(params); err = null; break; } catch (e) { err = String(e); }
+      }
+      var p = sender.getParameters();
+      return { error: err, degradationPreference: p.degradationPreference, encodings: p.encodings };
+    },
+    startRun: function (phases) {
+      var st = SND, t = Date.now() + 200, out = [];
+      for (var i = 0; i < phases.length; i++) { out.push({ name: phases[i].name, motion: phases[i].motion, start: t, end: t + phases[i].ms }); t += phases[i].ms; }
+      st.phases = out;
+      st.stats = [];
+      st.stopSampler = startSampler(st.pc, st.stats, 250);
+      return out;
+    },
+    collectSender: function () {
+      var st = SND;
+      if (st.stopSampler) st.stopSampler();
+      return { phases: st.phases, stats: st.stats, draws: st.draws, fullDraws: st.fullDraws, connectedAt: st.connectedAt,
+        trackSettings: st.track.getSettings(), contentHint: st.track.contentHint, ua: navigator.userAgent };
+    },
+    stopSender: function () { if (SND) { SND.running = false; try { SND.pc.close(); } catch (e) { /* ignore */ } try { SND.track.stop(); } catch (e) { /* ignore */ } } },
+
+    // ---------------------------------------------------------------- receiver API
+    setupReceiver: async function (cfg, offerSdp) {
+      await unlockHwStats();
+      var rc = { cfg: cfg, frames: [], stats: [], running: true };
+      window.RCV = rc;
+      var video = document.getElementById('v');
+      var pc = new RTCPeerConnection({ iceServers: [] });
+      rc.pc = pc;
+      var tune = function () { // viewer.html tuneReceivers()
+        pc.getReceivers().forEach(function (r) {
+          try {
+            if ('jitterBufferTarget' in r) { if (r.jitterBufferTarget !== 0 && !cfg.noJitterTarget) r.jitterBufferTarget = 0; }
+            else if ('playoutDelayHint' in r) r.playoutDelayHint = 0;
+          } catch (e) { /* ignore */ }
+        });
+      };
+      pc.addEventListener('track', function (ev) {
+        tune();
+        video.srcObject = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+        var p = video.play(); if (p && p.catch) p.catch(function () {});
+      });
+      await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
+      var ans = await pc.createAnswer();
+      var sdp = RD.sdpTuneOpus(ans.sdp); // viewer.html answers with sdpTransform C.tuneOpus (no-op without audio)
+      if (cfg.sdpBitrateAnswer) sdp = sdpBitrate(sdp, cfg.sdpBitrateAnswer);
+      await pc.setLocalDescription({ type: 'answer', sdp: sdp });
+      tune();
+      await waitGathering(pc, 5000);
+      // barcode reader
+      var bc = makeCanvas(BC_COLS * 4, BC_ROWS * 4);
+      var bctx = bc.getContext('2d', { willReadFrequently: true });
+      // barcode region as a fraction of the frame: 12 x 4 blocks of round(24*H/1080) px (see setupSender)
+      var blk = Math.round(BC_BLOCK_1080 * cfg.sceneH / 1080);
+      var fx = BC_COLS * blk / cfg.sceneW, fy = BC_ROWS * blk / cfg.sceneH;
+      var cb = function (nowHi, md) {
+        if (!rc.running) return;
+        video.requestVideoFrameCallback(cb);
+        var tcb = Date.now();
+        var vw = md.width || video.videoWidth, vh = md.height || video.videoHeight, ts = null;
+        if (vw && vh) {
+          try {
+            bctx.drawImage(video, 0, 0, fx * vw, fy * vh, 0, 0, bc.width, bc.height);
+            var px = bctx.getImageData(0, 0, bc.width, bc.height).data, bits = [];
+            for (var k = 0; k < 48; k++) {
+              var cx = (k % BC_COLS) * 4 + 1, cy = Math.floor(k / BC_COLS) * 4 + 1, sum = 0;
+              for (var dy = 0; dy < 2; dy++) for (var dx = 0; dx < 2; dx++) { var o = ((cy + dy) * bc.width + cx + dx) * 4; sum += px[o] + px[o + 1] + px[o + 2]; }
+              bits.push(sum / 12 > 128 ? 1 : 0);
+            }
+            ts = decodeBits(bits, tcb);
+            if (ts !== null && (tcb - ts < -50 || tcb - ts > 60000)) ts = null;
+          } catch (e) { ts = null; }
+        }
+        var to = performance.timeOrigin;
+        rc.frames.push([tcb, ts, vw, vh, md.presentedFrames,
+          md.expectedDisplayTime ? Math.round((to + md.expectedDisplayTime) * 10) / 10 : null,
+          md.receiveTime ? Math.round((to + md.receiveTime) * 10) / 10 : null,
+          md.processingDuration != null ? Math.round(md.processingDuration * 10000) / 10 : null]);
+      };
+      // cfg.mstp: every DECODED frame instead of every rendered one (headless rendering, and so rVFC, runs at 30-60 Hz):
+      // a MediaStreamTrackProcessor reads the received track; frames = [arrival, sent_ms, w, h, null, null, null,
+      // null], latency = sender draw -> decoded frame here. The <video> element still plays the track.
+      if (cfg.mstp && typeof MediaStreamTrackProcessor === 'function') {
+        var readFrames = function (track) {
+          if (rc.mstpTrack || !track || track.kind !== 'video') return;
+          rc.mstpTrack = track;
+          var reader = new MediaStreamTrackProcessor({ track: track }).readable.getReader();
+          (function pump() {
+            reader.read().then(function (r) {
+              if (r.done) return;
+              var fr = r.value;
+              if (!rc.running) { fr.close(); return; }
+              var tcb = Date.now(), ts = null, vw = fr.displayWidth, vh = fr.displayHeight;
+              try {
+                bctx.drawImage(fr, 0, 0, fx * vw, fy * vh, 0, 0, bc.width, bc.height);
+                var px = bctx.getImageData(0, 0, bc.width, bc.height).data, bits = [];
+                for (var k = 0; k < 48; k++) {
+                  var cx = (k % BC_COLS) * 4 + 1, cy = Math.floor(k / BC_COLS) * 4 + 1, sum = 0;
+                  for (var dy = 0; dy < 2; dy++) for (var dx = 0; dx < 2; dx++) { var o = ((cy + dy) * bc.width + cx + dx) * 4; sum += px[o] + px[o + 1] + px[o + 2]; }
+                  bits.push(sum / 12 > 128 ? 1 : 0);
+                }
+                ts = decodeBits(bits, tcb);
+                if (ts !== null && (tcb - ts < -50 || tcb - ts > 60000)) ts = null;
+              } catch (e) { ts = null; }
+              fr.close();
+              rc.frames.push([tcb, ts, vw, vh, null, null, null, null]);
+              pump();
+            }, function () { /* track ended */ });
+          })();
+        };
+        // the receiver's track usually exists already (made by setRemoteDescription(offer) above)
+        pc.getReceivers().forEach(function (r) { readFrames(r.track); });
+        pc.addEventListener('track', function (ev) { readFrames(ev.track); });
+      } else {
+        video.requestVideoFrameCallback(cb);
+      }
+      return { sdp: pc.localDescription.sdp, cands: hostCandidates(pc.localDescription.sdp) };
+    },
+    startReceiver: function () {
+      var rc = window.RCV;
+      rc.stopSampler = startSampler(rc.pc, rc.stats, 250);
+      return true;
+    },
+    receiverState: function () {
+      var rc = window.RCV;
+      return { conn: rc.pc.connectionState, frames: rc.frames.length, last: rc.frames.length ? rc.frames[rc.frames.length - 1] : null };
+    },
+    collectReceiver: function () {
+      var rc = window.RCV;
+      if (rc.stopSampler) rc.stopSampler();
+      return { frames: rc.frames, stats: rc.stats, jitterBufferTarget: (rc.pc.getReceivers()[0] || {}).jitterBufferTarget };
+    },
+    stopReceiver: function () { var rc = window.RCV; if (rc) { rc.running = false; try { rc.pc.close(); } catch (e) { /* ignore */ } } },
+    // ---------------------------------------------------------------- misc
+    sdpOnlyCandidate: sdpOnlyCandidate,
+    selfTest: function () {
+      var now = Date.now(), ok = 0;
+      for (var i = 0; i < 1000; i++) { var t = now - i * 37; if (decodeBits(encodeBits(t), now) === t) ok++; }
+      var bits = encodeBits(now); bits[5] ^= 1;
+      return { ok: ok, corruptedRejected: decodeBits(bits, now) === null };
+    }
+  };
+})();
+</script>
+</body>
+</html>

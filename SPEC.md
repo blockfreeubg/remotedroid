@@ -1,0 +1,1086 @@
+# RemoteDroid — Build Spec (single source of truth)
+
+Every component MUST conform to this file. If you must deviate, keep the deviation minimal and report it.
+
+**v2 changes (round 2):** DTLS-bound mutual auth with one certificate per page (§3, §4.5–4.7, §13) · `hello{v:2, cid}`,
+`welcome{v:2}`, `denied{reason:'version'}` · `bye{reason:'closing'}` and liveness drops are recoverable: viewers
+auto-reconnect (§4.8) · `gpd{s}` stale-pad guard · `ws{n}` discrete-wheel hint + `scroll(dx, dy, discrete)` (§5, §8) ·
+per-viewer control off/on ⇒ `viewer leave/join` to Python, which also drops that viewer's queued input (§6) ·
+controller: L3+R3-hold controller menu, Xbox-safe mapping (no essential View/Menu), `RDInput.uiNav` (§11, §11a) ·
+`__rd.state()` gains `menuOpen`, `peerFp`, `localFp` (§12).
+
+**Round 3 (lag and blur while windows move):** before PeerJS applies the answer of a video call, the host adds
+bandwidth-estimate hints (`x-google-start-bitrate`, `x-google-max-bitrate`) to its video `a=fmtp` lines (§2, §4.7, §10a)
+· optional `statreq{on}` (V→H) / `hstats{…}` (H→V) messages carry the broadcaster's encoder statistics to viewers that
+ask for them (§5, §10b, §11) · new `RD.sdpVideoBitrate`, `RD.videoBitrateHints`, `RD.videoVerdict` (§10a, §10b) · no
+protocol version change, no change to any default setting, and the DTLS binding (§3) is untouched.
+
+**Round 4 (sleep and wake):** host.py keeps the computer awake and its screen on while it is shared (round 5: for as
+long as host.py runs), and a viewer with control can turn a sleeping screen on (§15) · optional messages `wake` (V→H)
+and `power` (H→V) (§5), `sharing`, `wake`, `settings{keepAwake}` and `power` on the bridge (§6) · `--allow-sleep` (§7)
+· viewers keep waiting for up to 12 h instead of 2 minutes (§4.8) · no protocol version change.
+
+**Round 5 (gaming; awake while host.py runs):** viewer Quality preset *Gaming* (`game`: 1080p, 30 Mbit/s, 120 fps on
+screens of about 100 Hz or more, else 60) and a one-click Game mode `#tb-game` (relative mouse, fullscreen + Keyboard
+Lock, the Gaming preset without saving it) (§11) · `setMouseMode(m, opts)` and `lockState()` in the input module
+(§11a) · the host captures at the highest `vq.fps` of its viewers that get video when that is above its own setting,
+at most 120, while each viewer's encoder keeps its own cap (§5, §10) · host.py holds `display` from start to stop,
+shared or not: the page's `sharing` message no longer changes the hold and `SHARE_GRACE` is gone (§6, §15) · a
+`Battery:` startup line on a Mac on battery (§7) · new hooks `__rd.game()`, `__rd.forceRefreshHz(hz)` and
+`__rdHost.state().captureFps` (§12) · no protocol version change, no new message, no change to a default setting or to
+a security check (§13).
+
+**Round 6 (speed: less video delay, faster connecting; §16):** host.py opens the broadcaster page in its own Chrome/Edge
+window, started with a WebRTC setting that makes every viewer show each frame as soon as it is decoded; `--normal-browser`
+= as before (§7, §16.1) · after auth, the offers, answers and ICE candidates of `rt`, video and audio travel over the
+authenticated `ctl` channel (`hello.sig`, `welcome.sig`, `sig`: optional, §4, §5, §16.2) · the viewer makes its own peer id
+and gets its keys, certificate and signaling socket ready while the code is typed (§4.4, §16.3) · the host page starts the
+hardware encoder before a viewer needs it (§16.4) and scales a picture of about twice the wanted size by exactly 2
+(`RD.snapVideoScale`, §10, §16.5) · a lost connection is tried again after 0.3 s instead of 2 s (§4.8, §16.6) · the test suites run at the same time (§14) · no protocol version change, no change to a
+default setting, every fingerprint check stays as it was (§13).
+
+## 0. Product
+
+Low-latency, browser-based remote desktop.
+
+* **Broadcaster PC** (Windows / macOS / Linux): the user runs `python host/host.py` (Python **3.8+**, **stdlib only**).
+  host.py serves a local broadcaster page `host/host.html` at `http://127.0.0.1:<port>/` and opens it in Chrome/Edge.
+  The page captures screen (+system audio) with `getDisplayMedia`, registers on PeerJS under an ID derived from the
+  code, authenticates viewers, streams to them over WebRTC, and forwards their input over a **localhost WebSocket**
+  to host.py, which injects it into the OS (mouse, keyboard, unicode text, virtual Xbox gamepad).
+* **Viewer** (any device with a modern browser: Win/Mac/Linux desktop, Android, iPhone/iPad Safari, Xbox Edge, PS5
+  hidden browser best-effort): needs only `viewer.html` (ONE self-contained file) + the code. Mouse, keyboard,
+  touch (trackpad + direct + pinch-zoom), and game controllers (mouse-emulation mode and passthrough-as-virtual-Xbox-pad mode).
+* Goals in priority order: **correct & secure**, **lowest possible latency**, works on every listed device, simple to run.
+
+## 1. Files and ownership
+
+```
+viewer.html                    viewer-core agent    (single file; inlines src/rdcommon.js AND src/viewer-input.js)
+src/viewer-input.js            viewer-input agent   (all viewer input handling; see §11a; inlined into viewer.html)
+host/host.html                 hostpage agent       (inlines src/rdcommon.js between markers)
+src/rdcommon.js                common agent         (canonical shared JS; UMD; Node-testable)
+tools/sync_common.py           common agent         (inlines sources into HTML between markers; --check mode):
+                                  /*RD-COMMON-BEGIN*/ … /*RD-COMMON-END*/              ← src/rdcommon.js   → viewer.html, host/host.html
+                                  /*RD-VIEWER-INPUT-BEGIN*/ … /*RD-VIEWER-INPUT-END*/  ← src/viewer-input.js → viewer.html
+                                (each marker pair sits inside its own <script> element; everything between the
+                                 markers is replaced verbatim; NEVER hand-edit between markers — edit the source)
+tests/js/rdcommon.test.mjs     common agent
+tests/vectors.json             common agent         (cross-language crypto vectors)
+host/host.py                   server agent         (entry point; may split into host/rdserver.py, host/rdworker.py)
+host/rdproto.py                server agent         (code helpers, input-event validation, constants)
+host/rdpower.py                server agent         (keeps the computer awake, turns its screen on; see §15)
+host/rdinput/__init__.py       PRE-WRITTEN (do not change API; server agent may fix bugs)
+host/rdinput/base.py           PRE-WRITTEN (do not change API; server agent may fix bugs)
+host/rdinput/keymap.py         keymap agent
+host/rdinput/windows.py        windows agent
+host/rdinput/macos.py          macos agent
+host/rdinput/linux.py          linux agent  (X11/XTest via ctypes + uinput fallback)
+host/rdinput/uinput.py         linux agent  (ctypes/ioctl uinput helpers: keyboard, pointer, Xbox360 pad)
+host/rdinput/gamepad.py        linux agent  (GamepadManager impls: Windows vgamepad, Linux uinput)
+tests/py/test_*.py             each agent its own (test_server.py, test_rdproto.py, test_keymap.py, test_windows.py,
+                                test_macos.py, test_linux.py, test_gamepad.py); tests/py/conftest.py = server agent
+tests/e2e/*                    e2e agent
+tests/run_all.sh, run_parallel.py  lead            (every suite; the independent ones at the same time)
+tests/perf/*                   bench agent          (desktop-motion WebRTC benchmark; manual, NOT part of tests/run_all.sh)
+README.md, host/start-host.*,  docs agent
+host/requirements-optional.txt
+```
+
+Only edit files you own. Never commit to git (there is no repo).
+
+## 2. Pins and references
+
+* PeerJS **1.5.5** (both pages, identical):
+  `<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>`
+  Fallback if `typeof Peer === 'undefined'` after load/error: inject `https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js` with the same integrity (bytes verified identical).
+* PeerJS readable source for reference (READ IT, do not guess APIs): `$SP/ref/peerjs/dist/bundler.mjs`, types: `$SP/ref/peerjs/dist/types.d.ts`.
+  Verified facts from that source:
+  - `peer.connect(id, {label, metadata, serialization:'json', reliable})` → data channel created with `{ordered: !!reliable}` (no maxRetransmits ever; "unreliable" = unordered-but-reliable).
+  - `serialization:'json'` sends UTF-8 JSON; messages ≥ 16300 bytes error with `message-too-big`.
+  - `peer.call(id, stream, {metadata, sdpTransform})` REQUIRES a stream. `call.answer(undefined, {sdpTransform})` is valid (receive-only).
+  - `sdpTransform(sdp) → sdp` is applied to the LOCAL offer (caller) / LOCAL answer (answerer) before setLocalDescription.
+    It never sees the REMOTE description. A media call's RTCPeerConnection exists as soon as `peer.call()` returns:
+    the `MediaConnection` constructor runs `Negotiator.startConnection()` synchronously, which sets
+    `call.peerConnection` (bundler.mjs ~L733-747); the offer is made asynchronously. The answer arrives later and is
+    applied with `peerConnection.setRemoteDescription(new RTCSessionDescription(answer))` (`handleSDP`, ~L901-916).
+    So a caller that must change the remote answer wraps that pc's `setRemoteDescription` in the same tick as
+    `peer.call()` (§4.7).
+  - Every PeerJS connection (data or media) owns its own RTCPeerConnection (`conn.peerConnection`). PeerJS sets `on*`
+    handler properties on it — NEVER assign `pc.on*` yourself; use `addEventListener`.
+  - `peer.on('error', err)` with `err.type` in: `peer-unavailable`, `unavailable-id`, `invalid-id`, `network`,
+    `server-error`, `socket-error`, `socket-closed`, `disconnected`, `browser-incompatible`, `webrtc`, `ssl-unavailable`, `invalid-key`.
+    `peer-unavailable` is emitted on the Peer (not the DataConnection) when the target ID is not registered.
+  - Round 6 (§16.2) relies on two internals that keep their names in the minified build: everything PeerJS sends to another
+    peer goes through `peer.socket.send({type:'OFFER'|'ANSWER'|'CANDIDATE'|…, payload, dst})`, and everything it gets
+    through `peer._handleMessage({type, payload, src})`. Messages for a connection it doesn't know (yet) are kept in
+    `_lostMessages` without a limit. `new Peer(id, …)` skips the HTTP request for an id. Check these three facts again
+    before changing the pinned version.
+* Default PeerJS server: PeerJS cloud (`new Peer(id, {...})` with no host → `0.peerjs.com:443`, path `/`, key `peerjs`, secure).
+
+## 3. Codes, keys, IDs, auth (implemented in src/rdcommon.js; Python mirrors code helpers + peer id)
+
+* `normalizeCode(s)`: `s.normalize('NFKC')`, remove every char in the ASCII set `{space, \t, \r, \n, '-', '_', '.'}`,
+  then ASCII-uppercase (a-z → A-Z only). Valid iff result matches `/^[A-Z0-9]{6,64}$/`. Additionally if the result is
+  all digits it must be ≥ 10 long. Invalid → error message string.
+* `formatCode(norm)`: groups of 4 joined by `-` (display only).
+* `generateCode()` (Python + JS): 12 chars from alphabet `23456789ABCDEFGHJKMNPQRSTUVWXYZ` using a CSPRNG.
+* `codeStrength(norm)`: `'weak'` if length < 10, else `'ok'`. (UI warns on weak.)
+* Key derivation (bit-exact across JS and Python):
+  - `master = PBKDF2-HMAC-SHA256(password = UTF8(norm), salt = UTF8("remotedroid.v1"), iterations = 20000, dkLen = 32)`
+  - `peerId = "rdroid-" + lowercase_hex(HMAC-SHA256(master, UTF8("peer-id"))).slice(0, 32)`
+  - `authKey = HMAC-SHA256(master, UTF8("auth-key"))` (32 bytes)
+  - JS: use WebCrypto (`crypto.subtle`) when available; otherwise a pure-JS SHA-256/HMAC/PBKDF2 fallback (insecure
+    contexts like `http://192.168.x.x` have no `crypto.subtle`). Both paths MUST give identical output (tested).
+* **Protocol v2: mutual challenge-response BOUND TO DTLS** on the `ctl` channel (all hex lowercase; nonces = 16
+  random bytes = 32 hex chars from `crypto.getRandomValues`, which works in insecure contexts):
+  - **One certificate per page.** Before creating its Peer, each page (host and viewer) runs
+    `cert = await RTCPeerConnection.generateCertificate({name:'ECDSA', namedCurve:'P-256'})` and passes
+    `config.certificates = [cert]` (via `RD.peerOptions({..., certificates:[cert]})`), so EVERY RTCPeerConnection the page
+    creates (ctl, rt, video, audio) presents the same DTLS fingerprint. Missing/failed `generateCertificate` → fatal,
+    clear error ("this browser cannot make a verified secure connection"); never silently fall back. Browsers cap a
+    certificate's life (Chrome: 30 days), so a page that stays open that long replaces it shortly before it expires
+    (the host page then re-creates its Peer with `bye{reason:'closing'}`, and its viewers reconnect and re-authenticate;
+    the viewer makes its new one before its next connect attempt).
+  - **Fingerprint** `fp` = normalized `a=fingerprint` of an SDP, `"sha-256 " + UPPERCASE_HEX_WITH_COLONS`
+    (`RD.sdpFingerprint(sdp)`). Fail closed: the SDP must carry exactly ONE distinct fingerprint and it must be
+    `sha-256` (the same line repeated per m-section is fine); a second, different fingerprint line (another value OR
+    another hash function) ⇒ `null`, because Firefox accepts a DTLS peer that matches ANY listed fingerprint.
+    **No SDP transform** (`sdpPreferVideoCodec`, `sdpTuneOpus`, `sdpVideoBitrate`, local or remote description) may
+    add, remove, change or reorder an `a=fingerprint`, `a=setup`, `a=ice-ufrag` or `a=ice-pwd` line (unit-tested;
+    `sdpVideoBitrate` also re-checks its own output and returns its input unchanged if one of them differs).
+    `RD.pcFingerprints(pc) → {local, remote}` from the pc's descriptions (`current*`/`pending*`/plain must agree),
+    `null` when absent; `RD.fingerprintsMatch(a, b)` false if either is null.
+    `RD.waitForFingerprints(pc, ms)` resolves ONLY on final descriptions: `signalingState === 'stable'` with both a
+    local and a remote description. A provisional answer (`pranswer`, any `have-*` state) never counts: a signaling
+    server can send an answer as `pranswer` and then a different final answer, which moves DTLS (and open data
+    channels) to another certificate. Once `stable`, browsers reject further answers. Regression tests:
+    tests/e2e/test_binding_attack.py (malicious signaling server, tests/e2e/malserver.py).
+  - `hostProof   = HMAC-SHA256(authKey, UTF8("rd2|host|"   + vn + "|" + hn + "|" + viewerPeerId + "|" + hostPeerId + "|" + viewerFp + "|" + hostFp))`
+  - `viewerProof = HMAC-SHA256(authKey, UTF8("rd2|viewer|" + vn + "|" + hn + "|" + viewerPeerId + "|" + hostPeerId + "|" + viewerFp + "|" + hostFp))`
+  - Each side takes the fingerprints from ITS OWN ctl RTCPeerConnection: host uses viewerFp = remote, hostFp = local;
+    viewer uses viewerFp = local, hostFp = remote. A relaying man-in-the-middle (e.g. a malicious signaling server)
+    terminates DTLS separately with each side, so the two sides compute different fingerprints and every proof fails.
+    The browser itself enforces that the DTLS peer matches the remote SDP fingerprint.
+  - Compare proofs with a constant-time string compare. Either side aborts if a fingerprint is unavailable.
+  - After auth both sides remember the peer's certificate fingerprint (`peerFp`) and REQUIRE it on every other
+    connection with that peer (§4 steps 6–7).
+
+## 4. Connection flow
+
+1. host.py starts → prints `RD_HOST_URL=http://127.0.0.1:<port>/#token=<token>` then `RD_READY` (each on its own
+   line, flushed) → opens that URL in Chrome/Edge (unless `--no-browser`): in its own low-delay window with `&fast=1`
+   added to the hash, or as a tab of the user's browser (§7, §16.1).
+2. Host page reads `token` from `location.hash`, connects `ws://<location.host>/ws?token=<token>`, receives `config`
+   (§6), derives keys from `config.code`, asserts derived `peerId === config.peerId` (mismatch = fatal error banner),
+   then `new Peer(peerId, peerOptions)`. On `unavailable-id` retry every 3 s (show "code already in use / stale
+   registration"). On `disconnected` → `peer.reconnect()`. Python sends `tick` every 5 s; on each tick the page runs
+   a watchdog (reconnect/recreate Peer if needed). The page also keeps one idle `new RTCPeerConnection()` alive so
+   Chrome's intensive timer throttling (which is skipped while WebRTC is in use) never applies.
+3. User clicks **Start sharing** → `getDisplayMedia` (§10). Capture can start before or after viewers join.
+4. Viewer: enters code → `normalizeCode` → validate → derive keys → `new Peer(randomUuid, peerOptions)` (round 6: a fresh
+   id from `crypto.getRandomValues` per attempt, no HTTP request for one; all this may be ready before the click, §16.3) →
+   on `open`: `ctl = peer.connect(hostPeerId, {reliable:true, serialization:'json', metadata:{rd:1, ch:'ctl'}})`.
+   Timeout 15 s → error. `peer-unavailable` → "No broadcaster online with that code".
+5. Auth on `ctl` (messages §5): V→H `hello{v:2, vn, cid}` · H→V `challenge{hn, hp}` · V verifies hp (mismatch → abort,
+   do NOT send a proof; show "could not verify the broadcaster — connection may be intercepted") · V→H `auth{vp}` ·
+   H verifies → `welcome{...}` + `state{...}` or `denied{reason}` then close. `hello.v !== 2` → `denied{reason:'version'}`.
+   Host auth timeout 10 s from conn open. Unauthenticated connections: anything other than `hello`/`auth` → close.
+6. After welcome the viewer opens `rt = peer.connect(hostPeerId, {reliable:false, serialization:'json',
+   metadata:{rd:1, ch:'rt'}})`. Host accepts `rt` only if `conn.peer` is an authenticated viewer AND, once `rt` is
+   open, `RD.fingerprintsMatch(RD.pcFingerprints(rt.peerConnection).remote, viewer.peerFp)` (else close it and keep
+   any existing rt). Input from an rt is processed only after that check. The viewer likewise closes its rt (and
+   opens a new rt with backoff; input uses ctl meanwhile) if the rt's remote fingerprint ≠ the host's ctl fingerprint.
+7. When capture is active the host calls each authenticated viewer with SEPARATE calls (each guarded: right after
+   `peer.call()` returns, `replaceTrack(null)` on every sender of `call.peerConnection`; when that pc's
+   `signalingState` becomes `stable` with a remote description, verify the remote fingerprint equals `viewer.peerFp`,
+   then `replaceTrack(realTrack)` — else close the call. No media is ever sent to an unverified DTLS peer):
+   `peer.call(viewerId, videoOnlyStream, {metadata:{rd:1, kind:'video'}, sdpTransform: s => RD.sdpPreferVideoCodec(s, codec)})`
+   and, if an audio track exists, `peer.call(viewerId, audioOnlyStream, {metadata:{rd:1, kind:'audio'}, sdpTransform: s => RD.sdpTuneOpus(s)})`.
+   Separate RTCPeerConnections ⇒ no audio/video lip-sync coupling ⇒ video is never delayed to match audio buffering.
+   **Video answer hints (§10a):** for the VIDEO call only, in the same tick as `peer.call()` returns (next to the
+   `replaceTrack(null)` guard, before any answer can arrive; §2), the host replaces `call.peerConnection.setRemoteDescription`
+   with an instance-level wrapper. Given exactly one argument, a description of type `answer` with a non-empty `sdp`
+   string, it computes `hints = RD.videoBitrateHints(br)`, where `br` = this viewer's `vq.br` if it requested one, else
+   the broadcaster's bitrate setting (the rule of the sender's `maxBitrate`, evaluated when the answer arrives, so a
+   `vq` received just before counts), and runs `RD.sdpVideoBitrate(sdp, hints)` through the page's `safeTransform`
+   (input back on an exception or empty result). If that changed the SDP, and the page's own re-check confirms that
+   only `a=fmtp` lines differ and the line endings are kept, it applies `{type:'answer', sdp: changed}` through the
+   original method and, on success, keeps the hints on the call record. If the browser rejects the changed answer
+   while the pc is still in `have-local-offer`, it applies the viewer's original answer instead and logs a warning.
+   Everything else (`pranswer`, offers, other argument lists, a page whose rdcommon lacks the helpers, any exception)
+   goes to the original method unchanged. Only `a=fmtp` lines of the video codecs change, so the fingerprint check of
+   this step reads exactly the `a=fingerprint` the viewer sent, and the browser checks the DTLS peer against it as
+   before. The offer's `sdpTransform` (codec order only), the audio call, the media guard, the fingerprint check and
+   the sender parameters are unchanged. The host's log line for a new video stream ends with
+   ` (fast start N Mbit/s)` (N = startKbps / 1000, e.g. `6` or `1.5`).
+   The viewer answers only calls whose `call.peer === hostPeerId` and only after mutual auth; otherwise `call.close()`.
+   Viewer answers with `call.answer(undefined, {sdpTransform: s => RD.sdpTuneOpus(s)})` and attaches the stream to
+   `#video`/`#audio` only after verifying the call pc's remote fingerprint equals the host's ctl fingerprint (else
+   `call.close()` and show the interception warning).
+   Host rejects every incoming call (`peer.on('call', c => c.close())`).
+8. Liveness: viewer sends `ping` on ctl every 1 s. Host: no message from an authed viewer for 6 s → treat as gone
+   (cleanup + tell Python `viewer leave`) WITHOUT a terminal bye (the viewer must be free to auto-reconnect).
+   Viewer: no `pong` for 5 s, or ctl `close`, or any of its RTCPeerConnections `connectionState === 'failed'`, or
+   `bye{reason:'closing'}` (broadcaster tab closed or RELOADED) → phase `reconnecting` (for 'closing' the message is
+   "The broadcaster closed or reloaded — waiting for it to come back…" with a Cancel button), retry full connect
+   for 2 minutes, after 0.3, 1, 2, 4 and 8 s and then every 10 s (round 6, §16.6; until then from 2 s), then every 20 s (`waiting`, §15) until 12 h after the connection was lost, then
+   `error`. Every other `bye` (`kicked`, `stopped`, unknown reasons) and every `denied` (also while reconnecting) are
+   terminal, except `denied{reason:'locked'}` while reconnecting, which shows the wait and retries when it ends if that is
+   within the 12 h.
+9. Stop sharing (button or track `ended`) → host closes all media calls, sends `state{streaming:false}`; viewers show
+   "Waiting for the broadcaster to share the screen" and accept the next calls.
+
+**How the SDP of steps 6 and 7 travels** (round 6, §16.2): over the authenticated `ctl` channel as `sig` messages if both
+sides announced `sig:1`, else through the signaling server. Only the transport differs. PeerJS makes and applies the same
+offers, answers and candidates, and every rule of steps 6 and 7 (guards, hints, fingerprint checks) applies either way.
+The `ctl` connection itself is always set up through the signaling server.
+
+Limits: max authenticated viewers = `config.settings.maxViewers` (else `denied{reason:'full'}`); a connection that
+authenticates with the `cid` (or peer id) of an existing viewer REPLACES that viewer's entry (old connections closed
+without a bye, Python gets `leave` for the old entry) and never counts against the limit, so a viewer that
+auto-reconnects before the host noticed its old link died is not refused as `full` (which is terminal, §4.8); max 8 pending
+unauthenticated conns total and 1 per remote peer id; failed-auth lockout: ≥5 failures within 5 min → reject all
+auths for 60 s × 2^(n-1) (cap 15 min) with `denied{reason:'locked', retryAfter: seconds}`.
+
+## 5. Viewer ↔ Host page messages (PeerJS json)
+
+Every message is an object with string field `t`. Receivers MUST ignore unknown `t`, validate every field type and
+range, and drop messages whose JSON is > 16 KB. Viewer-provided strings are rendered ONLY via `textContent`.
+
+ctl (reliable, ordered):
+| dir | message |
+|---|---|
+| V→H | `{t:'hello', v:2, vn, cid, name?, sig?}` (`cid` = 32 lowercase hex, random per viewer PAGE LOAD, kept in memory only, identical across that page's auto-reconnects; the host keys per-viewer settings — control off, kick block — by `cid`; `name` ≤ 32 printable chars, optional; `sig:1` (round 6, optional) = this viewer takes `sig` messages) |
+| H→V | `{t:'challenge', hn, hp}` |
+| V→H | `{t:'auth', vp}` |
+| H→V | `{t:'welcome', v:2, hostName, platform, features:{control, text, gamepad}, sig?}` (`gamepad` = passthrough available; `sig:1` (round 6, optional) = this host takes `sig` messages) |
+| both | `{t:'sig', type, payload}` optional (round 6): one PeerJS signaling message (`type` = `'OFFER'`, `'ANSWER'` or `'CANDIDATE'`) of this viewer's `rt`, video or audio connection, sent over `ctl` instead of the signaling server. Only after auth and only if both sides announced `sig:1`; never on `rt`, never forwarded to Python. Directions, validation and limits in §16.2 |
+| H→V | `{t:'denied', reason:'full'|'locked'|'bad-auth'|'timeout'|'protocol'|'kicked'|'version', retryAfter?}` then close |
+| H→V | `{t:'state', streaming, audio, control, gamepad, w, h}` (send after welcome and on any change; w/h = native capture size or 0; `control`/`gamepad` are the LIVE values the viewer uses — `welcome.features` only seeds them) |
+| V→H | `{t:'ping', id, ts}` → H→V `{t:'pong', id, ts, py}` (`py` true if it went through Python, see §6) |
+| V→H | `{t:'mb', b, d, x?, y?}` mouse button. b: 0 left,1 middle,2 right,3 back,4 forward (= DOM `button`). d: 1 down / 0 up. optional x,y ∈ [0,1] → move there first |
+| V→H | `{t:'k', c, d, r?}` physical key. c = DOM `KeyboardEvent.code` (/^[A-Za-z0-9]{1,32}$/). d 1/0. r:1 = auto-repeat |
+| V→H | `{t:'txt', s}` type unicode text (1..1000 UTF-16 units) |
+| V→H | `{t:'ws', dx, dy, n?}` wheel, DOM-pixel units (deltaMode 1 ×33.333, deltaMode 2 ×1000), +dy = scroll content down; clamp ±10000. `n:1` = the source looked like discrete mouse-wheel notches (deltaMode 1/2, or deltaMode 0 with a non-zero `wheelDeltaY`/`wheelDeltaX` that is a multiple of 120); gamepad right-stick scroll sends without `n`. macOS hosts use line units for `n:1` (100 px = 1 line) so line-based apps (GLFW, Java) get 1 line per notch |
+| V→H | `{t:'rel'}` release everything this viewer holds (sent on blur/visibilitychange/mode switches) |
+| V→H | `{t:'gpd', i, s?}` gamepad i (0..3) disconnected / passthrough stopped; `s` = the last `gp` seq sent for that pad (≥0); the host drops any later-arriving `gp` for that pad with seq ≤ s (no ghost re-plug) |
+| V→H | `{t:'vq', br, fps, sc}` request for THIS viewer's video: maxBitrate kbps 300..50000, maxFramerate 5..120, scaleResolutionDownBy 1..8 (each optional; `{t:'vq'}` = the host's settings again). Round 5: an `fps` above the host's Frame rate setting also raises the host's CAPTURE rate while this viewer gets video (§10); the other viewers' encoders keep their own caps |
+| V→H | `{t:'statreq', on}` optional (round 3): `on:true` asks the host to send `hstats` for THIS viewer's video, `on:false` stops it. `on` must be a boolean, else the message is dropped. Authenticated `ctl` only (not in the pre-auth set, not an `rt` type). Not forwarded to Python. A host without it ignores it (unknown `t`) |
+| H→V | `{t:'hstats', codec, enc, hw, w, h, fps, cfps, kbps, tgt, max, bwe, qp, encMs, pacerMs, rtt, lim, path, hint}` optional (round 3): the broadcaster-side statistics of THIS viewer's video call, about once per second while that viewer has `statreq{on:true}` in effect and its video is live. Fields and validation in §10b. A viewer without it ignores it |
+| V→H | `{t:'wake'}` optional (round 4): turn the broadcaster computer's sleeping screen on (§15). Authenticated `ctl` only. Needs the same permission as input; otherwise ignored |
+| H→V | `{t:'power', display, locked, wake}` optional (round 4): `display` = `'on'`, `'off'` or `''` (unknown) and `locked` describe the broadcaster computer's screen; `wake` = THIS viewer may turn it on now. Sent after `state` as soon as something is known, then on every change (§15) |
+| H→V | `{t:'bye', reason}` `'closing'` (page unload/reload — viewer auto-reconnects, §4.8), `'kicked'` (terminal), `'stopped'` (broadcaster turned off broadcasting — terminal) |
+
+rt (unordered, still reliable):
+| V→H | `{t:'mm', x, y, s}` absolute move, x,y ∈ [0,1] of the captured screen; `s` = increasing int seq; host drops s ≤ last seen |
+| V→H | `{t:'mr', dx, dy}` relative move in host pixels (integers, clamp ±2000) |
+| V→H | `{t:'gp', i, s, b, lt, rt, a:[lx,ly,rx,ry]}` full gamepad state; i 0..3; s seq (drop stale); b = bitmask of Gamepad API *standard mapping* button indices 0..16; lt/rt ∈ [0,1]; axes ∈ [-1,1], +y = down (Gamepad API convention). Sent on change and as keepalive every 250 ms while passthrough active |
+
+Host page forwards input (`mm mr mb k txt ws rel gp gpd`) to Python only if: viewer authed, global control on,
+that viewer's control on, `config.settings.viewOnly` false, bridge connected. `gp`/`gpd` only if "Allow gamepads" on.
+
+## 6. Host page ↔ host.py WebSocket (`ws://127.0.0.1:<port>/ws?token=…`, JSON text frames)
+
+Python → page:
+* `{t:'config', v:1, code, norm, peerId, hostName, platform:'windows'|'macos'|'linux', version,
+   input:{backend, ok, reason, mouse, keyboard, text}, gamepad:{ok, reason},
+   monitors:[{id, name, x, y, w, h, pxW, pxH, primary}], monitor:<id>,
+   settings:{maxViewers, viewOnly, allowGamepad, keepAwake}, power: null | {…} (the fields of `power` below),
+   peerServer: null | {host, port, path, secure, key}, iceServers: null | [...],
+   testMode: bool, viewerUrl: null | string}` — sent immediately after connect.
+* `{t:'monitor', id, auto}` selected control monitor (after `capture` auto-match or a `monitor` request).
+* `{t:'pong', v, id, ts}` reply to a forwarded ping AFTER it passed through the input worker queue.
+* `{t:'tick', now}` every 5 s.
+* `{t:'status', level:'info'|'warn'|'error', msg}`; `{t:'input', ok, reason}` when input backend health changes.
+* `{t:'power', display:'on'|'off'|null, locked:bool|null, canWake, awake:'none'|'system'|'display', reason:null|string,
+   resumes:<int>, slept:<seconds>}` on every change (§15). `resumes` counts how often the computer came back from a sleep,
+  `slept` is the length of the last one: a state, not an event, because the page often loses its WebSocket at that moment.
+  Since round 5 host.py reports `awake` `'display'` or `'none'` only; `'system'` stays valid (the page has a text for it).
+
+Page → Python:
+* `{t:'in', v:<viewerPeerId>, e:<input message from §5 (mm mr mb k txt ws rel gp gpd)>}`
+* `{t:'ping', v, id, ts}`
+* `{t:'viewer', v, ev:'join'|'leave', name?}` — on `leave` Python releases all keys/buttons held by that viewer,
+  DROPS that viewer's still-queued input (e.g. the rest of a long paste) and unplugs its virtual pads. The page also
+  sends `leave` when the broadcaster turns OFF control for one viewer, and `join` when it turns it back on. After a
+  `leave`, Python ignores every `in` for that viewer id until a `join` for it on the same WebSocket (so the page sends
+  `join` at auth only for viewers whose control is on, on per-viewer control on, and for every control-on viewer
+  after the WebSocket reconnected).
+* `{t:'control', on}` — off ⇒ Python releases everything and drops input until on.
+* `{t:'capture', w, h, surface}` — native capture size (read `getSettings()` BEFORE any downscale) → Python auto-picks monitor: exact pixel match (±2 px) → prefer primary → else aspect-ratio match → else primary; replies `monitor`.
+* `{t:'monitor', id}` — manual override.
+* `{t:'settings', allowGamepad?, keepAwake?}`.
+* `{t:'sharing', on}` — the page has a live capture or not; sent after `config` and on every change. Round 5: Python
+  still validates and accepts it (it is not an unknown message), but what is held no longer depends on it (§15).
+* `{t:'wake', v}` — viewer `v` asks to turn the screen on. Python checks the same permission as for `in` (§15).
+
+Python validates everything again (rdproto.validate_input_event) and never trusts the page blindly.
+If the WS closes, Python releases everything and unplugs all pads. A new authenticated WS replaces the old one
+(old closed with code 4000).
+
+## 7. host.py behaviour
+
+* CLI: `--code CODE` (else env `RD_CODE`, else interactive prompt if stdin is a TTY with a generated default, else
+  generate), `--port N` (default 47800; if busy try the next 20, then an OS-assigned port), `--no-browser`,
+  `--normal-browser` (round 6: open the page as a tab of the user's own browser, §16.1),
+  `--max-viewers N` (default 3, 1..10), `--view-only`, `--no-gamepad`, `--allow-sleep` (§15), `--backend auto|windows|macos|x11|uinput|null|recording`,
+  `--record-file PATH` (recording backend JSONL), `--peer-server URL` (e.g. `http://127.0.0.1:9000/rd`; parsed to
+  host/port/path/secure), `--peer-key KEY` (default `peerjs`; must match `/^[A-Za-z0-9._~-]{1,128}$/` like the
+  viewer's key, because PeerJS puts it unescaped into URLs), `--ice-servers FILE.json`, `--viewer-url URL`
+  (shown in the page with `#code=` link; when `--peer-server` is set the link also carries `?server=<url>&key=<k>`
+  (`key` omitted if `peerjs`)), `--lan-viewer` (ALSO serve `../viewer.html` read-only on `0.0.0.0:<port+1>`),
+  `--test-mode` (allows the page's synthetic test capture), `--verbose`.
+* Prints the formatted code prominently + strength warning, the RD_HOST_URL/RD_READY lines, and macOS Accessibility /
+  Linux Wayland/uinput guidance from `backend.status()`. The `Sleep:` line says what §15 holds; round 5 text while
+  kept awake: `Sleep:    this computer and its screen stay awake while host.py runs.` (plus the lid line). Round 5: on a
+  real Mac that is kept awake (not `--backend recording`/`null`, not `--allow-sleep`, hold not refused) and runs on
+  battery, two more lines: `Battery:  this Mac is on battery power. Plug it in: an empty battery puts it to sleep,` /
+  `and staying awake uses more power.` The check is `rdpower.mac_on_battery()`: `/usr/bin/pmset -g batt` with a 2 s
+  timeout (`PMSET_TIMEOUT`), true only for exit status 0 and a first line exactly `Now drawing from 'Battery Power'`;
+  any failure, timeout or other output means no line, and it never raises.
+* HTTP: asyncio stdlib server bound to **127.0.0.1 only**. Every request: `Host` header must be exactly
+  `127.0.0.1:<port>` or `localhost:<port>` (DNS-rebinding guard) else 403. Only GET. Routes: `/` → host.html
+  (`text/html; charset=utf-8`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`); `/favicon.ico` → 204; `/ws` → WebSocket; anything else 404.
+* WebSocket (RFC 6455, hand-written, stdlib): require `Upgrade: websocket`, `Connection` contains `upgrade`,
+  `Sec-WebSocket-Version: 13`, valid key; `Origin` must be exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`;
+  `token` query param must match (`hmac.compare_digest`). Reject unmasked client frames, support fragmentation,
+  ping/pong, close handshake; max message 1 MiB; text frames must be valid UTF-8 JSON objects.
+* Input worker: ONE dedicated thread owns the backend and gamepad manager (created on that thread) and executes every
+  backend call in arrival order (consecutive `mm` events in the queue may be coalesced to the newest). Ping markers go
+  through the same queue. Rate limit: max 2000 events/s per viewer (excess dropped), `txt` max 20 msgs/s.
+* Tracks per-viewer pressed keys and mouse buttons; releases them on `rel`, `viewer leave`, control off, WS close,
+  shutdown. Gamepad slots are `"<viewer>:<i>"`; neutralise+unplug on `gpd`, viewer leave, control off, WS close.
+  A pad with no `gp` update for 3 s is neutralised (all released/centred, still plugged).
+* Absolute mapping: `x = mon.x + min(max(nx,0),1) * mon.w`, clamp to `[mon.x, mon.x + mon.w - ε]`
+  (ε = 1 for integer-pixel backends), same for y; selected monitor from §6.
+* Graceful shutdown on Ctrl+C: release all, close backend, let the computer sleep again (§15), close sockets.
+
+## 8. Python input API (host/rdinput — base.py and __init__.py are pre-written; read them)
+
+`InputBackend(dry_run=False)` methods: `status()`, `monitors()`, `move_abs(x,y)` (backend coordinate space = the
+space of `Monitor.x/y/w/h`), `move_rel(dx,dy)`, `button(name, down)` (`left|right|middle|back|forward`),
+`scroll(dx, dy, discrete=False)` (DOM-pixel units, +dy = content scrolls down, 100 px = one wheel notch; backends
+accumulate fractional remainders; `discrete` = the viewer's `ws.n` — macOS posts LINE units (1 line per 100 px,
+accumulated) when true and pixel units otherwise; Windows/Linux behave identically either way),
+`key(code, down, repeat=False) -> bool`, `text(s)`, `close()`. RecordingBackend records `scroll{dx,dy,discrete}`.
+`dry_run=True` ⇒ build native events but DO NOT post them; append a description to `self.events` (tests inspect it).
+**Tests must never inject real input into the developer's machine.**
+
+Backend specifics:
+* windows.py — ctypes only. Per-monitor DPI awareness V2 at init (fallbacks: SetProcessDpiAwareness(2), SetProcessDPIAware).
+  `SendInput` with explicitly-sized structs (sizeof(INPUT) must be 40 on 64-bit, 28 on 32-bit; use c_int32/c_uint32/
+  c_uint16/c_size_t so the size test also runs on macOS). Absolute moves: `MOUSEEVENTF_MOVE|ABSOLUTE|VIRTUALDESK`,
+  normalised `((px - vx) * 65536 + vw - 1) // vw` over the virtual screen (round UP: Windows maps back with
+  `vx + floor(n * vw / 65536)`, so round-to-nearest would land 1 px short for about half of all pixels). Keys: scancodes from keymap
+  (`KEYEVENTF_SCANCODE`, `KEYEVENTF_EXTENDEDKEY` when `win_ext`) except keys whose keymap entry says `win_vk_only`
+  (Pause, media/browser keys) → VK injection. Text: `KEYEVENTF_UNICODE` per UTF-16 unit (surrogates as 2 events),
+  `\n` → VK_RETURN, `\t` → VK_TAB. Wheel: accumulate `-dy*1.2` → MOUSEEVENTF_WHEEL, `dx*1.2` → HWHEEL.
+  Monitors: EnumDisplayMonitors + GetMonitorInfoW (MONITORINFOEXW) → physical px; id = device name.
+* macos.py — ctypes to CoreGraphics/ApplicationServices/CoreFoundation, NO pyobjc. Accessibility check via
+  `AXIsProcessTrusted` (status reason tells user to grant Accessibility to the terminal/python). Track held modifiers
+  and `CGEventSetFlags` on every key and mouse event (incl. device-dependent L/R bits); modifier keys posted as
+  `kCGEventFlagsChanged`. Mouse moves while a button is held use the matching `*MouseDragged` type. Double/triple
+  clicks: set `kCGMouseEventClickState` from click timing (≤ 0.5 s, ≤ 4 pt). Relative moves set
+  `kCGMouseEventDeltaX/Y`. Scroll via **`CGEventCreateScrollWheelEvent2`** (non-variadic; never call the variadic one
+  through ctypes), pixel units. Text via `CGEventKeyboardSetUnicodeString` (chunks ≤ 20 UTF-16 units).
+  Monitors: `CGGetActiveDisplayList` + `CGDisplayBounds` (points) + `CGDisplayCopyDisplayMode` →
+  `CGDisplayModeGetPixelWidth/Height` (pxW/pxH). Post with `CGEventPost(kCGHIDEventTap, ev)`; `CFRelease` everything.
+* linux.py — X11 via ctypes `libX11.so.6` + `libXtst.so.6` (+ `libXrandr.so.2` for `XRRGetMonitors`). X keycode =
+  evdev + 8. Buttons 1 L, 2 M, 3 R, 4/5 wheel up/down, 6/7 wheel left/right, 8 back, 9 forward. Unicode text via
+  temporary keysym remap of a spare keycode (xdotool technique; keysym = cp if cp < 0x100 else 0x01000000|cp), restore after.
+  Wayland session (`XDG_SESSION_TYPE=wayland` or `WAYLAND_DISPLAY` set): uinput backend (absolute pointer device
+  0..65535 mapped onto the union of monitors, keyboard via evdev codes, text = ASCII via US layout only) when
+  `/dev/uinput` is writable, else X11 (works only for XWayland apps) with a clear status reason.
+* gamepad.py — `GamepadManager` impls: Windows via optional `vgamepad` (Xbox 360, ViGEmBus), Linux via uinput
+  Xbox-360-like device (name "Microsoft X-Box 360 pad", 045e:028e, xpad button/axis mapping; ABS_Y +down), macOS →
+  unavailable. Max 4 virtual pads.
+
+## 9. Keymap (host/rdinput/keymap.py)
+
+`KEYMAP: dict[str, KeyDef]` keyed by DOM `KeyboardEvent.code`. `KeyDef` (NamedTuple):
+`win_scan: Optional[int]` (set-1 scancode WITHOUT the E0 prefix), `win_ext: bool` (E0-prefixed), `win_vk: Optional[int]`,
+`win_vk_only: bool`, `mac: Optional[int]` (kVK_* CGKeyCode), `evdev: Optional[int]` (KEY_*; X keycode = evdev+8),
+`modifier: Optional[str]` (`'shift'|'ctrl'|'alt'|'meta'|'caps'|None`), `side: Optional[str]` (`'l'|'r'|None`).
+Generate from Chromium's authoritative table `ui/events/keycodes/dom/dom_code_data.inc` (fetch it; cite revision in
+a comment). Must cover at least: KeyA–KeyZ, Digit0–9, F1–F24, Enter, Escape, Backspace, Tab, Space, Minus, Equal,
+BracketLeft/Right, Backslash, IntlBackslash, IntlRo, IntlYen, Semicolon, Quote, Backquote, Comma, Period, Slash,
+CapsLock, Shift/Control/Alt/Meta Left+Right, ContextMenu, PrintScreen, ScrollLock, Pause, Insert, Home, PageUp,
+Delete, End, PageDown, Arrow*, NumLock, Numpad0–9, NumpadDivide/Multiply/Subtract/Add/Enter/Decimal/Equal/Comma,
+AudioVolumeMute/Down/Up, MediaTrackNext/Previous, MediaStop, MediaPlayPause, BrowserBack/Forward/Refresh/Home/Search,
+Lang1, Lang2, KanaMode, Convert, NonConvert, Fn (mac only), Help.
+Also export `TEXT_US: dict[str, tuple[str, bool]]` mapping printable ASCII char → (code, needs_shift) for uinput text.
+
+## 10. Broadcaster media (host page)
+
+* `getDisplayMedia({video:{frameRate:{ideal:fps, max:fps}, displaySurface:'monitor', cursor:'always'},
+  audio: wantDisplayAudio ? {echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback:false} : false,
+  systemAudio:'include', selfBrowserSurface:'exclude', surfaceSwitching:'exclude', monitorTypeSurfaces:'include'})`
+  from the click handler (`fps` = the capture rate below, round 5). If `getSettings().displaySurface !== 'monitor'` warn
+  "share an entire screen for remote control".
+* **Capture frame rate** (round 5, `captureFpsWanted` / `syncCaptureFps`): the capture runs at
+  `min(CAPTURE_FPS_MAX = 120, max(setting, the highest vq.fps of the authenticated viewers that get video))`. While
+  sharing, a viewer gets video while its video call is live or being set up (`calls.video`) or about to be placed again
+  (`retryTimer.video`); before sharing starts every authenticated viewer counts (each one is called at once). So Start
+  sharing already asks `getDisplayMedia` for that rate. After the basic-options retry (no `frameRate`) and with the
+  test capture (§12) the rate is unknown (`0`) and is applied at once.
+  - A higher rate is applied at once: `videoTrack.applyConstraints({frameRate:{ideal:f, max:f}})`. A lower one only
+    after it has been wanted for `CAPTURE_FPS_LOWER_MS` = 5000 ms, so a viewer that reconnects or steps through its
+    presets doesn't make the capture drop and come back. A change of the `#quality-fps` setting applies at once, up
+    and down.
+  - One `applyConstraints` at a time; what changes meanwhile is looked at again afterwards. A rate the browser refused
+    is not asked for again on that capture until the setting changes (warning `Could not change the capture frame rate
+    to N fps: …`).
+  - Looked at again on `vq`, viewer leave, a dropped video call, capture start, a setting change and every 1 s
+    housekeeping tick. The pending lower-rate timer belongs to the capture and ends with it.
+  - Each viewer's encoder keeps its own cap (below): a 60 fps viewer next to a 120 fps one still gets 60. The
+    `#quality-fps` select keeps showing the setting. The log says `Capturing at N fps for viewer "<name>" (<short id>),
+    which asked for it (your setting: S fps).` (the name only if the viewer gave one) when a viewer makes it faster
+    than the setting, and `Capturing at S fps, your setting: no viewer asks for more.` when that ends (once per
+    change). `#capture-info` ends with ` — N fps for a viewer` meanwhile.
+  - A real screen capture is faster only if the browser restarts its capturer: once per capture, after a raise, if
+    `getSettings().frameRate` stays below the request the page warns `The browser still captures this screen at N fps,
+    not M. Stop and start sharing to capture it faster.`
+* Audio source select: `display` (system audio from the capture), any `audioinput` device via `getUserMedia({audio:
+  {deviceId:{exact}, echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:2}})`
+  (for BlackHole / VB-Cable / Stereo Mix / PulseAudio monitor), or `none`.
+* `videoTrack.contentHint` = setting (`motion` default, `detail`, `text`).
+* Per viewer video sender, once its pc is `connected`: `encodings[0].maxBitrate` (default 12000 kbps),
+  `maxFramerate` (the setting: 15, 30, 60 default, or 120), `scaleResolutionDownBy = max(1, nativeH / capH)` (cap:
+  native, 1440, 1080 default, 720, 540; round 6: through `RD.snapVideoScale`, also a viewer's `vq.sc`, §16.5),
+  `degradationPreference` = `maintain-framerate` for motion else
+  `maintain-resolution`; `vq` requests override per viewer (`maxFramerate` = that viewer's `vq.fps`, also while the
+  capture runs faster for another viewer).
+  Audio sender `maxBitrate` 128000. All wrapped in try/catch (feature detection).
+* Codec select: `auto` (H264 > VP8 > VP9 > AV1), `H264`, `VP8`, `VP9`, `AV1` via `RD.sdpPreferVideoCodec`.
+* Defaults stay as they are (1080p, 60 fps, 12000 kbps, `auto`, `motion`; no settings migration). Measured with the
+  §10a hints: `motion` and `detail` give the same quality on a hardware encoder, but `detail` on OpenH264 (software
+  H.264, likely on Windows PCs without usable hardware H.264) collapses to 15-18 fps with dozens of freezes while
+  windows move; VP8/VP9/AV1 are software encoders in Chrome and do worse than H.264; 30 fps gives no latency gain.
+* 120 fps (round 5, tests/perf `gaming60`/`gaming120`/`-pan`, headless Chrome 158, VideoToolbox H.264 on one Mac,
+  loopback, 1080p, 30 Mbit/s cap, medians of 3 × 15 s): 117-118 fps captured, encoded and decoded (all the timer source
+  delivered), QP 16.2-18.5, encode 6.4-6.5 ms/frame (7.2-7.3 at 60 fps), latency draw → decoded p50/p95 22-24/29-34 ms
+  (60 fps: 23-24/30-31), but 27.0-29.7 Mbit/s instead of 16.6-21.2 (1.4-1.6×; full-screen motion fills the cap),
+  jitter buffer 10-13 ms and decode 1.3 ms in all four configs, no dropped frames, no freezes. Not measured:
+  a real screen capture at 120 fps (it would wait at most 8.3 ms instead of 16.7 for the next frame), software encoders
+  at 120 fps, power use, a real network.
+
+## 10a. Video bandwidth-estimate hints ("fast start")
+
+Problem this solves (round 3): a still screen sends almost nothing (Chrome's screen capturers, e.g. on Windows,
+deliver no new frames while nothing changes), so the sender's bandwidth estimate (BWE) never ramps. It stays at Chrome's 300 kbit/s start
+value or wherever the start-up probes landed (≈2 or ≈5.5 Mbit/s, varying from run to run), and without a signalled
+maximum Chrome never probes above 5 Mbit/s (`kDefaultMaxProbingBitrate`, webrtc `probe_controller.cc`);
+`setParameters({maxBitrate})` does not raise that cap. A window drag then starts starved, and the estimate grows only
+≈8 %/s: seconds of missing or low frame rate, 1080p → 720/540p downscaling at QP 33-40, 100-220 ms delay, freezes.
+
+Policy (src/rdcommon.js):
+* `RD.VIDEO_START_KBPS = 6000`, `RD.VIDEO_BWE_MAX_KBPS = 50000`.
+* `RD.videoBitrateHints(brKbps)` → `{startKbps: Math.min(6000, b), maxKbps: 50000}` with
+  `b = Math.round(clamp(brKbps, 300, 50000))`; a non-finite input counts as 12000. It never returns `minKbps`: a
+  floor above the real link rate would make the sender overshoot slow links, and start + max alone measured as good as
+  start + min + max. So a viewer on the *Data saver* preset (1500 kbit/s) starts at 1500 and *Low bandwidth* (4000) at
+  4000.
+* Where: in the viewer's ANSWER, applied by the host (§4.7), as `x-google-start-bitrate` / `x-google-max-bitrate`
+  parameters of the video `a=fmtp` lines. Chrome takes them from the send codec's parameters, which come from the
+  REMOTE description: in the host's own offer they have no effect (measured). Changing the remote description on the
+  host is not the local SDP munging Chrome is deprecating, needs no viewer change (already deployed viewers benefit),
+  and is a no-op where a browser ignores the parameters.
+* The 50 Mbit/s maximum only lets the estimate grow. The video's own rate stays capped by `encodings[0].maxBitrate`
+  (§10, `vq`), which is unchanged.
+
+`RD.sdpVideoBitrate(sdp, hints) → string`, `hints = {startKbps?, maxKbps?, minKbps?}`:
+* Each value must be a finite number; it is rounded to an integer and must then lie in its range: start 100..50000,
+  max 300..100000, min 30..start (30..min(max, 50000) without a start); if max < start then start = max. Unusable
+  values are left out; if none is usable the SDP is returned unchanged.
+* Only `m=video` sections whose port is not 0. Only primary payload types: listed on the `m=` line, with exactly one
+  `a=rtpmap:<pt> <name>/…` whose upper-cased name is in {H264, VP8, VP9, AV1}; rtx, red, ulpfec, flexfec and any
+  other codec (e.g. H265) are skipped.
+* A primary PT with an `a=fmtp:<pt> <params>` line in that section: the line becomes the existing params minus any
+  `x-google-(start|min|max)-bitrate=` entries, followed by `x-google-start-bitrate=S;x-google-min-bitrate=N;x-google-max-bitrate=M`
+  (only the values given), joined with `;` without empty items. A primary PT without one (VP8): `a=fmtp:<pt> <params>`
+  is inserted directly after that PT's `a=rtpmap` line.
+* No other line changes (session level, audio and application sections, rtx/red fmtp lines, `a=fingerprint`,
+  `a=setup`, `a=ice-*`, `a=candidate`). The input's EOL style (CRLF or LF) and trailing EOL are kept, and the
+  function is idempotent. An SDP with mixed line endings is returned unchanged.
+* Fail-safe: a non-string (or empty string) is returned as is; any exception returns the input; post-check: every
+  line matching `/fingerprint|^a=setup|^a=ice-|^a=candidate|^m=/i` must be byte-identical and in the same order in
+  the output, otherwise the input is returned (§3).
+
+Measured (tests/perf, headless Chrome 158 on one Mac, synthetic desktop, 20 s still screen with no frames at all,
+then a 15 s window drag; loopback unless noted):
+
+| | before | with the hints |
+|---|---|---|
+| BWE when the drag starts | 0.3-1.8 Mbit/s in one session, 3.3 in another (n = 3), 3.6-5.5 through the real pages (≈2 or ≈5.5 when the still screen sends a little) | 25-42 Mbit/s |
+| drag, VideoToolbox H.264 | 0.2-2 s without frames (1.4 s through the real pages), then 720 → 540p at QP 33-35, freezes | 1080p, QP 18.8-19.7, latency p50 34-55 / p95 49-57 ms, 0 freezes |
+| drag, OpenH264 (software) | 347-398p | 1080p at 46-49 fps, QP ≈31, latency p95 +15 ms |
+| 2.5 Mbit/s link (2 sessions, n = 2 each) | p50 115-217 / p95 150-302 ms, 44-47 fps, 2 freezes | p50 84-183 / p95 151-283 ms, 38-40 fps, 6-9 freezes |
+
+Integration re-run (round 3, ABBA order): tests/perf `idle-product` with `--rd-root` = the pre-change snapshot vs this
+tree, n = 3 each: BWE at the drag 3.3 → 38.9 Mbit/s, 725 → 1080p, QP 34.0 → 19.4, latency p95 84 → 54 ms, worst
+323 → 69 ms, 1 → 0 freezes. Real host.html + viewer.html + PeerJS + host.py (old vs new pages, the same 1920×1080
+test scene: 15 s with no frames, then a 10 s drag), n = 3 each: first new frame on the viewer 1.4 → 0.1-0.4 s after
+the drag starts, BWE 3.8 → 39 Mbit/s, drag 840p at QP 36 and 52 fps → 1080p at QP 27 and 60 fps, 0 console errors.
+Final re-run (round 3, interleaved, 15 s still + 10 s drag, same tools): `idle-product` n = 3: BWE at the drag
+3.3 → 38.8 Mbit/s, 48.6 → 57.2 fps, QP 29.6 → 20.1, latency p50 51 → 50 ms, p95 58 → 53 ms, worst 319 → 68 ms,
+1 → 0 freezes, time to recover (bench TTR) 2.75 s with one run never → 1.25 s; `idle-swenc-product` (OpenH264)
+n = 2: 330p → 1080p, 49 → 48 fps, p95 50 → 67 ms; `idle-product@2500` n = 2: p50/p95 175/218 → 115/157 ms,
+48 → 49 fps, 641p → 655p, 1 → 2 freezes.
+
+The slow-link result is mixed (lower median and worst delay, but fewer frames and more freezes: a drag starts at full
+resolution and stutters for 1-2 s before the encoder scales down): that is why the start value follows
+the viewer's preset (`min(6000, br)`) and why the viewer's `network` diagnosis (§10b) points to lower presets. A
+Firefox 161 viewer's answer changed this way was accepted by Chrome 158 as well (connected; estimate 27 Mbit/s after
+0.5 s). Not measured: Windows capture (DXGI/WGC), Windows Media Foundation hardware encoders, Safari viewers; the hints
+act on the sender's transport, not on the encoder. Regression checks: tests/js (exact output and invariants of
+`sdpVideoBitrate`), tests/e2e/test_video_quality.py (hints in the applied answer with unchanged DTLS/ICE lines, a
+bandwidth estimate above 8 Mbit/s within 3 s, the *Data saver* start, `statreq`/`hstats`, a `swhint` diagnosis end to
+end, `statreq` again after a reconnect), the opt-in `RD_PERF=1` step of tests/run_all.sh and the manual tests/perf
+configs `idle-default` vs `idle-product`.
+
+Known trade-off: several viewers on one slow upload. Setup: the tests/perf harness with 2 viewers sharing one 10 Mbit/s
+relay link with a 150 ms queue. They connect 3 s apart, with small screen updates until both are connected. Then
+15 s with no frames, then a 10 s drag, VideoToolbox. Each connection probes the idle link on its own, so with the
+hints every viewer's estimate 1 s before the drag was 9.3-9.8 Mbit/s in all 17 runs (2 of them still from the
+connect on). Without them it was 1.8-5.6 (6 runs), under Chrome's 5 Mbit/s probing cap. The drag overcommits the link about 2× until the delay-based controller settles both
+viewers at about 4-6 Mbit/s, which takes about 1 s, and one viewer can lose that race:
+* with the hints: in 5 of 8 runs one viewer rendered 17-52 frames in the first 2 s of the drag; 4-16 freezes per 8
+  viewer-runs in two sessions;
+* without them (n = 4): every viewer rendered at least 84 frames; 3 freezes.
+
+With a screen that is still from the connect on (n = 2) the hints were better: 1080p and 0 freezes, against 645-753p
+and 2 freezes. Two fixes were measured and rejected, both in alternating runs of the same session:
+* Capping a viewer at 720p while its estimate is below 0.5 × its `maxBitrate` (lifted at 0.75 ×, 2 samples, 1 s
+  apart). The estimates are high before the drag, so the cap engaged only after the drag had congested the link. n = 4
+  each: 23 against 4 freezes, minimum frames in the first 2 s 17 against 44, 648p against 1080p.
+* A lower start (3000 kbit/s, i.e. 6000 / 2 viewers). The connect-time probes run at multiples of the start value and
+  still measured the idle link (9.3-9.8 Mbit/s each). n = 3: one viewer at 44-49 frames in the first 2 s, 5 freezes
+  in 6 viewer-runs, the same as with 6000.
+
+The host does not try to detect a bottleneck that viewers share. The README tells users to keep the sum of the
+viewers' bitrates below the upload. The scenario is reproducible with tests/perf/multi.py.
+
+## 10b. Broadcaster video diagnostics (`hstats`, `RD.videoVerdict`)
+
+Only the capturing page can read `encoderImplementation` and `powerEfficientEncoder` (Chrome exposes them only while
+the page captures with getDisplayMedia/getUserMedia; with the canvas test capture of §12 they stay hidden unless the
+page also holds a microphone, which is what the e2e test does); a viewer cannot (its `decoderImplementation` is null
+as well). So the host page samples `getStats()` of every viewer's live (verified + connected) video call once per
+second: the video `outbound-rtp` with its `media-source`, `codec` and `remote-inbound-rtp`, and the transport's
+selected `candidate-pair` with its two candidates. Counters become per-second values over the interval since the
+previous sample of the same call. Each
+sample is validated with `RD.validateHostMessage` like a received `hstats`, shown in that viewer's row of `#viewers`
+(`.v-stats`, plus the `RD.videoVerdict` text in `.v-verdict`), and sent as `hstats` (§5) to that viewer while it has
+asked with `statreq{on:true}` (when the request arrives, the latest sample goes out at once). The request belongs to
+one authenticated viewer entry: a new entry, also one that replaces an older one after an auto-reconnect, starts with
+it off, so the viewer asks again after each authentication. A problem verdict that persists for 3 samples is also
+written to the host's log (at most every 5 minutes per viewer and problem). `hstats` carries no IP addresses, keys or
+SDP.
+
+`HOST_VALIDATORS.hstats` (viewer side) returns a NEW object with exactly these fields (unknown fields are dropped;
+numbers are rounded to the stated precision, out-of-range or non-finite ones become `null`; the 16 KB message limit
+applies):
+
+| field | meaning (host's source) | validated as |
+|---|---|---|
+| `t` | `'hstats'` | |
+| `codec` | negotiated video codec (`codec.mimeType` without `video/`) | `'H264'`, `'VP8'`, `'VP9'`, `'AV1'`, else `''` |
+| `enc` | `encoderImplementation`, e.g. `OpenH264`, `libvpx` or a hardware encoder's name | `cleanText(enc, 64)` |
+| `hw` | `powerEfficientEncoder` (true = hardware encoder; null = not reported) | `true`, `false` or `null` |
+| `w`, `h` | encoded frame size (`frameWidth`/`frameHeight`) | 0..16384 rounded to an integer, else 0 |
+| `fps`, `cfps` | encoded frames/s (Δ`framesEncoded`) / captured frames/s (Δ`media-source.frames`); each falls back to `framesPerSecond` | 0..240 (0.1 precision) or `null` |
+| `kbps`, `tgt`, `max` | video bitrate sent (Δ`bytesSent`) / encoder `targetBitrate` / the `maxBitrate` this viewer's sender parameters use (§10, `vq`), kbit/s | 0..1000000 rounded to an integer, or `null` |
+| `bwe` | bandwidth estimate (`availableOutgoingBitrate` of the selected pair), kbit/s | 0..10000000 rounded to an integer, or `null` |
+| `qp` | mean QP of the frames encoded in the interval (Δ`qpSum`/Δ`framesEncoded`; scale per codec: H.264 0-51, VP8 0-127, VP9/AV1 0-255) | 0..255 (0.1) or `null` |
+| `encMs`, `pacerMs` | encode time per frame (Δ`totalEncodeTime`/Δ`framesEncoded`) / pacer delay per packet (Δ`totalPacketSendDelay`/Δ`packetsSent`), ms | 0..10000 (0.1) or `null` |
+| `rtt` | `remote-inbound-rtp.roundTripTime`, else the selected pair's `currentRoundTripTime`, ms | 0..60000 (0.1) or `null` |
+| `lim` | `qualityLimitationReason` | `'none'`, `'cpu'`, `'bandwidth'`, `'other'`; missing or not a string → `'none'`, any other string → `'other'` |
+| `path` | `'relay'` if either candidate of the selected pair is a relay candidate, else the remote (viewer's) candidate type, else the local one | `'host'`, `'srflx'`, `'prflx'`, `'relay'`, else `''` |
+| `hint` | the broadcaster's Content setting (the track's `contentHint`) | `'motion'`, `'detail'`, `'text'`, else `''` |
+
+`RD.videoVerdict(s) → {code, text}`, first match wins:
+1. `relay` if `path === 'relay'`: "Video goes through a relay (TURN) server, which adds delay and limits bandwidth. On
+   one network this usually means Wi-Fi client/AP isolation or a guest network."
+2. `cpu` if `lim === 'cpu'`: "The broadcaster's video encoder can't keep up" + (enc ? " (" + enc + ")" : "") + ": lower
+   the resolution or frame rate, keep Content on Motion, and turn on graphics acceleration in Chrome/Edge."
+3. `swhint` if `hint` is `detail` or `text` AND (`hw === false` or `enc` matches `/openh264|libvpx|libaom|svt/i`):
+   "Software video encoder with Content set to Detail/Text: the frame rate can collapse while windows move. Use Motion."
+4. `network` if `lim === 'bandwidth'`, `bwe` and `max` are numbers and `bwe < 0.7 × max`: "The network only carries
+   about X Mbit/s now: use 5 GHz Wi-Fi or Ethernet, or pick a lower Quality preset." (X = `(bwe/1000).toFixed(1)`)
+5. otherwise `{code:'ok', text:''}`.
+
+Both pages render these texts, and every `hstats` string, only through `textContent`. A malicious host can at most
+show wrong numbers in the viewer's overlay.
+
+## 11. Viewer latency/UX requirements (viewer.html)
+
+* On each media call's pc: every `RTCRtpReceiver` → `jitterBufferTarget = 0` if supported, else `playoutDelayHint = 0`.
+  `<video id="video" autoplay playsinline muted disablepictureinpicture>`; separate `<audio id="audio" autoplay>`; if
+  `audio.play()` rejects → "Tap to enable sound" overlay.
+* Pointer: absolute mode maps through the letterboxed (object-fit: contain) AND zoomed/panned content rect; send
+  `mm` on `pointerrawupdate` when available (secure contexts) else `pointermove`, coalesced to ≥ 2 ms; always send
+  the latest position before a button event. Local cursor stays visible. Relative mode (the toolbar's mouse button, and
+  part of Game mode below): Pointer Lock with `{unadjustedMovement:true}` (fallback without) → `mr`. Wheel:
+  non-passive, preventDefault. Context menu suppressed.
+* Keyboard: capture `keydown/keyup` on window while connected and focus is not in a viewer UI field; preventDefault;
+  send `k` with `code` (repeat → `r:1`). Keys with empty/`Unidentified` code (IME/soft keyboards) → text path.
+  Release-all on blur/visibilitychange (and send `rel`). Fullscreen + `navigator.keyboard.lock()` where available.
+* Soft keyboard (phones/tablets/Xbox): hidden `<textarea id="kbd-input">`; `beforeinput`/`input` → `txt`;
+  `deleteContentBackward` → Backspace key; `insertLineBreak`/`insertParagraph` → Enter key; keep sentinel content so
+  Android backspace works. Special-keys bar: Esc, Tab, Ctrl, Alt, Shift, Win/Cmd (sticky modifiers), arrows,
+  Home/End/PgUp/PgDn/Del, F1–F12, Ctrl+C/V/X/Z/A, "Paste text" (sends `txt`).
+* Touch: modes `trackpad` (default on phones: relative cursor with local predicted cursor overlay, tap = left click,
+  two-finger tap = right click, two-finger drag = scroll, double-tap-and-drag = left drag) and `direct` (tap at point;
+  long-press = right click; one-finger drag = left drag; two-finger drag = scroll). Pinch zoom (1×–5×) + pan of the
+  local view in both modes. `touch-action:none`; no page scroll/zoom/bounce.
+* Gamepad (`navigator.getGamepads()` polled in rAF; also `navigator.gamepadInputEmulation='gamepad'` in try/catch for
+  Xbox): mode `mouse` (default) / `pad` (passthrough, only if live `state.gamepad`). **v2 mapping** — nothing essential
+  may depend on View(8)/Menu(9), because Xbox Edge reserves them (Menu opens Edge's own menu, View toggles fullscreen):
+  - **Controller menu: hold L3(10)+R3(11) together for 1 s** (both modes, every platform) → opens the RemoteDroid
+    controller menu (§11a). In mouse mode L3/R3 single actions fire as TAPS ON RELEASE (L3 = middle click, R3 = Meta
+    tap) and are cancelled if the other stick button went down during the press, so starting the combo never leaks a
+    click. In pad mode L3/R3 are forwarded live; when the combo fires the pad is immediately sent neutral (all
+    released, centred) and stays neutral while the menu is open; after it closes, buttons still held count only once
+    released and pressed again.
+  - Mouse mode mapping: LS cursor (radial deadzone 0.12, curve ^2, ~1600 px/s max, LT held = ×0.3 precision),
+    RS scroll (no `n`), A(0) left click (hold = drag), RT(7) left click (hold = drag), B(1) right click, X(2) Backspace,
+    Y(3) toggle soft keyboard, LB(4) Escape, RB(5) Enter, D-pad(12–15) arrows, L3 tap middle click, R3 tap Meta (Win/Cmd),
+    View(8) Tab and Menu(9) Alt+Tab (best effort extras; may never arrive on Xbox).
+  - Pad mode: `gp` per §5 (raw axes, no deadzone).
+  - Non-session UI navigation (connect screen, dialogs, error screens) with a controller: see `RDInput.uiNav` in §11a.
+* Stats overlay `#stats` (toggle): video RTT, input ping (via `ping`/`pong`), fps, resolution, bitrate, codec,
+  jitter-buffer ms, decode ms, packet loss, candidate type (host/srflx/relay). `requestVideoFrameCallback` where available.
+  Broadcaster side (round 3, §10b): while the overlay is on in an authenticated session the viewer sends
+  `statreq{on:true}` on ctl (again after every (re)authentication) and `statreq{on:false}` when the overlay is turned
+  off; a send that ctl could not take is retried every second. The overlay shows the latest validated `hstats` while
+  it is at most 3.5 s old as the lines `Encoder` (enc, hardware/software, hint), `Sender` (w×h, fps, capture fps),
+  `Target` (tgt, max and `network` = bwe, Mbit/s) and `Limit` (lim, QP, encode ms; pacer ms when ≥ 5), plus ONE note
+  (`.stats-note`) with `RD.videoVerdict` of those stats combined with the viewer's own view of the path: if its video
+  connection's selected pair uses a relay candidate it sets `path:'relay'`, so a relay is explained even by a host
+  that sends no `hstats`. A note stays 4 s after its cause was last seen. Everything via textContent. Without
+  `hstats` the overlay is as before (plus that relay note).
+* Screen Wake Lock while connected; Fullscreen button (iPhone: hint to Add to Home Screen; include
+  `apple-mobile-web-app-capable` meta); responsive at 320 px width; works with keyboard/mouse, touch and controller.
+* **Quality presets** (`#tb-quality` → `#quality-menu`, one `.qopt` button per preset, `aria-checked` = the preset in
+  effect; saved as `quality` in localStorage `remotedroid.viewer.v1`; the controller menu's Quality item steps
+  through them in this order): `host` *Broadcaster default* (`{t:'vq'}`), `game` *Gaming* (round 5: 1080p, 30000
+  kbit/s, fps below), `best` *Best* (native, 60, 25000), `balanced` *Balanced* (1080p, 60, 10000), `fast` *Low
+  bandwidth* (720p, 60, 4000), `saver` *Data saver* (540p, 30, 1500). A preset sends `vq{br, fps, sc}` with
+  `sc = min(8, hostH / res)` (3 decimals) when the capture is taller than its resolution, else 1. It is sent after the
+  first `state` of each session (not for *Broadcaster default*, which a new session doesn't need) and when the capture
+  size changes; an unchanged `vq` is not sent again unless the user picks a preset or Game mode starts or ends.
+* **Gaming fps** (round 5): 120 when this screen's refresh rate is ≥ 95 Hz (`GAME_FAST_HZ`), else 60; the menu shows
+  it (`1080p, <fps> fps, up to 30 Mbps`). The refresh rate is the median of 48 `requestAnimationFrame` intervals
+  between 2 and 50 ms, measured once per page load, starting about 1 s after load and only while the page is visible
+  (paused when hidden, resumed when visible); until then it counts as 60 Hz. The console logs `[rd] screen refresh
+  rate about N Hz`. When the Gaming fps changes while that preset is in effect, the viewer sends `vq` again once, and
+  updates the open menu and the `#tb-game` title. `__rd.forceRefreshHz(hz)` replaces the measurement (§12).
+* **Game mode** (round 5): toolbar button `#tb-game` (`aria-pressed`; disabled unless `connected`, but enabled while
+  Game mode is on). One click, i.e. ONE user gesture, in this order:
+  1. relative mouse: `controller.setMouseMode('relative', {retryOnClick:true})` (§11a) FIRST, while the click's user
+     activation is there: `requestFullscreen()` uses it up, and Chrome then refuses a pointer lock;
+  2. unless the page is already fullscreen, and where the browser has it: fullscreen (`navigationUI:'hide'`) +
+     Keyboard Lock, the same code as the Fullscreen button;
+  3. the Gaming preset, sent as `vq` but NOT saved: `settings.quality` (the user's own choice) stays as it was.
+  Relative mouse is skipped without `requestPointerLock` on `#stage` and on a touch device without
+  `(any-pointer: fine)`. Toast `Game mode on: 1080p, N fps, relative mouse. Hold Esc to leave.` (`, relative mouse`
+  only with relative mouse and control; `… This browser cannot go fullscreen.` without fullscreen); the toolbar hides
+  about 1.5 s later.
+  - A refused lock is asked for again, without a click, once the page has become fullscreen (the core on
+    `fullscreenchange`; the module itself when the page went fullscreen while the refused request was pending). Still
+    refused: toast `Click the video to capture the mouse`, and the next mouse press on the video only asks for the lock
+    (§11a). The toast is removed when the lock is granted.
+  - The pointer let go while Game mode is on (Esc without Keyboard Lock, focus loss, `exitPointerLock`), an automatic
+    reconnect, or control granted later: Game mode stays on, and the next click on the video captures again, quietly.
+  - A preset picked in the Quality menu while Game mode is on replaces the temporary one, is saved and stays after it.
+  - Leaving: `#tb-game` again, leaving fullscreen (e.g. holding Esc), or the end of the session (disconnect, kicked,
+    error, Cancel, `pagehide`). It restores the previous mouse mode (absolute: pointer released), exits fullscreen only
+    if Game mode entered it, sends the user's preset again (`{t:'vq'}` for Broadcaster default) and toasts
+    `Game mode off — video quality: <label>` (not when the session ended).
+  - Nothing happens while the controller menu or the Paste text dialog is open. Space and Enter while the
+    button has the focus go to the remote computer (keyboard capture) and do not toggle Game mode. Without Pointer Lock
+    or fullscreen (phones, iPhone Safari) it applies what there is, without errors.
+* Settings (advanced, persisted in localStorage in try/catch): PeerJS server URL + key, ICE servers JSON, viewer name,
+  "remember code" (default OFF). URL params override: `?server=<url>&key=<k>&ice=<json>&code=<code>&autoconnect=1`
+  and `#code=<code>` (strip the code from the address bar after reading it with `history.replaceState`).
+
+## 11a. Viewer input module contract (src/viewer-input.js ↔ viewer.html core)
+
+`src/viewer-input.js` defines `globalThis.RDInput = { create(opts) }` (no dependencies besides `RD` from rdcommon).
+
+```
+RDInput.create({
+  stage,          // HTMLElement #stage: full-viewport input surface that contains #video
+  video,          // HTMLVideoElement #video
+  kbdInput,       // HTMLTextAreaElement #kbd-input (soft keyboard sink)
+  send,           // (msg, channel /* 'ctl' | 'rt' */) => boolean ; core drops when not connected
+  canControl,     // () => boolean : connected && authed && host allows control
+  features,       // () => ({ gamepad: boolean })  passthrough available on host
+  notify,         // (text) => void : transient toast
+  onModesChange,  // (modes) => void : core toolbar reflects modes
+  actions,        // optional object of core callbacks for the controller menu; every member optional, missing ones
+                  // hide their menu item: { disconnect(), toggleStats(), toggleFullscreen(),
+                  //   cycleQuality() → string (new preset label), qualityLabel() → string, statsOn() → boolean }
+}) → controller {
+  getModes()            → { mouseMode:'absolute'|'relative', touchMode:'trackpad'|'direct', gamepadMode:'mouse'|'pad' }
+  setMouseMode(m, opts?) // 'relative' requests Pointer Lock (must be called from a user gesture); 'absolute' releases
+                        // it and cancels all of the round-5 opts below. opts (round 5, Game mode): {retryOnClick, defer, quiet}
+  lockState()           → 'locked'|'pending'|'click'|'off'   // round 5: relative mode is on | a request is on its way |
+                        //   the next mouse press on the video asks for the lock | none of these
+  setTouchMode(m)
+  setGamepadMode(m)     // 'pad' refused (notify) unless features().gamepad
+  toggleKeyboard(force) // show/hide soft keyboard (focus/blur kbdInput)
+  tapKey(code)          // down+up of one DOM code
+  keyCombo(codes)       // press in order, release in reverse order
+  setSticky(code, on), getSticky() → string[]   // sticky modifiers for touch users (ControlLeft, AltLeft, ShiftLeft, MetaLeft)
+  sendText(s)           // split into ≤1000-UTF-16-unit `txt` messages (never split a surrogate pair)
+  releaseAll()          // release every locally-held key/button/sticky + send {t:'rel'} + `gpd` for active pads
+  resetView()           // zoom 1×, pan 0
+  getContentRect()      → {left, top, width, height}  on-screen rect of the visible video content (letterbox + zoom aware)
+  destroy()             // remove every listener, stop rAF loops, remove created DOM
+  openMenu(), closeMenu(), isMenuOpen() → boolean   // the controller menu (also opened by the L3+R3 hold)
+}
+
+RDInput.uiNav({ root, isActive }) → { destroy() }
+  // Always-on helper the core starts once at page load. While isActive() is true (no live session, or the core shows a
+  // modal) and the document has focus, it polls standard gamepads in rAF: D-pad / left stick (deadzone 0.5, auto-repeat
+  // 400 ms then 120 ms) moves focus spatially among visible, enabled focusables inside `root` (nearest element in that
+  // direction by bounding-rect centre; wraps to DOM order when none), A(0) = activate (click; toggles checkboxes;
+  // focuses text inputs so the system keyboard opens), B(1) = dispatch a synthetic Escape keydown on document (core
+  // closes dialogs/settings). It must ignore button presses that started before isActive() became true (no
+  // accidental activation when a session ends) and draw a clearly visible focus ring (inject one CSS rule for
+  // `:focus-visible` / a class it sets).
+```
+**Controller menu** (rendered by the module as its own overlay inside `stage`, injected styles, high-contrast,
+TV-readable, also usable by mouse/touch): items in order — Resume · Gamepad: Mouse ⇄ Passthrough (only when available)
+· Keyboard · Tab · Alt+Tab · Win/Cmd · Escape · Enter · Quality: <label> (cycleQuality) · Stats: on/off · Fullscreen ·
+Disconnect (asks "press A again to confirm"). Navigation: D-pad/LS up/down (same repeat rules as uiNav), A select,
+B or L3+R3 again = close. While the menu is open the module sends NO input except what menu items send (only
+releases — key/button ups, `rel`, `gpd`, a neutral pad state — and text queued before it opened still go out, so
+nothing stays stuck), and pad mode is held neutral. Keyboard/mouse users never need it (the toolbar exists) but it must work for them too.
+
+The module owns pointer/mouse/wheel/keyboard/touch/gesture/gamepad handling, the pinch-zoom transform (CSS transform on
+`video`), the local predicted-cursor overlay (its own element inside `stage`), the gamepad poll loop, the L3+R3 menu
+combo and the controller menu. It sends NOTHING while `canControl()` is false (the menu still opens, with only
+Disconnect/Fullscreen/Stats/Quality/Resume enabled). Channel rules: `mm`, `mr`, `gp` → `'rt'`; everything
+else → `'ctl'`. Trackpad touch mode keeps a virtual normalized cursor and sends absolute `mm` (so overlay and host
+cursor agree); gamepad mouse-mode sends `mr`. Keyboard capture ignores events targeting INPUT/TEXTAREA/SELECT/
+contenteditable elements other than `kbdInput`. The core owns screens, connection/auth/media/stats/settings, the
+toolbar (whose buttons call controller methods), and calls `releaseAll()` on blur/visibilitychange/disconnect and
+`destroy()` on teardown.
+
+**Pointer Lock options** (round 5, used by the core's Game mode, §11). `retryOnClick`: if the browser refuses this
+request (both the `unadjustedMovement` try and the one without), it is asked for once more at once when the page went
+fullscreen while the request was pending (Chrome lets a fullscreen page lock the pointer without a click; if that one
+is refused too, click-to-capture is armed); otherwise the module arms **click-to-capture**. A `retryOnClick` request
+while one is pending does nothing. `defer`: don't ask now (no user gesture), only arm click-to-capture. `quiet`: no
+toast (neither the `Click the video to capture the mouse` hint that arming shows, nor `Remote control is not
+available`). With `defer` or `retryOnClick` and no `requestPointerLock` on `stage`, it notifies `Relative mouse
+(pointer lock) is not supported by this browser` (unless `quiet`) and changes nothing. Click-to-capture: the next
+press of a mouse (`pointerType` mouse) on the video only asks for the lock (with `unadjustedMovement`, then without)
+and is NOT sent; no absolute `mm` from a mouse is sent while it is armed (touch input is unaffected); it is tried once,
+and a refusal then shows the usual `Could not capture the mouse (pointer lock was refused)`. A granted lock,
+`setMouseMode('absolute')`, losing control and `destroy()` disarm it. `lockState()` reports it as `'click'`.
+
+## 12. Required DOM ids + test hooks (E2E tests depend on these)
+
+viewer.html: `#code` input, `#connect` button, `#status`, `#error`, `#video`, `#audio`, `#stage` (input surface),
+`#toolbar`, `#disconnect`, `#kbd-input`, `#stats`, `#name`, `#remember`, `#settings-server`, `#settings-key`,
+`#settings-ice`. `window.__rd.state()` → `{phase:'idle'|'connecting'|'authenticating'|'connected'|'reconnecting'|'error'|'closed',
+hostId, viewerId, authed, control, streaming, hasVideo, hasAudio, videoW, videoH, error, mouseMode, touchMode, gamepadMode,
+menuOpen, peerFp, localFp, power, waiting}` (`menuOpen` = controller menu visible; `peerFp`/`localFp` = verified host / own DTLS
+fingerprint or null; round 4: `power` = the last `{display, locked, wake}` of this session or null, `waiting` = reconnecting for
+more than 2 minutes). Round 4 ids: `#overlay`, `#overlay-text`, `#overlay-wake`, `#overlay-cancel`.
+`window.__rd.hostStats()` → `{statReq, hstats, age, note}` (round 3): `statReq` = the last `statreq.on` sent in this
+session (null = none yet), `hstats` = the last validated `hstats` while fresh (≤ 3.5 s, else null), `age` = ms since
+the last `hstats` arrived (null = none yet), `note` = `RD.videoVerdict` code of the note under the overlay
+(`'relay'|'cpu'|'swhint'|'network'`) or null.
+Round 5 ids: `#tb-game` (the Game mode button, §11: `aria-pressed`; disabled while not connected and Game mode is off;
+title `Game mode: fullscreen, captured mouse and the Gaming quality (1080p, N fps)`, while on `Game mode is on — click
+to leave it (or hold Esc to leave fullscreen)`) with its SVG symbol `#i-game`. The round-5 tests also use
+`#tb-quality`, `#quality-menu` (`.qopt` items, §11), `#tb-fullscreen`, `#tb-handle` (shows the auto-hiding `#toolbar`,
+which has the class `tb-hidden` while hidden), `#toasts` (`.toast` items) and `#paste-dialog`.
+`window.__rd.game()` → `{on, quality, userQuality, fps, hz, lock, fullscreen}` (round 5): `on` = Game mode is on,
+`quality` = the preset in effect (Game mode's temporary `'game'`, else the user's own), `userQuality` = the user's own
+(saved) preset, `fps` = what the Gaming preset asks for (60 or 120), `hz` = the refresh rate that is based on (null =
+not measured yet), `lock` = `controller.lockState()` (`'locked'|'pending'|'click'|'off'`), `fullscreen` = the page is
+fullscreen. `window.__rd.forceRefreshHz(hz)` (round 5, test hook): uses `hz` (0 < hz ≤ 1000) as this screen's measured
+refresh rate, and `null` or any other value returns to the real measurement; it applies like a finished measurement
+(one `vq` again if the Gaming fps changed while that preset is in effect) and returns `__rd.game()`. Headless Chrome's
+`requestAnimationFrame` doesn't follow a real screen, so the tests force the rate.
+
+host/host.html: `#code-display`, `#peer-status`, `#bridge-status`, `#start-share`, `#stop-share`, `#audio-source`,
+`#quality-res`, `#quality-fps`, `#quality-bitrate`, `#codec`, `#content-hint`, `#monitor-select`, `#allow-control`,
+`#allow-gamepad`, `#viewers` (one child per viewer with `data-peer="<id>"`, a `.toggle-control` checkbox and a `.kick`
+button; round 3 adds `.v-stats`, a one-line video summary, and `.v-verdict`, the `RD.videoVerdict` text, both hidden
+while empty), `#log`; round 4: `#keep-awake` (checkbox), `#power-info`; round 5: `#capture-info` (what is shared; ends
+with ` — N fps for a viewer` while a viewer holds the capture above the setting, §10). `window.__rdHost.state()` →
+`{peerOpen, peerId, bridge, streaming, captureFps, hasAudio, viewers:[{id, name, authed, control, cid, fp, video}],
+lockedUntil, monitor, localFp, power, keepAwake, shareLost}` (`captureFps` (round 5) = the frame rate the capture was
+last asked for, by `getDisplayMedia` or a successful `applyConstraints` (§10): once settled
+`min(120, max(setting, highest vq.fps of the viewers with video))`, `0` = sharing but not known yet, `null` = not
+sharing; `power` = the last power state from Python or null, `shareLost` = the last share ended because the computer locked or
+its screen went to sleep; `fp` = the viewer's authenticated DTLS fingerprint, `localFp` = the
+page's own; `video` (round 3) = `{live, hints, stats, verdict, statreq}` for authenticated viewers and `null` for pending
+ones: `live` = its video call is verified and connected, `hints` = the `{startKbps, maxKbps}` applied to its answer
+(null = none), `stats` = the last `hstats`-shaped sample, `verdict` = its `RD.videoVerdict` code (null before the first
+sample), `statreq` = the viewer asked for `hstats`). Test capture: when `config.testMode` is true AND the URL hash contains
+`testCapture=1`, Start sharing uses a 1280×720 animated canvas `captureStream(60)` + a WebAudio oscillator track instead of
+`getDisplayMedia`, and reports `capture{w:1920,h:1080,surface:'monitor'}` to Python. Round 5: the frame-rate constraints
+of §10 are applied to its track too (Chrome 158 accepts them on a canvas track: `getSettings().frameRate` = min(source
+rate, max)), so the tests run the real `applyConstraints` path, but it never delivers more than 60 frames/s.
+
+Round 6 hooks (§16): `__rd.state().directSig` = this session's `rt`, video and audio are set up over `ctl` (`sig`);
+`__rdHost.state().fastWindow` = the page runs in host.py's own low-delay window (`fast=1` in the hash), `.encoderWarm` =
+`'ready'|'busy'|'off'`, and `directSig` on each authenticated viewer.
+
+RecordingBackend JSONL ops (pre-written in base.py): `move_abs{x,y}`, `move_rel{dx,dy}`, `button{button,down}`,
+`scroll{dx,dy,discrete}`, `key{code,down,repeat}`, `text{text}`, `gamepad{slot,state}`, `gamepad_remove{slot}`; its single fake
+monitor is `{id:'rec0', x:0, y:0, w:1920, h:1080, pxW:1920, pxH:1080, primary:true}`.
+Round 4: with `--backend recording` the power backend writes `hold{level}` and `wake_display{}` to `<record-file>.power.log` and
+plays the screen described in `<record-file>.power.json` (`{display:'on'|'off'|null, locked:bool|null, slept:<seconds>}`).
+Round 5: with keep-awake on, the log starts with `hold{level:'display'}` (written before `RD_READY`), and it ends with
+`hold{level:'none'}` when the power backend closes at host.py's shutdown, also with `--allow-sleep`.
+
+## 13. Security checklist (reviewers will verify)
+
+Localhost-only bind; Host + Origin + token checks; token = 32 random bytes urlsafe; constant-time compares; viewer
+strings via textContent only; strict schema validation on both sides; mutual auth before any media/input; auth proofs
+bound to both DTLS fingerprints (one certificate per page) and every rt/media connection checked against the
+authenticated peer's fingerprint before use (a malicious signaling server cannot relay/MITM); turning the screen on needs the
+same permission as input, checked by the page and again by Python; viewer
+answers only the authenticated host's calls; host never answers calls; SDP transforms (also the host's change of the
+video answer, §10a) never touch `a=fingerprint`, `a=setup` or `a=ice-ufrag`/`a=ice-pwd` lines; host-sent `hstats` is
+validated field by field and, like the verdict texts, rendered via textContent only; lockout; pending-connection caps; release all
+input on any disconnect path; no secrets in logs (never log the code's authKey; the code itself only to the local console);
+`remember code` off by default; codes stripped from URL after reading. Round 5 adds no message and no check: a viewer's
+`vq` (validated, authenticated `ctl` only) can now also raise the shared capture rate, to at most 120 fps and never
+below the broadcaster's setting (§10); Game mode's capture click is never sent (§11a).
+Round 6: `sig` (authenticated `ctl` only) is a transport for messages that used to come from the signaling server, which was
+never trusted: it is validated and rebuilt field by field, bound to the authenticated peer's own id (it cannot name another
+peer), limited by kind, direction and rate, and every media guard and fingerprint check still decides whether a connection is
+used. It takes the signaling server out of the setup of `rt`, video and audio. The viewer's prewarm (§16.3) never contacts the
+broadcaster before the user connects. The token never appears on a command line, also not for the low-delay window (§16.1).
+
+## 14. Environment for agents
+
+* Project root: `/Users/user/remotedroid`. Temporary files go to the session's own scratchpad, never into the project.
+* Test environment: `tests/.env` (one-time setup at the top of tests/run_all.sh), or `PY` = any Python with pytest,
+  pytest-asyncio, aiohttp and playwright, and `RD_PEERJS_BIN` = the `peerjs` executable of the npm package `peer` (called
+  `$SP/…` below and in older notes). System python3 is 3.15 — code must still be 3.8-compatible (no `match`, no runtime
+  `X|Y` unions, `from __future__ import annotations` OK); `RD_PY38` = a real Python 3.8 for the test that checks it.
+* `tests/run_all.sh` runs the sync check, then JS, Python and end-to-end tests at the same time (tests/run_parallel.py;
+  the end-to-end tests in up to 4 lanes, balanced by the times in tests/.e2e-times.json): about 1.5 minutes instead of 5.
+  `SERIAL=1` = one after the other. So every test must use its own ports, files and host.py.
+* Google Chrome: `/Applications/Google Chrome.app` (Playwright `channel="chrome"`, headless OK). Node 26 (`node --test`).
+* Local PeerJS server for tests (verified working): `$SP/peerserver/node_modules/.bin/peerjs --port 9000 --path /rd`
+  → PeerJS client options `{host:'127.0.0.1', port:9000, path:'/rd', secure:false, key:'peerjs'}` (= `--peer-server
+  http://127.0.0.1:9000/rd`, viewer `?server=http://127.0.0.1:9000/rd`). Internet works, so PeerJS cloud is also reachable.
+  Use a random free port per test run, not a fixed one.
+* This machine is macOS (arm64). Windows/Linux code cannot run here: make it importable on any OS (lazy-load native
+  libs inside constructors), and unit-test pure logic + struct layouts with mocks.
+
+## 15. Sleep and wake (round 4: host/rdpower.py, host.html, viewer.html; round 5: awake while host.py runs)
+
+**Why prevention comes first.** Chrome ends every screen share when the computer locks (macOS `com.apple.screenIsLocked`,
+Windows `WTS_SESSION_LOCK`; from Chrome 160 also when a Mac's screen sleeps), refuses a new one while it is locked, and
+only a person there can start one. Most computers lock when their screen sleeps. A computer that really sleeps (lid, *Sleep*,
+empty battery) can't be reached at all. So the screen must not go to sleep while host.py runs (round 5, the user's
+request; round 4 held it only while shared, plus a 30 s grace): one rule, no grace timer, and a computer whose share
+ended, or has not started yet, stays awake and unlocked for the person who starts the next one. Not built, on purpose:
+Wake-on-LAN, restarting a share without a person, typing into a lock screen, overriding the lid or the user's lock settings.
+
+**What is held** (`PowerManager`, one thread of its own; `LEVELS` = `none`, `system`, `display`):
+
+| Situation | Level |
+|---|---|
+| host.py runs, from `start()` to `stop()`, shared or not (the page's `sharing{on}` changes nothing; no grace timer) | `display`: neither the computer nor its screen idles to sleep |
+| `--allow-sleep`, or `#keep-awake` unticked (ticking it holds `display` again at once) | `none` |
+
+`system` (the computer only) is no longer held; it stays in `LEVELS` and the page still has a text for it. A refused hold
+is reported as `awake:'none'` with a `reason` and tried again every 30 s (no fallback to `system`); holds are taken again
+after a resume and when they were lost. Everything is let go on shutdown (Ctrl+C, SIGTERM, SIGHUP: `backend.close()`),
+and the OS does the same if host.py dies. The hold's name is `REASON` = "RemoteDroid is running: keeping this computer and its
+screen awake" (until round 5: "RemoteDroid: this computer is being shared"). macOS shows it in `pmset -g assertions`.
+
+| | hold | turn the screen on | screen state / locked | time asleep |
+|---|---|---|---|---|
+| macOS | IOPMAssertion `PreventUserIdleSystemSleep` / `…DisplaySleep` | `IOPMAssertionDeclareUserActivity` | `CGDisplayIsAsleep` / `CGSSessionScreenIsLocked` | `CLOCK_MONOTONIC_RAW − CLOCK_UPTIME_RAW` |
+| Windows | a fresh `PowerCreateRequest` per hold | `SetThreadExecutionState` + mouse 1 px and back | `GUID_CONSOLE_DISPLAY_STATE` callback / `WTSSessionInfoEx` | `GetTickCount64 − QueryUnbiasedInterruptTime` |
+| Linux | the desktop's own inhibitor or `systemd-inhibit`, around a `cat` on our pipe (below) | `xset dpms`, Mutter `PowerSaveMode`, `kscreen-doctor`, `swaymsg` | `xset q` or Mutter / `LockedHint` | `CLOCK_BOOTTIME − CLOCK_MONOTONIC` |
+
+Unknown states are `null`. `--backend null` does nothing, `--backend recording` plays a screen (§12).
+
+Linux: GNOME and Cinnamon use `gnome-session-inhibit`, MATE `mate-session-inhibit` (their power daemons don't look at
+systemd's locks), everything else `systemd-inhibit`. A lock must never refuse a person's own *Sleep* or a closed lid, which
+`--mode=block` on `sleep` does since systemd 257: use `block-weak`, and `block` only where that mode is unknown (older versions
+let the owner of a lock sleep). KDE's PowerDevil follows `block` locks only, so there the screen is held with `--what=idle`.
+Where our lock has no effect (Cinnamon without `gnome-session-inhibit`), Chrome's own one still holds the screen while it
+captures, but nothing does while nothing is shared.
+
+**Texts** (round 5): host.py's `Sleep:` line (§7) says `this computer and its screen stay awake while host.py runs`; the
+page's `#keep-awake` label is `Keep this computer and its screen awake while RemoteDroid runs`, `#power-info` for
+`display` says `The screen stays on while RemoteDroid runs, so this computer does not go to sleep or lock by itself.
+Closing the lid, choosing Sleep or locking it still ends the sharing: the browser never shares a locked screen.`, and
+ticking the box logs `This computer and its screen are kept awake while RemoteDroid runs.` The "does not keep this
+computer awake", "cannot be kept awake" and fallback texts and the share-lost explanations are unchanged.
+
+**Who may turn the screen on.** Whoever may send input: authenticated viewer, global and per-viewer control on, not
+`--view-only`. Three ways, at most one attempt per second:
+* connecting: the viewer sends `wake` once, when the first `power` of a session says `display:'off'`, not `locked`;
+* any accepted input (on macOS input is also reported as user activity every 5 s, so that the Mac doesn't count as idle).
+  The keepalive `gp` of an untouched controller is not input: its buttons must change, or an axis by 0.1;
+* the `#overlay-wake` button, shown while `display` is `'off'` and `wake` is true. Moving a mouse to it turns the screen on
+  already, so the button stays for another 2.5 s (0.8 s if it was pressed): the click must not go to the remote computer.
+
+**Host page.** `#keep-awake` starts from `config.settings.keepAwake` and is not remembered. When `resumes` went up, the page renews
+its signaling registration at once (`disconnect()` + `reconnect()`: same token, connected viewers stay). If the browser ended the
+share within 5 s of a lock or screen sleep (in either order), the page says so and asks to click Start sharing.
+
+**Viewer.** Overlay, first match: locked and not streaming; screen being turned on; screen asleep (never over a picture that
+moves: ≥ 5 frames in the last second); waiting for a share; starting video. After 2 minutes of reconnecting it is `waiting`: one
+attempt every 20 s until 12 h after the connection was lost, at once on `online` or when the page becomes visible (never cutting a
+lockout short), without holding this device's own screen wake lock. Its text: if the signaling server says that the broadcaster
+isn't there, "closed" after a `bye{closing}`, else "asleep, switched off or offline, or RemoteDroid was closed"; otherwise the last
+problem.
+
+## 16. Speed (round 6: host.py's own browser window, `sig` over `ctl`, prewarm, encoder warm-up)
+
+Where the time went, measured before building this (headless Chrome 158, VideoToolbox H.264, both sides on one Mac, 1080p;
+"signaling" = a local PeerJS server with 60 ms added each way, about what the public one takes):
+
+| What | Time |
+|---|---|
+| Input: viewer event → the OS injection call | 0.1-0.3 ms (p99 0.5): nothing to gain |
+| Picture: the viewer's jitter buffer | 8-43 ms per frame, more after packet loss: the largest part → §16.1 |
+| Picture: encode / decode / pacer | 7 ms / about 1 ms / at most 0.3 ms |
+| Connect: broadcaster's hardware encoder, first use | about 1500 ms, once → §16.4 |
+| Connect: signaling | 2 round trips for the id and `ctl`, then 2 more for the video call → §16.2, §16.3 |
+
+What round 6 made of it (real pages, the same signaling, before → now):
+
+| What | Before | Now |
+|---|---|---|
+| Drawn → on screen, p50 (p95), clean link | 44-55 (57-74) ms | 19-20 (27) ms |
+| Drawn → on screen, p50 (p95), Wi-Fi-like link | 58-61 (76-83) ms | 24 (32-33) ms |
+| Connect → first picture, first viewer after the start | 2.5-2.8 s | 0.39-0.45 s (0.9-1.15 s if the click comes 1 s after the browser's start) |
+| Connect → first picture, later ones | 0.83-0.87 s | 0.35-0.39 s |
+| Connection lost → next picture | 2.8 s | 0.8 s |
+| Broadcaster page reloaded → next picture | 2.8 s | 1.5 s |
+
+About 240 ms of a connect are the offer and answer of `ctl` through the server, which can't be done before the click without
+contacting the broadcaster.
+
+### 16.1 The low-delay window (host.py)
+
+Chrome shows a WebRTC frame as soon as it is decoded only if the SENDER asks for it, with the RTP playout-delay extension set
+to 0/0. A page can't set that (`jitterBufferTarget = 0`, §11, only lowers the target). The sender's browser does it when it was
+started with `--force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/`. It works for every viewer whose browser knows
+the extension, without a change there. A running browser ignores the flags of a second start, so host.py starts its own instance:
+
+* Flags: `--user-data-dir=DIR --no-first-run --no-default-browser-check` and the one above, nothing else. In particular no flag
+  that weakens the browser or makes it show a warning bar.
+* `DIR`: one per browser app, `0700`, in the user's application data: macOS `~/Library/Application Support/RemoteDroid/`, Windows
+  `%LOCALAPPDATA%\RemoteDroid\`, Linux `${XDG_DATA_HOME:-~/.local/share}/remotedroid/`. The page's own settings (quality, audio
+  source) live there, so they start fresh once. The user's bookmarks, sign-ins and extensions are not in that window.
+* macOS: `open -n -a APP --args FLAGS FILE_URL`. Through `open`, macOS counts the screen recording permission for the browser, as
+  before; a browser started directly by a terminal would need it for the terminal. Windows, Linux: the program and its flags.
+* Token: as before it is only in the private redirect file (§7), never on a command line. For this window the address in that file
+  ends in `&fast=1`. `RD_HOST_URL` and everything printed stay as they are.
+* An instance left over from an earlier host.py run takes the page as a new tab (the `Browser:` line says so, because that window
+  may not come to the front by itself).
+* `DIR` and the `RemoteDroid` folder around it must be real folders (no links) of this user: whoever can write there controls the
+  page. Windows: access rights as inherited from `%LOCALAPPDATA%`.
+* As a tab of the user's browser, like before round 6: `--normal-browser`, snap and flatpak browsers (they can't use such a
+  folder), no usable `DIR`, a failed start (a non-zero exit status within 15 s for `open`, 2 s elsewhere). The failed start's
+  redirect file is deleted first, so that it can't open a second page later. Nothing here may raise or hold up the start: it runs on
+  its own thread, which also prints the last start lines. The `Browser:` line says which way it was and why.
+* macOS gives documents, links and a click on the Dock icon to the instance that was started first, which can be ours. So a normal tab
+  is opened with `open -n -a APP --args FILE_URL` while ours runs (else with `open -a APP FILE_URL`, as before).
+* The page logs once whether it runs in this window (`fast=1`); in a normal tab it says that the video has more delay there.
+
+Measured (default settings, drawn → on screen, ms; a 59.7 Hz source on a 60 Hz display, so that each run covers every phase between
+the two; mean of 2 × 7 s; "Wi-Fi-like" = 80 Mbit/s, 0.1 % loss, the link stalls for 4-20 ms about every 80 ms and for 30-60 ms about
+every 1.5 s, then delivers the queue in order):
+
+| Link | `min_ms:0,max_ms:` | p50 | p95 | gaps > 25 ms | gaps > 45 ms per run |
+|---|---|---|---|---|---|
+| clean | not set | 44 | 57 | 12 % | 2.5 |
+| clean | **0** | **20** | **27** | 5 % | 1 |
+| clean | 17 / 50 | 36 / 39 | 44 / 48 | 8 % / 8 % | 0 / 0 |
+| Wi-Fi-like | not set | 58 | 83 | 12 % | 1 |
+| Wi-Fi-like | **0** | **24** | **32** | 10 % | 5.5 |
+| Wi-Fi-like | 17 / 34 / 50 | 40 / 46 / 48 | 50 / 59 / 67 | 16 % / 8 % / 8 % | 4.5 / 2.5 / 1 |
+
+So 0 it is: a maximum above 0 makes Chrome's viewer keep a queue of one to three frames, which costs 15-25 ms all the time to hide a
+few hitches. The price of 0 is that a stall longer than the delay itself shows; who prefers it smoother uses `--normal-browser`. With
+0 a viewer can't ask for more either (WebRTC gives the maximum priority over `jitterBufferTarget`).
+
+tests/perf measures this (configs `tab`, `fast`, `tab-wifi`, `fast-wifi`; the flag comes from host.py); a second series there gave
+55 (74) → 19 (27) ms and 61 (76) → 24 (33) ms. Measure again before changing the value, with a source rate that differs from the
+display's: with equal rates the result depends on the phase a run happens to have.
+
+### 16.2 Signaling over `ctl`
+
+After auth both sides have an encrypted, authenticated, direct channel, so the setup of the other three connections doesn't have
+to go through the server (a round trip each, and a stranger who sees and could change it).
+
+* Used if `hello.sig === 1` and `welcome.sig === 1`; each side sends its own only if it supports it. Otherwise the server, as before,
+  so old and new pages work together.
+* Sending: the page wraps `peer.socket.send` (§2). A message of type `OFFER`, `ANSWER` or `CANDIDATE` whose `dst` is an authenticated
+  peer with `sig` and whose connection is not a `ctl` (also not a second one) becomes `{t:'sig', type, payload}` on its `ctl`. The route is chosen
+  once per connection id, with its first message, and kept. Too big for `ctl` (PeerJS's 16300 bytes, §2), or `ctl` not open: the server.
+* The server isn't needed for this, so new video, audio and `rt` connections also come up while it is down (PeerJS itself refuses to
+  start one then; `RD.directSignaling(...).offline` is a view of the same Peer without that refusal).
+* Receiving: validated and rebuilt (`RD` validators, unknown fields dropped), then `peer._handleMessage({type, payload, src})`, where
+  `src` is ALWAYS the id of the peer that owns this `ctl`, never something from the message.
+* Allowed: H→V `OFFER` only for media with `metadata {rd:1, kind:'video'|'audio'}`, `ANSWER` only for data; V→H `OFFER` only for data with
+  `metadata {rd:1, ch:'rt'}` and `serialization:'json'`, `ANSWER` only for media; `CANDIDATE` both ways. `ANSWER` and `CANDIDATE` for a
+  connection that PeerJS doesn't know are dropped (it would keep them forever). A rate limit per peer; what is above it is dropped.
+* Nothing else changes: the media guard, the answer hints, the fingerprint checks of §4 steps 6 and 7 and the retries.
+
+### 16.3 Viewer prewarm
+
+When the user focuses the code field or types in it, or it holds a code at load, the page quietly loads PeerJS, makes the certificate,
+derives the keys (debounced, valid codes only) and opens the signaling socket under a fresh id. Connect then starts with `ctl`. The
+page's own focus at load doesn't count. A server, key or ICE setting that came with a link and differs from the saved one is
+contacted only once the user types or connects (§11: a link must not make the page contact a stranger's server by itself).
+
+* It never shows an error, never changes the visible state and never contacts the broadcaster: before the click no message has a `dst`.
+* At most one warm peer. It is thrown away after 2 minutes unused, after 20 s on a hidden page, on any error, and at Connect if the
+  server, key, ICE settings or certificate are no longer the same. A session never keeps a second registration.
+* A prepared connection may have died unnoticed (sleep, another network): if it brings no answer to the `ctl` offer within 3 s, a new
+  Peer takes over, without an error message. So prewarming can't make a connect fail.
+* As the page brings its own id, PeerJS reports a server that can't be reached as `network` ("lost connection"), and an https page with
+  an http server as an exception. Before `open` both show the text for `server-error`, which names the server and the settings.
+
+### 16.4 Encoder warm-up (host page)
+
+The first use of a hardware H.264 encoder in a fresh Chrome takes 1.5-2.4 s on macOS, and the first viewer had to wait for it. Once
+the page has its `config` it encodes one small H.264 frame with WebCodecs (`prefer-hardware`, `realtime`), then one about every 20 s
+while no viewer has live video. It is closed while a video is live and started again after the last one. Only for codec `auto` and
+`H264`; no effect without WebCodecs; it never throws and gives up after 3 failures. A viewer that connects within those first 2 s
+still waits for the rest of it; normally the person at the broadcaster is still choosing the screen then.
+
+The sender parameters (§10) are applied after the fingerprint check and before the real track is put back, so that the encoder does
+not start at the full size of the screen and then restart.
+
+### 16.5 `RD.snapVideoScale(sc)`
+
+Returns exactly 2 if `sc` is within 10 % of it (`|2 / sc − 1| ≤ 0.1`), else `sc`. A 3024×1964 Retina screen at the 1080p setting
+has 1.8185: scaled by 2 instead it gives 1512×982 with QP 32 instead of 36 (sharper), 7.3 instead of 9.4 ms encoding and 60 instead
+of 55-57 fps at the same 12 Mbit/s, because each new pixel comes from exactly four old ones.
+
+### 16.6 Reconnecting
+
+A connect takes well under half a second now, so waiting 2 s before the first new attempt was most of an interruption. The pauses are
+0.3, 1, 2, 4, 8, then 10 s (`RETRY_STEPS_MS`). After `bye{reason:'closing'}` they start at 1 s, because the broadcaster's page needs
+that long to come back, and at 2 s, as before, if the lost session had lasted less than 10 s (`RETRY_STEADY_MS`), so that a flapping
+connection doesn't loop quickly. Everything else of §4 step 8 is unchanged (5 s without a `pong` still counts as lost).
+
+### 16.7 Looked at and left alone
+
+The input path (0.1-0.3 ms), the pacer (at most 0.3 ms) and a WebCodecs viewer of our own (the low-delay window gets the same delay
+with the browser's own loss handling). A page can't make the capture, the encoder, the network or a screen's refresh faster.
