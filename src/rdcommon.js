@@ -1365,10 +1365,11 @@
   var SIG_CANDIDATE_RE = /^candidate:[\x20-\x7e]{1,1000}$/;
   var SIG_TOKEN_RE = /^[\x21-\x7e]{1,256}$/;
 
-  // {t:'sig', type, payload}: one PeerJS signaling message of an rt, video or audio connection (directSignaling below).
-  // The broadcaster places the media calls and the viewer opens rt, so an OFFER or ANSWER is valid in one direction
-  // only. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no 'originator', no other serialization).
-  // What the SDP says is not judged here: the pages check its DTLS fingerprint however it travelled (SPEC section 3).
+  // {t:'sig', type, payload}: one PeerJS signaling message of an rt or media connection (directSignaling below). The
+  // viewer opens rt. A media call is placed by the side that sends the media: video and audio by the broadcaster, a
+  // microphone (SPEC section 18) by the viewer. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no
+  // 'originator', no other serialization). What the SDP says is not judged here: the pages check its DTLS fingerprint
+  // however it travelled (SPEC section 3).
   function sigMessage(m, fromHost) {
     var p = m.payload;
     if (!isObj(p) || (p.type !== 'data' && p.type !== 'media')) return null;
@@ -1376,7 +1377,7 @@
     var media = p.type === 'media', r;
     if (m.type === 'OFFER' || m.type === 'ANSWER') {
       var offer = m.type === 'OFFER', d = p.sdp;
-      if (offer !== (media === fromHost)) return null;
+      if (!media && offer === fromHost) return null;
       if (!isObj(d) || d.type !== (offer ? 'offer' : 'answer') || typeof d.sdp !== 'string' ||
           d.sdp.length > MAX_MSG_BYTES || !SIG_SDP_RE.test(d.sdp)) return null;
       r = { sdp: { type: d.type, sdp: d.sdp }, type: p.type, connectionId: p.connectionId };
@@ -1384,7 +1385,7 @@
         var md = p.metadata;
         if (!isObj(md) || md.rd !== 1) return null;
         if (media) {
-          if (md.kind !== 'video' && md.kind !== 'audio') return null;
+          if (fromHost ? md.kind !== 'video' && md.kind !== 'audio' : md.kind !== 'mic') return null;
           r.metadata = { rd: 1, kind: md.kind };
         } else {
           if (md.ch !== 'rt' || p.serialization !== 'json' || typeof p.label !== 'string' || !SIG_TOKEN_RE.test(p.label)) return null;
@@ -1577,6 +1578,7 @@
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };
+  var MIC_REASONS = { off: true, device: true };
 
   function oneOf(v, set, fallback) {
     return (typeof v === 'string' && has(set, v)) ? v : fallback;
@@ -1646,6 +1648,13 @@
         wake: m.wake === true
       };
     },
+    // This viewer's microphone (SPEC section 18). ok: it may send it now; else why not: 'off' = not allowed, 'device' =
+    // that computer has no virtual microphone, '' = anything else. name: what other programs there call it ('' = it is
+    // none of theirs, people at that computer hear it).
+    mic: function (m) {
+      var ok = m.ok === true;
+      return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -1694,8 +1703,8 @@
   var SIG_MAX_BYTES = 16299;  // PeerJS drops JSON data-channel messages of 16300 bytes and more
   var SIG_ROUTES_MAX = 256;   // connection ids whose route is remembered (oldest forgotten first)
 
-  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt, video and audio
-  // connections can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
+  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt and media connections
+  // can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
   // two server round trips less per connection, and none of them needs the server any more.
   //   peer: a PeerJS 1.5.5 Peer (wraps send() of its one Socket object, which it also keeps across a reconnect);
   //   fromHost: this page is the broadcaster;
@@ -1900,6 +1909,43 @@
   }
 
   // ---------------------------------------------------------------------------------------------
+  // ===========================================================================================
+  // Audio devices (SPEC section 18)
+  // ===========================================================================================
+  // Chrome and Edge add to the name of an audio device how it is connected ('Beats Studio (Bluetooth)', 'BlackHole 2ch
+  // (Virtual)', 'Headset (046d:0a9c)') and list the system's default device once more ('Default - Beats Studio
+  // (Bluetooth)'). -> {name: what other programs call it, bluetooth: it says so (false: it may still be)}
+  function audioDevice(label) {
+    var t = cleanText(label, 200).replace(/^(?:Default|Communications) - /, '');
+    var m = /^(.*\S) \((?:(Bluetooth(?: LE)?)|Virtual|Aggregate|Built-in|HDMI|USB|DisplayPort|AirPlay|AVB|Thunderbolt|PCI|FireWire|Continuity[^()]*|[0-9a-f]{4}:[0-9a-f]{4})\)$/i.exec(t);
+    return { name: m ? m[1] : t, bluetooth: !!(m && m[2]) };
+  }
+
+  // The outputs that are virtual audio cables: what is played into one comes out of a microphone that every program can
+  // choose. The best kind first. (Not those of Teams and Zoom, they only look like it: the one of Teams drops sound.)
+  var CABLES = [
+    /^RemoteDroid Mic Feed$/, // made by host.py on Linux
+    /^BlackHole ?\d+ ?ch\b/i,
+    /^(?:Hi-?Fi )?CABLE(?:-[A-D])? Input \(VB-Audio /i,
+    /^(?:VB-Cable(?: [A-D])?|Loopback Audio(?: \d+)?|Soundflower \(\d+ch\))$/i,
+    / \((?:Steam Streaming Microphone|Virtual Audio Cable)\)$/i,
+    /^Voicemeeter(?: AUX| VAIO3)? Input \(VB-Audio /i
+  ];
+  // The label of an output; inputs: the audioinput entries of enumerateDevices(). null = it is no such cable, else
+  // {rank: 0 = the best kind, name: what other programs call its microphone, id: the deviceId of that, '' = not listed}
+  function audioCable(label, inputs) {
+    var name = audioDevice(label).name, rank = 0, mic = null;
+    while (rank < CABLES.length && !CABLES[rank].test(name)) rank++;
+    if (rank === CABLES.length) return null;
+    // On macOS both ends have one name; on Windows only the text in brackets is the same in every language.
+    var end = rank === 0 ? 'RemoteDroid Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
+    inputs.forEach(function (d) {
+      var n = audioDevice(d.label).name;
+      if (n === end || (!mic && driver && n.slice(-driver[0].length) === driver[0])) mic = d;
+    });
+    return { rank: rank, name: mic ? audioDevice(mic.label).name : end, id: mic ? mic.deviceId : '' };
+  }
+
   return {
     VERSION: VERSION,
     PROTO: PROTO,
@@ -1962,6 +2008,8 @@
     screenSource: screenSource,
     matchScreens: matchScreens,
     videoVerdict: videoVerdict,
+    audioDevice: audioDevice,
+    audioCable: audioCable,
     cleanText: cleanText,
     clamp: clamp,
     isNum: isNum,

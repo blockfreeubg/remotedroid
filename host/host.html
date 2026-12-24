@@ -217,8 +217,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <h2 id="h-control">Remote control</h2>
       <label class="check" id="allow-control-label"><input type="checkbox" id="allow-control" checked> Allow viewers to control this computer</label>
       <label class="check" id="allow-gamepad-label"><input type="checkbox" id="allow-gamepad"> Allow gamepads (virtual Xbox controller)</label>
+      <label class="check" id="allow-mic-label"><input type="checkbox" id="allow-mic" checked> Allow microphones of viewers</label>
       <div id="input-info" class="muted small" style="margin-top:8px"></div>
       <div id="gamepad-info" class="muted small" style="margin-top:4px"></div>
+      <label class="field" id="mic-field"><span>Microphones go to</span>
+        <select id="mic-out"></select>
+      </label>
+      <div id="mic-info" class="muted small" style="margin-top:4px" role="status"></div>
+      <button type="button" id="mic-names" class="slim" style="margin-top:6px" hidden>Find audio devices</button>
     </section>
 
     <section class="card wide" aria-labelledby="h-viewers">
@@ -1604,10 +1610,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   var SIG_CANDIDATE_RE = /^candidate:[\x20-\x7e]{1,1000}$/;
   var SIG_TOKEN_RE = /^[\x21-\x7e]{1,256}$/;
 
-  // {t:'sig', type, payload}: one PeerJS signaling message of an rt, video or audio connection (directSignaling below).
-  // The broadcaster places the media calls and the viewer opens rt, so an OFFER or ANSWER is valid in one direction
-  // only. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no 'originator', no other serialization).
-  // What the SDP says is not judged here: the pages check its DTLS fingerprint however it travelled (SPEC section 3).
+  // {t:'sig', type, payload}: one PeerJS signaling message of an rt or media connection (directSignaling below). The
+  // viewer opens rt. A media call is placed by the side that sends the media: video and audio by the broadcaster, a
+  // microphone (SPEC section 18) by the viewer. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no
+  // 'originator', no other serialization). What the SDP says is not judged here: the pages check its DTLS fingerprint
+  // however it travelled (SPEC section 3).
   function sigMessage(m, fromHost) {
     var p = m.payload;
     if (!isObj(p) || (p.type !== 'data' && p.type !== 'media')) return null;
@@ -1615,7 +1622,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     var media = p.type === 'media', r;
     if (m.type === 'OFFER' || m.type === 'ANSWER') {
       var offer = m.type === 'OFFER', d = p.sdp;
-      if (offer !== (media === fromHost)) return null;
+      if (!media && offer === fromHost) return null;
       if (!isObj(d) || d.type !== (offer ? 'offer' : 'answer') || typeof d.sdp !== 'string' ||
           d.sdp.length > MAX_MSG_BYTES || !SIG_SDP_RE.test(d.sdp)) return null;
       r = { sdp: { type: d.type, sdp: d.sdp }, type: p.type, connectionId: p.connectionId };
@@ -1623,7 +1630,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         var md = p.metadata;
         if (!isObj(md) || md.rd !== 1) return null;
         if (media) {
-          if (md.kind !== 'video' && md.kind !== 'audio') return null;
+          if (fromHost ? md.kind !== 'video' && md.kind !== 'audio' : md.kind !== 'mic') return null;
           r.metadata = { rd: 1, kind: md.kind };
         } else {
           if (md.ch !== 'rt' || p.serialization !== 'json' || typeof p.label !== 'string' || !SIG_TOKEN_RE.test(p.label)) return null;
@@ -1816,6 +1823,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };
+  var MIC_REASONS = { off: true, device: true };
 
   function oneOf(v, set, fallback) {
     return (typeof v === 'string' && has(set, v)) ? v : fallback;
@@ -1885,6 +1893,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         wake: m.wake === true
       };
     },
+    // This viewer's microphone (SPEC section 18). ok: it may send it now; else why not: 'off' = not allowed, 'device' =
+    // that computer has no virtual microphone, '' = anything else. name: what other programs there call it ('' = it is
+    // none of theirs, people at that computer hear it).
+    mic: function (m) {
+      var ok = m.ok === true;
+      return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -1933,8 +1948,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   var SIG_MAX_BYTES = 16299;  // PeerJS drops JSON data-channel messages of 16300 bytes and more
   var SIG_ROUTES_MAX = 256;   // connection ids whose route is remembered (oldest forgotten first)
 
-  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt, video and audio
-  // connections can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
+  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt and media connections
+  // can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
   // two server round trips less per connection, and none of them needs the server any more.
   //   peer: a PeerJS 1.5.5 Peer (wraps send() of its one Socket object, which it also keeps across a reconnect);
   //   fromHost: this page is the broadcaster;
@@ -2139,6 +2154,43 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   }
 
   // ---------------------------------------------------------------------------------------------
+  // ===========================================================================================
+  // Audio devices (SPEC section 18)
+  // ===========================================================================================
+  // Chrome and Edge add to the name of an audio device how it is connected ('Beats Studio (Bluetooth)', 'BlackHole 2ch
+  // (Virtual)', 'Headset (046d:0a9c)') and list the system's default device once more ('Default - Beats Studio
+  // (Bluetooth)'). -> {name: what other programs call it, bluetooth: it says so (false: it may still be)}
+  function audioDevice(label) {
+    var t = cleanText(label, 200).replace(/^(?:Default|Communications) - /, '');
+    var m = /^(.*\S) \((?:(Bluetooth(?: LE)?)|Virtual|Aggregate|Built-in|HDMI|USB|DisplayPort|AirPlay|AVB|Thunderbolt|PCI|FireWire|Continuity[^()]*|[0-9a-f]{4}:[0-9a-f]{4})\)$/i.exec(t);
+    return { name: m ? m[1] : t, bluetooth: !!(m && m[2]) };
+  }
+
+  // The outputs that are virtual audio cables: what is played into one comes out of a microphone that every program can
+  // choose. The best kind first. (Not those of Teams and Zoom, they only look like it: the one of Teams drops sound.)
+  var CABLES = [
+    /^RemoteDroid Mic Feed$/, // made by host.py on Linux
+    /^BlackHole ?\d+ ?ch\b/i,
+    /^(?:Hi-?Fi )?CABLE(?:-[A-D])? Input \(VB-Audio /i,
+    /^(?:VB-Cable(?: [A-D])?|Loopback Audio(?: \d+)?|Soundflower \(\d+ch\))$/i,
+    / \((?:Steam Streaming Microphone|Virtual Audio Cable)\)$/i,
+    /^Voicemeeter(?: AUX| VAIO3)? Input \(VB-Audio /i
+  ];
+  // The label of an output; inputs: the audioinput entries of enumerateDevices(). null = it is no such cable, else
+  // {rank: 0 = the best kind, name: what other programs call its microphone, id: the deviceId of that, '' = not listed}
+  function audioCable(label, inputs) {
+    var name = audioDevice(label).name, rank = 0, mic = null;
+    while (rank < CABLES.length && !CABLES[rank].test(name)) rank++;
+    if (rank === CABLES.length) return null;
+    // On macOS both ends have one name; on Windows only the text in brackets is the same in every language.
+    var end = rank === 0 ? 'RemoteDroid Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
+    inputs.forEach(function (d) {
+      var n = audioDevice(d.label).name;
+      if (n === end || (!mic && driver && n.slice(-driver[0].length) === driver[0])) mic = d;
+    });
+    return { rank: rank, name: mic ? audioDevice(mic.label).name : end, id: mic ? mic.deviceId : '' };
+  }
+
   return {
     VERSION: VERSION,
     PROTO: PROTO,
@@ -2201,6 +2253,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     screenSource: screenSource,
     matchScreens: matchScreens,
     videoVerdict: videoVerdict,
+    audioDevice: audioDevice,
+    audioCable: audioCable,
     cleanText: cleanText,
     clamp: clamp,
     isNum: isNum,
@@ -2269,6 +2323,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   };
   const PEER_STUCK_MS = 20000;
   const AUDIO_MAX_BITRATE = 128000;
+  const MIC_MAX_BITRATE = 64000;        // a viewer's microphone (mono)
   const CAPTURE_FPS_MAX = 120;          // the fastest capture a viewer can ask for (vq.fps, e.g. a 120 fps gaming preset)
   const CAPTURE_FPS_LOWER_MS = 5000;    // a lower capture rate waits this long (viewer reconnects, preset switches)
   const SCREEN_BURST = 10;              // screen changes one viewer may ask for at once ...
@@ -2423,6 +2478,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // power.resumes this page has dealt with. shareEndedAt: when the browser ended the share by itself; shareLost: it
     // did so because this computer locked or its screen went to sleep.
     power: null, powerSeq: 0, resumes: null, keepAwake: true, shareEndedAt: 0, shareLost: false,
+    // microphones of viewers (SPEC 18). audioDevs: this computer's audio devices as of the last look {outs, ins, main:
+    // label of the default output, named: the browser tells their names, noMic: there is no microphone, not even a virtual
+    // one}; namesError: why the browser refused to tell them, '' = it did not; micOut: the output the user chose for them
+    // {id, name}, null = automatic.
+    allowMic: true, micOut: null, audioDevs: { outs: [], ins: [], main: '', named: false, noMic: false }, namesError: '',
     settings: { res: '1080', fps: 60, br: 12000, codec: 'auto', hint: 'motion' },
     keepAlive: null
   };
@@ -2443,12 +2503,16 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     else if (typeof saved.audio === 'string' && saved.audio.indexOf('dev:') === 0 && saved.audio.length < 300) {
       S.savedAudioDevice = saved.audio;
     }
+    const out = saved.micOut;
+    if (isObj(out) && typeof out.id === 'string' && out.id && typeof out.name === 'string') {
+      S.micOut = { id: out.id.slice(0, 300), name: out.name.slice(0, 300) };
+    }
   }
   function saveSettings() {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         res: S.settings.res, fps: S.settings.fps, br: S.settings.br, codec: S.settings.codec,
-        hint: S.settings.hint, audio: $('audio-source').value
+        hint: S.settings.hint, audio: $('audio-source').value, micOut: S.micOut
       }));
     } catch (e) { /* storage unavailable */ }
   }
@@ -2573,6 +2637,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'tick': housekeeping(); peerHeartbeat(); break;
       case 'status': handleStatusMsg(m); break;
       case 'input': handleInputHealth(m); break;
+      case 'gamepad': handleGamepadHealth(m); break;
+      case 'api': handleApi(m); break;
       case 'power': handlePower(m); break;
       default: break;
     }
@@ -2692,10 +2758,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.bridgeStallLogged = false;
     S.wsAttempts = 0;
     S.dormantWhy = '';
-    if (firstConfig) S.allowGamepad = cfg.settings.allowGamepad && cfg.gamepad.ok;
+    S.allowGamepad = cfg.settings.allowGamepad && (firstConfig || S.allowGamepad); // the wish; gamepadAvailable() is what counts
     if (firstConfig) S.keepAwake = cfg.settings.keepAwake;
     if (S.powerSeq === powerSeq) S.power = cfg.power;
-    if (!cfg.gamepad.ok) S.allowGamepad = false;
     if (S.monitorMsgSeq === monSeq) S.monitor = cfg.monitor;
     if (S.monitors) cfg.monitors = S.monitors;
     dropGoneChoices();
@@ -2805,6 +2870,54 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     log('Input injection is now ' + (m.ok ? 'available' : 'unavailable' + (S.config.input.reason ? ': ' + S.config.input.reason : '')),
       m.ok ? 'info' : 'warn');
     updateAll();
+  }
+  // The local API of host.py (SPEC 19): another program on this computer asks how things are or switches something. The
+  // switches are the ones on this page, so everything happens as if somebody had clicked here.
+  function handleApi(m) {
+    const set = isObj(m.set) ? m.set : {}, v = typeof m.v === 'string' ? S.viewers.get(m.v) : null;
+    let error = '';
+    const flip = (id, on, why) => {
+      const box = $(id);
+      if (typeof on !== 'boolean' || box.checked === on) return;
+      if (box.disabled) error = viewOnly() ? 'view-only' : why;
+      else box.click();
+    };
+    if (m.do === 'allow') {
+      flip('allow-control', set.control, '');
+      flip('allow-mic', set.microphones, '');
+      flip('allow-gamepad', set.controllers, 'controllers');
+    } else if (m.do === 'viewer' || m.do === 'kick') {
+      if (!v) error = 'viewer';
+      else if (m.do === 'kick') kickViewer(v);
+      else if (typeof set.control === 'boolean') setViewerControl(v, set.control);
+    } else if (m.do === 'stop' && S.capture) $('stop-share').click();
+    bridgeSend({ t: 'api', id: m.id, error: error, status: apiStatus() });
+  }
+  function apiStatus() {
+    const out = micOutput();
+    return {
+      online: peerUsable(), // viewers can find this computer
+      sharing: !!S.capture,
+      sound: !!(S.capture && S.audioTrack),
+      screens: S.caps.map((c) => ({ id: c.id, name: c.name, width: c.nativeW, height: c.nativeH })),
+      allow: { control: S.allowControl && !viewOnly(), microphones: S.allowMic && !viewOnly(), controllers: gamepadAvailable() },
+      microphone: { ready: !!out, name: out ? out.mic : '' },
+      viewers: Array.from(S.viewers.values(), (v) => ({
+        id: v.id, name: v.name || '', control: canForward(v), screen: S.capture ? capFor(v).id : 0,
+        microphone: !!(v.mic && v.mic.live), controllers: v.pads.size
+      }))
+    };
+  }
+  // Virtual controllers became possible or impossible while host.py runs (on a Mac they depend on an app that comes and
+  // goes). The viewers are told through `state.gamepad`: their controllers then move the mouse, or become controllers again.
+  function handleGamepadHealth(m) {
+    if (!S.config || typeof m.ok !== 'boolean') return;
+    const pad = S.config.gamepad, changed = pad.ok !== m.ok;
+    pad.ok = m.ok;
+    pad.reason = typeof m.reason === 'string' ? m.reason.slice(0, 600) : '';
+    if (changed) log('Virtual controllers are now ' + (pad.ok ? 'available.' : 'not available: ' + pad.reason), pad.ok ? 'info' : 'warn');
+    updateAll();
+    broadcastState();
   }
 
   // ----- sleep and wake (SPEC section 15) -----
@@ -3169,7 +3282,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       if (S.peer !== p) { safeClose(conn); return; }
       onIncomingConnection(conn);
     });
-    p.on('call', (call) => { try { call.close(); } catch (e) { /* ignore */ } }); // host never answers calls
+    p.on('call', (call) => {
+      if (S.peer !== p) { safeClose(call); return; }
+      acceptMic(call); // the only call this page answers
+    });
     p.on('disconnected', () => {
       if (S.peer !== p) return;
       S.sigEpoch++; // signaling messages of calls being set up right now may be lost (replaceStaleCalls)
@@ -3540,6 +3656,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       joinedAt: now(), lastMsg: now(), lastState: '',
       lastPower: JSON.stringify({ t: 'power', display: '', locked: false, wake: false }), wakeAt: 0,
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
+      mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
       vq: {}, mmSeq: -1, gpSeq: [-1, -1, -1, -1], pads: new Set(), pings: new Map(),
       // pointer: where it had the pointer last {screen, x, y}; steers: the window in which it moves the pointer by sight;
@@ -3581,6 +3698,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       v.retryTimer[kind] = 0;
       dropCall(v, kind, false);
     }
+    dropMic(v);
     for (const pg of v.pings.values()) clearTimeout(pg.timer);
     v.pings.clear();
     dropRtCandidate(v);
@@ -3811,6 +3929,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if ((force || key !== v.lastState) && sendConn(v.ctl, s)) v.lastState = key;
     sendPower(v);
     sendScreens(v);
+    sendMic(v);
   }
   // screens (SPEC 17): optional; nothing is sent while there is nothing to choose or to say, then every change.
   function sendScreens(v) {
@@ -5184,6 +5303,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (!md || typeof md.enumerateDevices !== 'function') return;
     let list = [];
     try { list = await md.enumerateDevices(); } catch (e) { return; }
+    const real = (kind) => list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const main = list.find((d) => d.kind === 'audiooutput' && d.deviceId === 'default');
+    S.audioDevs = { outs: real('audiooutput'), ins: real('audioinput'), main: main ? main.label : '', named: list.some((d) => d.label),
+      noMic: !list.some((d) => d.kind === 'audioinput') };
     const sel = $('audio-source');
     const cur = sel.value;
     while (sel.options.length > 2) sel.remove(2);
@@ -5202,6 +5325,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       sel.add(new Option('Input: (disconnected device)', cur));
       sel.value = cur;
     }
+    syncMics();
   }
 
   async function requestDeviceLabels() {
@@ -5210,11 +5334,211 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     try {
       const s = await md.getUserMedia({ audio: true });
       s.getTracks().forEach((t) => t.stop());
+      S.namesError = '';
     } catch (e) {
+      S.namesError = (e && e.name) || 'Error';
       log('Microphone permission is needed to list audio inputs: ' + errMsg(e), 'warn');
     }
-    await refreshAudioDevices();
-    log('Audio input list refreshed.');
+    await refreshAudioDevices(); // also after an error: the names may be known all the same
+    if (!S.namesError) log('Audio input list refreshed.');
+  }
+
+  // ===================================================================================
+  // Microphones of viewers (SPEC section 18)
+  // ===================================================================================
+  // No page can plug a microphone into a computer. What a viewer says is played into a virtual audio cable instead: an
+  // output nobody hears, whose other end is a microphone that every program on this computer can choose (RD.audioCable).
+
+  // The cable that brings this computer's sound to the viewers must not get their voices as well: they would hear
+  // themselves, and the programs here would hear all of that sound.
+  function isAudioSource(cable) {
+    const src = $('audio-source'), dev = cable && S.audioDevs.ins.find((d) => d.deviceId === cable.id);
+    if (!dev || src.value === 'dev:' + dev.deviceId) return !!dev;
+    // "Default - X" and "Communications - X" (that word is translated) are second names of the device X.
+    return /^dev:(?:default|communications)$/.test(src.value) && src.selectedOptions[0].text.endsWith(' - ' + dev.label);
+  }
+
+  // Where the microphones go: {id, name, mic: what other programs call it ('' = it is no cable)}, null = nowhere.
+  // Automatic never means loudspeakers.
+  function micOutput() {
+    if (typeof HTMLMediaElement.prototype.setSinkId !== 'function') return null;
+    const devs = S.audioDevs, want = S.micOut;
+    let out = null, cable = null;
+    if (want) {
+      out = devs.outs.find((d) => d.deviceId === want.id) || devs.outs.find((d) => d.label && d.label === want.name) || null;
+      cable = out ? RD.audioCable(out.label, devs.ins) : null;
+    } else {
+      for (const d of devs.outs) {
+        const c = RD.audioCable(d.label, devs.ins);
+        // Not Voicemeeter: it is a mixer, and plays its input on the loudspeakers, too, until somebody changes that.
+        if (c && !/^Voicemeeter/i.test(d.label) && !isAudioSource(c) && (!cable || c.rank < cable.rank)) { out = d; cable = c; }
+      }
+    }
+    // host.py's own one (Linux) goes when host.py ends, and what is still played into it then comes out of the loudspeakers.
+    if (!out || (cable && cable.rank === 0 && !S.bridgeReady)) return null;
+    return { id: out.deviceId, name: RD.audioDevice(out.label).name, mic: cable ? cable.name : '' };
+  }
+
+  // mic: may this viewer send its microphone now? Sent once to each, then every change.
+  function micState(v) {
+    const out = micOutput();
+    const why = !S.allowMic || !S.allowControl || !v.control || viewOnly() ? 'off' : (!out ? 'device' : '');
+    return { t: 'mic', ok: !why, why: why, name: why ? '' : out.mic };
+  }
+  function sendMic(v) {
+    const m = micState(v), key = JSON.stringify(m);
+    if (!m.ok) dropMic(v);
+    if (key !== v.lastMic && sendConn(v.ctl, m)) v.lastMic = key;
+  }
+  // After a setting or a device has changed. Who speaks into another output now is hung up on, and calls again.
+  function syncMics() {
+    const out = micOutput();
+    for (const v of S.viewers.values()) {
+      if (v.mic && (!out || out.id !== v.mic.out)) dropMic(v);
+      sendMic(v);
+      updateViewerRow(v);
+    }
+    updateMicUI();
+  }
+
+  // Accepted only from an authenticated viewer that may do it, and answered without sending anything. Nothing of it is
+  // played before its DTLS peer is that viewer (the same rule as for rt, SPEC 4.6).
+  function acceptMic(call) {
+    const md = call.metadata, v = S.viewers.get(call.peer);
+    const wanted = !!v && !v.closed && isObj(md) && md.rd === 1 && md.kind === 'mic';
+    if (!wanted || !micState(v).ok) {
+      log('Rejected ' + (wanted ? 'the microphone of ' + vLabel(v) + ': it is not allowed at the moment.'
+        : 'an unexpected call from ' + shortId(String(call.peer)) + '.'), 'warn');
+      safeClose(call);
+      return;
+    }
+    dropMic(v);
+    const out = micOutput();
+    const m = { call: call, out: out.id, audio: null, live: false, timer: 0 };
+    const over = (why, level) => {
+      if (v.mic !== m) return;
+      log('Microphone of ' + vLabel(v) + ': ' + why, level);
+      dropMic(v);
+      updateViewerRow(v);
+    };
+    v.mic = m;
+    m.timer = setTimeout(() => over('did not connect.', 'warn'), CALL_CONNECT_TIMEOUT_MS);
+    call.on('close', () => over('off.'));
+    call.on('error', (e) => { if (v.mic === m) log('Microphone of ' + vLabel(v) + ': ' + errMsg(e), 'warn'); });
+    try {
+      call.answer(undefined, {
+        sdpTransform: (s) => safeTransform((x) => RD.sdpTuneOpus(x, { stereo: false, maxAverageBitrate: MIC_MAX_BITRATE }), s)
+      });
+    } catch (e) { over(errMsg(e), 'warn'); return; }
+    const pc = call.peerConnection;
+    RD.waitForFingerprints(pc, CALL_CONNECT_TIMEOUT_MS).then((f) => {
+      if (v.mic !== m) return;
+      if (!RD.fingerprintsMatch(f.remote, v.peerFp)) {
+        over('SECURITY: closed, because it comes from a different device than the authenticated viewer (DTLS fingerprint ' +
+          'mismatch). The signaling server may be intercepting connections.', 'error');
+        return;
+      }
+      const onState = () => {
+        if (pc.connectionState === 'failed') over('the connection failed.', 'warn');
+        else if (v.mic === m && !m.live && pc.connectionState === 'connected') {
+          m.live = true;
+          clearTimeout(m.timer);
+          log('Microphone of ' + vLabel(v) + ': on (' + (out.mic ? 'as "' + out.mic + '"' : 'played on "' + out.name + '"') + ').');
+          updateViewerRow(v);
+        }
+      };
+      pc.addEventListener('connectionstatechange', onState);
+      onState();
+      return playMic(v, m, pc);
+    }).catch((e) => {
+      over(errMsg(e), 'warn');
+      refreshAudioDevices(); // Chrome reports no change when its permission ends: then the button that asks for it has to come back
+    });
+  }
+
+  async function playMic(v, m, pc) {
+    const a = new Audio();
+    m.audio = a;
+    // The output has failed and stays silent. Chrome plays all voices of a page through one and tells only the first element,
+    // so all of them end: the viewers call again.
+    a.addEventListener('error', () => {
+      if (v.mic !== m) return;
+      log('The sound output for the microphones of viewers has failed.', 'warn');
+      for (const w of S.viewers.values()) { dropMic(w); updateViewerRow(w); }
+    });
+    await a.setSinkId(m.out); // first of all: it must never come out of the loudspeakers for a moment
+    if (v.mic !== m) return;
+    a.srcObject = new MediaStream(pc.getReceivers().map((r) => r.track).filter((t) => t && t.kind === 'audio'));
+    await a.play(); // needs no click: the permission that tells the names of the outputs allows this, too
+  }
+
+  function dropMic(v) {
+    const m = v.mic;
+    if (!m) return;
+    v.mic = null;
+    clearTimeout(m.timer);
+    if (m.audio) { m.audio.pause(); m.audio.srcObject = null; }
+    safeClose(m.call);
+  }
+
+  function updateMicUI() {
+    const usable = !viewOnly(), on = usable && S.allowMic, devs = S.audioDevs, sel = $('mic-out'), out = micOutput();
+    $('allow-mic').checked = on;
+    $('allow-mic').disabled = !usable;
+    $('allow-mic-label').classList.toggle('disabled', !usable);
+    $('mic-field').hidden = !on || !devs.named;
+    $('mic-names').hidden = !on || devs.named || devs.noMic;
+    const opts = [['', 'Automatic' + (!S.micOut && out ? ': ' + out.name : '')]];
+    for (const d of devs.outs) if (d.label) opts.push([d.deviceId, RD.audioDevice(d.label).name]);
+    if (S.micOut && !out) opts.push([S.micOut.id, RD.audioDevice(S.micOut.name).name + ' (not connected)']);
+    const key = JSON.stringify(opts);
+    if (sel.getAttribute('data-key') !== key) {
+      sel.setAttribute('data-key', key);
+      while (sel.options.length) sel.remove(0);
+      for (const o of opts) sel.add(new Option(o[1], o[0]));
+    }
+    sel.value = S.micOut ? (out ? out.id : S.micOut.id) : '';
+    $('mic-info').textContent = on ? micInfo(out) : '';
+  }
+
+  function micInfo(out) {
+    const devs = S.audioDevs, dev = out && devs.outs.find((d) => d.deviceId === out.id);
+    const isMain = !!dev && devs.main.endsWith(' - ' + dev.label); // the word before it is translated ("Standard - …")
+    if (!S.allowControl) return 'Off at the moment: viewers can speak here only while "Allow viewers to control this computer" is ticked.';
+    if (out && !out.mic) {
+      return 'They are played on "' + out.name + '", for the people at this computer; programs such as Discord do not hear them.' +
+        (isMain ? ' If this computer\'s sound goes to the viewers (Audio, above), they hear themselves: choose "No audio" there, or a virtual microphone here.' : '');
+    }
+    if (dev && isAudioSource(RD.audioCable(dev.label, devs.ins))) {
+      return 'Careful: "' + out.name + '" also carries this computer\'s sound to the viewers (Audio, above), so they would hear themselves. ' +
+        'Choose another audio source there, or another device here.';
+    }
+    if (isMain) {
+      return 'Careful: "' + out.name + '" is also the output this computer plays all its sound on, so the viewers would hear ' +
+        'themselves. Choose your loudspeakers or headphones as the output in the sound settings of this computer.';
+    }
+    if (out) {
+      return 'Ready. In the program that is to hear a viewer (Discord, Zoom, a game, …), choose "' + out.mic + '" as the microphone. ' +
+        'That program then no longer hears your own one.';
+    }
+    if (!devs.named && !devs.noMic) { // no microphone at all: then there is no virtual one either, and the browser would not even ask
+      if (S.namesError) {
+        return 'The browser did not allow the microphone, so this computer\'s audio devices are still unknown. Allow it with the ' +
+          'icon next to the address of this page, then click again.';
+      }
+      return 'To use the microphone of a viewer here, RemoteDroid has to know this computer\'s audio devices. The browser asks ' +
+        'for the microphone for that; it is not listened to. Allow it for every visit, not only for this time.';
+    }
+    if (S.micOut) return 'The chosen device is not connected.';
+    if (devs.outs.some((d) => isAudioSource(RD.audioCable(d.label, devs.ins)))) {
+      return 'The virtual microphone of this computer already carries its sound to the viewers (Audio, above). Choose another audio ' +
+        'source there, or install a second virtual microphone.';
+    }
+    const p = S.config && S.mode === 'bridge' ? S.config.platform : detectPlatform();
+    return 'Programs on this computer can only hear a viewer through a virtual microphone, and there is none yet. ' +
+      (p === 'macos' ? 'Install BlackHole 2ch (free: "brew install --cask blackhole-2ch" in Terminal, or see existential.audio/blackhole) and restart the Mac; then it is used by itself.'
+        : p === 'windows' ? 'Install VB-CABLE (free, vb-audio.com/Cable) as administrator and restart; then it is used by itself.'
+          : 'host.py makes one on Linux with PulseAudio or PipeWire; run it with --verbose to see why it could not.');
   }
 
   // ===================================================================================
@@ -5554,6 +5878,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     $('input-info').textContent = inputInfo;
     $('gamepad-info').textContent = bridged && !S.config.gamepad.ok && S.config.gamepad.reason
       ? 'Gamepads: ' + S.config.gamepad.reason : '';
+    updateMicUI();
   }
 
   function callLabel(v, kind) {
@@ -5568,7 +5893,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (!v.rowStatus) return;
     const ctl = v.control ? (canForward(v) ? 'on' : 'paused') : 'off';
     v.rowStatus.textContent = 'video: ' + callLabel(v, 'video') + ' · audio: ' + callLabel(v, 'audio') +
-      ' · control: ' + ctl + (S.caps.length > 1 ? ' · sees: ' + capFor(v).name : '');
+      ' · control: ' + ctl + (v.mic && v.mic.live ? ' · microphone: on' : '') + (S.caps.length > 1 ? ' · sees: ' + capFor(v).name : '');
     if (v.rowCb && v.rowCb.checked !== v.control) v.rowCb.checked = v.control;
     updateViewerStats(v);
   }
@@ -5762,6 +6087,19 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       saveSettings();
       if (S.capture) applyAudioSource();
       updateWarnings();
+      syncMics();
+    });
+    $('mic-names').addEventListener('click', requestDeviceLabels);
+    $('mic-out').addEventListener('change', () => {
+      const d = S.audioDevs.outs.find((x) => x.deviceId === $('mic-out').value);
+      S.micOut = d ? { id: d.deviceId, name: d.label } : null;
+      saveSettings();
+      syncMics();
+    });
+    $('allow-mic').addEventListener('change', () => {
+      S.allowMic = $('allow-mic').checked;
+      log('Microphones of viewers ' + (S.allowMic ? 'allowed' : 'not allowed') + '.');
+      syncMics();
     });
     $('monitor-select').addEventListener('change', () => {
       const val = $('monitor-select').value;
@@ -5772,6 +6110,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       bridgeSend({ t: 'control', on: S.allowControl });
       if (!S.allowControl) for (const v of S.viewers.values()) v.pads.clear(); // host.py releases everything
       log('Remote control ' + (S.allowControl ? 'allowed' : 'disabled for everyone') + '.');
+      updateMicUI();
       broadcastState();
     });
     $('keep-awake').addEventListener('change', () => {
@@ -5837,6 +6176,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         viewers.push({
           id: v.id, name: v.name || '', authed: true, control: !!v.control, cid: v.cid, fp: v.peerFp,
           directSig: !!v.sig, // its connections are set up over its ctl channel (SPEC 16.2)
+          mic: !!(v.mic && v.mic.live), // its microphone is on and arrives here (SPEC 18)
           screen: S.capture ? capFor(v).id : 0, // the screen it gets (SPEC 17)
           // video: live = verified + connected; hints = the fast-start hints applied to its answer (null: none);
           // stats = the last hstats-shaped sample; verdict = RD.videoVerdict code; statreq = it asked for hstats.
@@ -5875,7 +6215,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         encoderWarm: warm.busy ? 'busy' : (warm.enc ? 'ready' : 'off'),
         power: S.power ? Object.assign({}, S.power) : null, // SPEC 15
         keepAwake: S.keepAwake,
-        shareLost: S.shareLost
+        shareLost: S.shareLost,
+        micOut: micOutput() // where the microphones of viewers go {id, name, mic}, null = nowhere (SPEC 18)
       };
     }
   };

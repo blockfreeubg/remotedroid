@@ -47,6 +47,7 @@ MAX_WRITE_BUFFER = 8 * 1024 * 1024  # peer not reading -> drop the connection
 CLOSE_TIMEOUT = 2.0
 TICK_INTERVAL = 5.0
 WORKER_CALL_TIMEOUT = 5.0
+PAGE_ANSWER_TIME = 5.0  # s for the page to answer a question of the local API
 MAX_TRACKED_VIEWERS = 32
 # Viewer ids remembered as "left" (their input is dropped until they join again); the
 # oldest is forgotten first.
@@ -64,13 +65,17 @@ _REASONS = {
     200: "OK",
     204: "No Content",
     400: "Bad Request",
+    401: "Unauthorized",
     403: "Forbidden",
     404: "Not Found",
     405: "Method Not Allowed",
+    409: "Conflict",
+    413: "Payload Too Large",
     426: "Upgrade Required",
     431: "Request Header Fields Too Large",
     500: "Internal Server Error",
     503: "Service Unavailable",
+    504: "Gateway Timeout",
 }
 
 COMMON_HEADERS = (
@@ -610,6 +615,7 @@ class Session:
         # Viewers whose `leave` (disconnect, kick, or control turned off for that viewer)
         # came last: their input is dropped until their next `join`.
         self.left = collections.OrderedDict()  # type: collections.OrderedDict[str, None]
+        self.questions = {}  # type: Dict[int, asyncio.Future]  # asked by ask_page(), not answered yet
 
     def send(self, obj: Dict[str, Any]) -> bool:
         if not self.active:
@@ -656,6 +662,8 @@ class HostApp:
         self._closing = False
         # Called (on the event loop) whenever an authenticated page WebSocket starts.
         self.on_page_connected = None  # type: Optional[Callable[[], None]]
+        self.api = None  # type: Any  # rdapi.Api with --api (SPEC section 19)
+        self._question = 0
         worker.on_notice = self._notice_threadsafe
         self.power = power  # keeps this computer awake (SPEC section 15); None: not managed
         if power is not None:
@@ -747,6 +755,9 @@ class HostApp:
         host = req.single("host")
         if host is None or host.lower() not in self._allowed_hosts():
             raise HttpError(403, "forbidden host")
+        if self.api is not None and req.path.startswith("/api/"):
+            await _send_and_close(writer, await self.api.answer(req, reader))
+            return
         if req.method != "GET":
             raise HttpError(405, "only GET is allowed", [("Allow", "GET")])
         if req.get("content-length") not in (None, "0") or req.get("transfer-encoding") is not None:
@@ -855,6 +866,9 @@ class HostApp:
             if tick is not None:
                 tick.cancel()
             sess.active = False
+            for answer in sess.questions.values():
+                if not answer.done():
+                    answer.set_exception(HttpError(503, "the broadcaster page was closed"))
             if self.session is sess:
                 self.session = None
                 log.info("broadcaster page disconnected; releasing all input")
@@ -961,7 +975,8 @@ class HostApp:
 
     async def _check_computer(self, sess: Session) -> None:
         try:
-            st, mons = await self._worker_call(lambda: (self.worker.input_status(), self.worker.list_monitors()))
+            st, pad, mons = await self._worker_call(
+                lambda: (self.worker.input_status(), self.worker.pad_status(), self.worker.list_monitors()))
         except Exception:  # noqa: BLE001 - includes timeouts while the worker is busy
             return
         if sess.active:
@@ -971,6 +986,11 @@ class HostApp:
             log.info("input backend status changed: ok=%s reason=%s", st["ok"], st["reason"])
             if sess.active:
                 sess.send({"t": "input", "ok": st["ok"], "reason": st["reason"]})
+        if pad != self.pad_status:
+            self.pad_status = dict(pad)
+            log.info("virtual controllers changed: ok=%s reason=%s", pad["ok"], pad["reason"])
+            if sess.active:
+                sess.send({"t": "gamepad", "ok": pad["ok"], "reason": pad["reason"]})
 
     def _notice_threadsafe(self, level: str, msg: str) -> None:
         loop = self._loop
@@ -988,6 +1008,22 @@ class HostApp:
         sess = self.session
         if sess is not None:
             sess.send(obj)
+
+    async def ask_page(self, question: Dict[str, Any]) -> Dict[str, Any]:
+        """Send {t:'api', id, ...question} to the page and return its answer (SPEC section 19). Raises HttpError."""
+        sess = self.session
+        if sess is None:
+            raise HttpError(503, "the broadcaster page is not open")
+        self._question += 1
+        number, answer = self._question, asyncio.get_running_loop().create_future()
+        sess.questions[number] = answer
+        try:
+            sess.send(dict(question, t="api", id=number))
+            return await asyncio.wait_for(answer, PAGE_ANSWER_TIME)
+        except asyncio.TimeoutError:
+            raise HttpError(504, "the broadcaster page does not answer")
+        finally:
+            sess.questions.pop(number, None)
 
     def _to_page_threadsafe(self, obj: Dict[str, Any]) -> None:
         loop = self._loop
@@ -1020,6 +1056,10 @@ class HostApp:
             self._on_ping(sess, msg)
         elif t == "viewer":
             self._on_viewer(sess, msg)
+        elif t == "api":
+            answer = sess.questions.get(msg.get("id")) if type(msg.get("id")) is int else None
+            if answer is not None and not answer.done():
+                answer.set_result(msg)
         elif t == "control":
             on = rdproto.as_flag(msg.get("on"))
             if on is None:

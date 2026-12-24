@@ -641,6 +641,30 @@ def test_input_health_change_message(tmp_path):
     run(body())
 
 
+def test_controllers_become_possible_while_it_runs(tmp_path):
+    async def body():
+        async with Harness(tmp_path, tick_interval=0.1) as h:
+            now = {"ok": False, "reason": "the app is not running"}
+            h.worker.pads.status = lambda: dict(now)
+            ws = await h.connect()  # its config is the first to say so
+
+            async def told():
+                while True:
+                    m = await ws.receive_json(timeout=5)
+                    if m["t"] == "gamepad":
+                        return m
+
+            now.update(ok=True, reason=None)
+            assert await told() == {"t": "gamepad", "ok": True, "reason": None}
+            now.update(ok=False, reason="the app was quit")
+            assert await told() == {"t": "gamepad", "ok": False, "reason": "the app was quit"}
+            seen = [(await ws.receive_json(timeout=5))["t"] for _ in range(4)]
+            assert seen == ["tick"] * 4, "only changes are told"
+            await ws.close()
+
+    run(body())
+
+
 def test_new_connection_replaces_old(tmp_path):
     async def body():
         async with Harness(tmp_path) as h:

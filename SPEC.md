@@ -47,6 +47,16 @@ notices monitors that are plugged in, unplugged or moved while it runs (§17.5) 
 nothing changes, except that *Share a different screen* keeps the viewers' calls and that the viewer's toolbar menus (also Quality) close
 with Escape and with a press on the video.
 
+**Round 8 (what is connected to the viewer's device; §18):** the viewer's microphone can be used on the broadcaster's computer:
+the viewer places a third kind of media call (`kind:'mic'`, §4.7, §16.2), and the broadcaster page plays it into a virtual audio
+cable, whose other end is a microphone for every program there · optional message `mic` (H→V) (§5) · `#tb-devices`: one menu for
+the microphone, the device that plays the sound and controllers · a controller is one on the broadcaster's computer by itself
+where that is possible, no longer only after a choice (§18.4) · a Mac broadcaster can have virtual controllers through the app
+OpenJoystickDriver (`ojd.py`, `--controller-token`, §8), and `gamepad` on the bridge says when they become possible (§6) · on Linux
+host.py makes the virtual microphone itself (`rdmic.py`, `--no-virtual-mic`, §18.2) · an API for other programs on the broadcaster's
+computer (`rdapi.py`, `--api`, §19) · `RD.audioDevice`, `RD.audioCable` (§18.2) · no protocol version change; no microphone is opened
+unless the viewer's user switched it on (or asked for the list of devices; then only for a moment).
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -78,6 +88,9 @@ tests/vectors.json             common agent         (cross-language test cases)
 host/host.py                   server agent         (entry point; may split into host/rdserver.py, host/rdworker.py)
 host/rdproto.py                server agent         (code helpers, input-event validation, constants)
 host/rdpower.py                server agent         (keeps the computer awake, turns its screen on; see §15)
+host/rdmic.py                  round 8              (Linux: the virtual microphone; also a command of its own, see §18.2)
+host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
+docs/API.md                    round 8              (its documentation, and that of rdmic.py)
 host/rdinput/__init__.py       PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/base.py           PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/keymap.py         keymap agent
@@ -86,8 +99,10 @@ host/rdinput/macos.py          macos agent
 host/rdinput/linux.py          linux agent  (X11/XTest via ctypes + uinput fallback)
 host/rdinput/uinput.py         linux agent  (ctypes/ioctl uinput helpers: keyboard, pointer, Xbox360 pad)
 host/rdinput/gamepad.py        linux agent  (GamepadManager impls: Windows vgamepad, Linux uinput)
+host/rdinput/ojd.py            round 8      (GamepadManager impl: macOS, through the app OpenJoystickDriver)
 tests/py/test_*.py             each agent its own (test_server.py, test_rdproto.py, test_keymap.py, test_windows.py,
-                                test_macos.py, test_linux.py, test_gamepad.py); tests/py/conftest.py = server agent
+                                test_macos.py, test_linux.py, test_gamepad.py, test_ojd.py, test_rdmic.py, test_api.py);
+                                tests/py/conftest.py = server agent
 tests/e2e/*                    e2e agent
 tests/run_all.sh, run_parallel.py  lead            (every suite; the independent ones at the same time)
 tests/perf/*                   bench agent          (desktop-motion WebRTC benchmark; manual, NOT part of tests/run_all.sh)
@@ -226,7 +241,8 @@ Only edit files you own. Never commit to git (there is no repo).
    Viewer answers with `call.answer(undefined, {sdpTransform: s => RD.sdpTuneOpus(s)})` and attaches the stream to
    `#video`/`#audio` only after verifying the call pc's remote fingerprint equals the host's ctl fingerprint (else
    `call.close()` and show the interception warning).
-   Host rejects every incoming call (`peer.on('call', c => c.close())`).
+   A call is always placed by the side that SENDS the media. The host takes one kind, the microphone of an authenticated viewer
+   (`metadata {rd:1, kind:'mic'}`, round 8, §18.1), answers it without sending anything, and closes every other incoming call.
 8. Liveness: viewer sends `ping` on ctl every 1 s. Host: no message from an authed viewer for 6 s → treat as gone
    (cleanup + tell Python `viewer leave`) WITHOUT a terminal bye (the viewer must be free to auto-reconnect).
    Viewer: no `pong` for 5 s, or ctl `close`, or any of its RTCPeerConnections `connectionState === 'failed'`, or
@@ -239,7 +255,7 @@ Only edit files you own. Never commit to git (there is no repo).
 9. Stop sharing (button or track `ended`) → host closes all media calls, sends `state{streaming:false}`; viewers show
    "Waiting for the broadcaster to share the screen" and accept the next calls.
 
-**How the SDP of steps 6 and 7 travels** (round 6, §16.2): over the authenticated `ctl` channel as `sig` messages if both
+**How the SDP of steps 6 and 7 (and of §18.1) travels** (round 6, §16.2): over the authenticated `ctl` channel as `sig` messages if both
 sides announced `sig:1`, else through the signaling server. Only the transport differs. PeerJS makes and applies the same
 offers, answers and candidates, and every rule of steps 6 and 7 (guards, hints, fingerprint checks) applies either way.
 The `ctl` connection itself is always set up through the signaling server.
@@ -263,7 +279,7 @@ ctl (reliable, ordered):
 | H→V | `{t:'challenge', hn, hp}` |
 | V→H | `{t:'auth', vp}` |
 | H→V | `{t:'welcome', v:2, hostName, platform, features:{control, text, gamepad}, sig?}` (`gamepad` = passthrough available; `sig:1` (round 6, optional) = this host takes `sig` messages) |
-| both | `{t:'sig', type, payload}` optional (round 6): one PeerJS signaling message (`type` = `'OFFER'`, `'ANSWER'` or `'CANDIDATE'`) of this viewer's `rt`, video or audio connection, sent over `ctl` instead of the signaling server. Only after auth and only if both sides announced `sig:1`; never on `rt`, never forwarded to Python. Directions, validation and limits in §16.2 |
+| both | `{t:'sig', type, payload}` optional (round 6): one PeerJS signaling message (`type` = `'OFFER'`, `'ANSWER'` or `'CANDIDATE'`) of this viewer's `rt`, video, audio or (round 8) microphone connection, sent over `ctl` instead of the signaling server. Only after auth and only if both sides announced `sig:1`; never on `rt`, never forwarded to Python. Directions, validation and limits in §16.2 |
 | H→V | `{t:'denied', reason:'full'|'locked'|'bad-auth'|'timeout'|'protocol'|'kicked'|'version', retryAfter?}` then close |
 | H→V | `{t:'state', streaming, audio, control, gamepad, w, h}` (send after welcome and on any change; w/h = native capture size or 0; `control`/`gamepad` are the LIVE values the viewer uses — `welcome.features` only seeds them) |
 | V→H | `{t:'ping', id, ts}` → H→V `{t:'pong', id, ts, py}` (`py` true if it went through Python, see §6) |
@@ -280,6 +296,7 @@ ctl (reliable, ordered):
 | H→V | `{t:'power', display, locked, wake}` optional (round 4): `display` = `'on'`, `'off'` or `''` (unknown) and `locked` describe the broadcaster computer's screen; `wake` = THIS viewer may turn it on now. Sent after `state` as soon as something is known, then on every change (§15) |
 | H→V | `{t:'screens', list:[{id, name, w, h}], cur, more}` optional (round 7): the screens this viewer can choose from, in the order they were shared (at most 8; `id` = integer ≥ 1, never used twice by one page; `name` ≤ 64 characters), the one it gets (`cur`, 0 = none) and how many monitors of that computer are not shared (`more`). Sent after `state` once there is something to choose or to say, then on every change (§17.2) |
 | V→H | `{t:'screen', id, sc?}` optional (round 7): show me this screen from now on. `sc` as in `vq`, for the new screen, so that the encoder changes its size only once |
+| H→V | `{t:'mic', ok, why, name}` optional (round 8): may this viewer send its microphone now? `ok` boolean; `why` = `''`, `'off'` (the broadcaster doesn't allow it) or `'device'` (there is nothing to play it into); `name` (≤ 100 characters) = what the programs on the broadcaster's computer call that microphone, `''` = it is played on an ordinary output there. Sent after `state` to every viewer, then on every change (§18.1). Never received = an older host: the viewer says that it cannot take a microphone |
 | H→V | `{t:'bye', reason}` `'closing'` (page unload/reload — viewer auto-reconnects, §4.8), `'kicked'` (terminal), `'stopped'` (broadcaster turned off broadcasting — terminal) |
 
 rt (unordered, still reliable):
@@ -306,6 +323,9 @@ Python → page:
 * `{t:'pong', v, id, ts}` reply to a forwarded ping AFTER it passed through the input worker queue.
 * `{t:'tick', now}` every 5 s.
 * `{t:'status', level:'info'|'warn'|'error', msg}`; `{t:'input', ok, reason}` when input backend health changes.
+* `{t:'gamepad', ok, reason}` (round 8): virtual controllers became possible or impossible, or the reason changed. The fields are those of
+  `config.gamepad`. Looked at every 5 s, with the input backend. The page passes `ok` on to the viewers as `state.gamepad` (§18.4).
+* `{t:'api', id, do, v?, set}` (round 8, only with `--api`): a request of another program on this computer (§19). Answered once.
 * `{t:'power', display:'on'|'off'|null, locked:bool|null, canWake, awake:'none'|'system'|'display', reason:null|string,
    resumes:<int>, slept:<seconds>}` on every change (§15). `resumes` counts how often the computer came back from a sleep,
   `slept` is the length of the last one: a state, not an event, because the page often loses its WebSocket at that moment.
@@ -329,6 +349,7 @@ Page → Python:
 * `{t:'sharing', on}` — the page has a live capture or not; sent after `config` and on every change. Round 5: Python
   still validates and accepts it (it is not an unknown message), but what is held no longer depends on it (§15).
 * `{t:'wake', v}` — viewer `v` asks to turn the screen on. Python checks the same permission as for `in` (§15).
+* `{t:'api', id, error, status}` (round 8): the answer to the `api` message with this `id` (§19). Others are ignored.
 
 Python validates everything again (rdproto.validate_input_event) and never trusts the page blindly.
 If the WS closes, Python releases everything and unplugs all pads. A new authenticated WS replaces the old one
@@ -339,7 +360,9 @@ If the WS closes, Python releases everything and unplugs all pads. A new authent
 * CLI: `--code CODE` (else env `RD_CODE`, else interactive prompt if stdin is a TTY with a generated default, else
   generate), `--port N` (default 47800; if busy try the next 20, then an OS-assigned port), `--no-browser`,
   `--normal-browser` (round 6: open the page as a tab of the user's own browser, §16.1),
-  `--max-viewers N` (default 3, 1..10), `--view-only`, `--no-gamepad`, `--allow-sleep` (§15), `--backend auto|windows|macos|x11|uinput|null|recording`,
+  `--max-viewers N` (default 3, 1..10), `--view-only`, `--no-gamepad`, `--controller-token` (round 8, macOS: ask for the token
+  of §8's `ojd.py` without showing it, save it, exit), `--no-virtual-mic` (round 8, Linux, §18.2), `--api` (round 8, §19),
+  `--allow-sleep` (§15), `--backend auto|windows|macos|x11|uinput|null|recording`,
   `--record-file PATH` (recording backend JSONL), `--record-monitors FILE.json` (round 7: its monitors, read again every time; §12), `--peer-server URL` (e.g. `http://127.0.0.1:9000/rd`; parsed to
   host/port/path/secure), `--peer-key KEY` (default `peerjs`; must match `/^[A-Za-z0-9._~-]{1,128}$/` like the
   viewer's key, because PeerJS puts it unescaped into URLs), `--ice-servers FILE.json`, `--viewer-url URL`
@@ -357,7 +380,8 @@ If the WS closes, Python releases everything and unplugs all pads. A new authent
 * HTTP: asyncio stdlib server bound to **127.0.0.1 only**. Every request: `Host` header must be exactly
   `127.0.0.1:<port>` or `localhost:<port>` (DNS-rebinding guard) else 403. Only GET. Routes: `/` → host.html
   (`text/html; charset=utf-8`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
-  `X-Content-Type-Options: nosniff`); `/favicon.ico` → 204; `/ws` → WebSocket; anything else 404.
+  `X-Content-Type-Options: nosniff`); `/favicon.ico` → 204; `/ws` → WebSocket; anything else 404. With `--api` also
+  `/api/v1/…`, there POST too (§19).
 * WebSocket (RFC 6455, hand-written, stdlib): require `Upgrade: websocket`, `Connection` contains `upgrade`,
   `Sec-WebSocket-Version: 13`, valid key; `Origin` must be exactly `http://127.0.0.1:<port>` or `http://localhost:<port>`;
   `token` query param must match (`hmac.compare_digest`). Reject unmasked client frames, support fragmentation,
@@ -409,8 +433,21 @@ Backend specifics:
   0..65535 mapped onto the union of monitors, keyboard via evdev codes, text = ASCII via US layout only) when
   `/dev/uinput` is writable, else X11 (works only for XWayland apps) with a clear status reason.
 * gamepad.py — `GamepadManager` impls: Windows via optional `vgamepad` (Xbox 360, ViGEmBus), Linux via uinput
-  Xbox-360-like device (name "Microsoft X-Box 360 pad", 045e:028e, xpad button/axis mapping; ABS_Y +down), macOS →
-  unavailable. Max 4 virtual pads.
+  Xbox-360-like device (name "Microsoft X-Box 360 pad", 045e:028e, xpad button/axis mapping; ABS_Y +down). Max 4 virtual
+  pads.
+* ojd.py (round 8) — `OjdGamepadManager`: macOS, where only programs with an entitlement from Apple can create a controller, through
+  the optional app OpenJoystickDriver. JSON lines on the Unix socket `confstr(65537)/com.openjoystickdriver.endpoint.sock`, versions
+  v1alpha5 to v1alpha7 (we answer in the version the app names), HMAC proof of the token named `remotedroid`, scope Control, persona
+  `SDLCompatible`. `host.py --controller-token` saves the token (`~/Library/Application Support/RemoteDroid/openjoystickdriver-token`, 0600).
+  `status()` tells how things are NOW: `ok` needs the token and the app's socket, and that the last 3 attempts in a row did not all
+  fail; after that it is false until the token or the socket (a new start of the app) is another one. So a viewer's controller
+  goes back to moving the mouse instead of doing nothing (§18.4), and nobody has to restart host.py. While one controller works,
+  `ok` stays true. One connection and one thread per pad; `update()` only queues the state (at most 32, the oldest are dropped). While a
+  pad connects, only the newest state counts. A KeepAlive goes out after 0.5 s without a line (the app removes a pad after 2 s of
+  silence). `remove()` sends an empty Frame and Drain and closes on Drained, or after 0.5 s; `close()` waits for all threads. Refused
+  or lost: the next attempt comes 5 s later at the earliest (`_PlugRetry`). `update()` is true while a slot connects for the first
+  time, so that the worker tracks it; on later attempts it is false until the pad exists, so that the broadcaster is told once.
+  Never tried with the real app. `dry_run` needs no app.
 
 ## 9. Keymap (host/rdinput/keymap.py)
 
@@ -651,7 +688,7 @@ show wrong numbers in the viewer's overlay.
   long-press = right click; one-finger drag = left drag; two-finger drag = scroll). Pinch zoom (1×–5×) + pan of the
   local view in both modes. `touch-action:none`; no page scroll/zoom/bounce.
 * Gamepad (`navigator.getGamepads()` polled in rAF; also `navigator.gamepadInputEmulation='gamepad'` in try/catch for
-  Xbox): mode `mouse` (default) / `pad` (passthrough, only if live `state.gamepad`). **v2 mapping** — nothing essential
+  Xbox): mode `mouse` / `pad` (passthrough, only if live `state.gamepad`); which one it starts in: §18.4. **v2 mapping** — nothing essential
   may depend on View(8)/Menu(9), because Xbox Edge reserves them (Menu opens Edge's own menu, View toggles fullscreen):
   - **Controller menu: hold L3(10)+R3(11) together for 1 s** (both modes, every platform) → opens the RemoteDroid
     controller menu (§11a). In mouse mode L3/R3 single actions fire as TAPS ON RELEASE (L3 = middle click, R3 = Meta
@@ -862,6 +899,16 @@ capture: every further one stands for the next monitor in `config.monitors` that
 shape, and one fixed colour each (red, green, blue, …) if there are several monitors. `--record-monitors FILE.json`: a list of `{id, name, x, y, w, h, pxW,
 pxH, primary, src}` instead of the single fake monitor; a test can change the file while host.py runs.
 
+Round 8 (§18): viewer.html `#tb-devices`, `#devices-menu` (items `[data-dev=key]`: `mic` = use it, `auto` = by itself from the next time on,
+`in:<deviceId>` / `out:<deviceId>` = a microphone / an output, with nothing after the colon = the system's default, `names` = let the
+browser ask, `pad:pad` / `pad:mouse`; `.menu-head`, `.menu-note`) and `#badge-mic` (visible while the microphone reaches the
+broadcaster); `window.__rd.devices()` → `{mic:{on, open, live, label, host}, sink, named, inputs, outputs, pads, pad}` (`on` = the user
+wants it, `open` = this page has it open, `live` = it arrives, `host` = the last `mic` message as `{ok, why, name}` or null, `sink` = the output in
+use, `''` = the default, `named` = the browser tells names, `pad` = the user's choice). host.html `#allow-mic`, `#mic-out` (`''` = automatic, else a
+deviceId), `#mic-names` (let the browser ask; hidden once names are known, and while there is no microphone at all), `#mic-info` (what to do
+next, or what is wrong); `__rdHost.state().micOut` = `{id, name, mic}` or null, and `mic` (true = it is heard)
+on each viewer.
+
 RecordingBackend JSONL ops (pre-written in base.py): `move_abs{x,y}`, `move_rel{dx,dy}`, `button{button,down}`,
 `scroll{dx,dy,discrete}`, `key{code,down,repeat}`, `text{text}`, `gamepad{slot,state}`, `gamepad_remove{slot}`; its single fake
 monitor is `{id:'rec0', x:0, y:0, w:1920, h:1080, pxW:1920, pxH:1080, primary:true}`.
@@ -877,7 +924,7 @@ strings via textContent only; strict schema validation on both sides; mutual aut
 bound to both DTLS fingerprints (one certificate per page) and every rt/media connection checked against the
 authenticated peer's fingerprint before use (a malicious signaling server cannot relay/MITM); turning the screen on needs the
 same permission as input, checked by the page and again by Python; viewer
-answers only the authenticated host's calls; host never answers calls; SDP transforms (also the host's change of the
+answers only the authenticated host's calls; host answers only the microphone of an authenticated viewer (§18.1); SDP transforms (also the host's change of the
 video answer, §10a) never touch `a=fingerprint`, `a=setup` or `a=ice-ufrag`/`a=ice-pwd` lines; host-sent `hstats` is
 validated field by field and, like the verdict texts, rendered via textContent only; lockout; pending-connection caps; release all
 input on any disconnect path; no secrets in logs (never log the code's authKey; the code itself only to the local console);
@@ -889,6 +936,15 @@ never trusted: it is validated and rebuilt field by field, bound to the authenti
 peer), limited by kind, direction and rate, and every media guard and fingerprint check still decides whether a connection is
 used. It takes the signaling server out of the setup of `rt`, video and audio. The viewer's prewarm (§16.3) never contacts the
 broadcaster before the user connects. The token never appears on a command line, also not for the low-delay window (§16.1).
+Round 8: a viewer's microphone needs the same permission as its input (`mic.why:'off'`), is checked when the call comes in, and is
+hung up on as soon as that permission ends. It is guarded like the broadcaster's media, on both sides (§18.1): the viewer sends no sound
+before the browser that answered has shown the authenticated host's certificate, the host plays none before the caller has shown
+the authenticated viewer's. A viewer page opens a microphone only after its user switched it on there (or chose "by itself from now on"; that never
+counts for a code from a link, §18.1; or asked for the list of devices, then only for a moment), and a red badge shows it; the broadcaster page opens one only for the moment of its button's question, to learn names, and never listens.
+Labels of devices are shown via textContent only and never sent, except the name of the virtual microphone (`mic.name`).
+The API (§19) is off by default. Its token is another one than the page's, 32 random bytes in a private file (or the user's own in
+`RD_API_TOKEN`), compared in constant time before anything else is looked at, and neither printed nor logged. It can do
+nothing that the broadcaster page has no button for, never tells the code, and web pages cannot use it (`Host` check, no CORS headers).
 
 ## 14. Environment for agents
 
@@ -1062,8 +1118,9 @@ to go through the server (a round trip each, and a stranger who sees and could c
   start one then; `RD.directSignaling(...).offline` is a view of the same Peer without that refusal).
 * Receiving: validated and rebuilt (`RD` validators, unknown fields dropped), then `peer._handleMessage({type, payload, src})`, where
   `src` is ALWAYS the id of the peer that owns this `ctl`, never something from the message.
-* Allowed: H→V `OFFER` only for media with `metadata {rd:1, kind:'video'|'audio'}`, `ANSWER` only for data; V→H `OFFER` only for data with
-  `metadata {rd:1, ch:'rt'}` and `serialization:'json'`, `ANSWER` only for media; `CANDIDATE` both ways. `ANSWER` and `CANDIDATE` for a
+* Allowed: H→V `OFFER` only for media with `metadata {rd:1, kind:'video'|'audio'}`, `ANSWER` for data and for media (the microphone, round 8);
+  V→H `OFFER` only for data with `metadata {rd:1, ch:'rt'}` and `serialization:'json'` and for media with `metadata {rd:1, kind:'mic'}` (round 8),
+  `ANSWER` only for media; `CANDIDATE` both ways. `ANSWER` and `CANDIDATE` for a
   connection that PeerJS doesn't know are dropped (it would keep them forever). A rate limit per peer; what is above it is dropped.
 * Nothing else changes: the media guard, the answer hints, the fingerprint checks of §4 steps 6 and 7 and the retries.
 
@@ -1217,3 +1274,114 @@ with several monitors the page sends its own result right behind the report (`mo
   ignored if a real one is known.
 * `monitors` from the page: read now, and answered in any case (§6).
 * `in` with `m`: that monitor is used for this one event. An unknown one: `mm` and presses are dropped, a release loses its x/y.
+
+## 18. Devices of the viewer (round 8: microphone, sound output, controllers)
+
+What is connected to the viewer's device should be usable on the broadcaster's computer, whether by Bluetooth, USB or built in. No web
+page can hand on a Bluetooth connection (Web Bluetooth gives access to neither keyboards, mice, controllers nor sound), so nothing
+appears there as a Bluetooth device. What the devices DO is handed on:
+
+| Device | How |
+|---|---|
+| keyboard, mouse, trackpad | nothing to do: the viewer's system passes their input to the page (§11a) |
+| headphones, loudspeakers | play the broadcaster's sound: the system's default output, or one chosen in the menu (§18.3) |
+| microphone, headset | a media call from the viewer, played into a virtual audio cable (§18.1, §18.2) |
+| game controller | `gp` (§5) to a virtual controller (§8), by itself where there is one (§18.4) |
+
+Not possible: the buttons of headphones (the browser gives them to a page only while it plays an ordinary media file), and anything a
+page never gets to see.
+
+### 18.1 The microphone call
+
+* The host sends `mic` (§5) after `state` to every viewer and on every change. `ok` needs: `#allow-mic` (on at each start of the
+  page), the permission for input (`#allow-control`, this viewer's own switch, not view-only) and an output to play into (§18.2).
+  It does not depend on a shared screen. A page without host.py only broadcasts view-only, so it takes no microphone.
+* The viewer's user switches it on (`mic` in the menu). It then opens the microphone (`getUserMedia` with echo cancellation, noise suppression and
+  gain control) as soon as `mic.ok`, and closes it when that ends, when it is switched off and after Disconnect. Over a lost connection the
+  wish and the open microphone stay (no second question of the browser), but only until the long wait begins (`waiting`, §15, after 2
+  minutes): then both end, and the user is told after the reconnect. Nobody expects it to be live again the next morning.
+* `auto` in the menu (saved) switches it on by itself: at the user's own Connect, never in the middle of a session, and not for a
+  code that came in a link (`#code=`), unless it is the remembered one. Anybody can make a link, also one with `autoconnect=1`.
+* The browser refuses: it is off again, and not asked for again before the user wants it. The microphone in use is unplugged: the page
+  says so, and which one is used now if another one took its place. Once per browser the page says that a microphone can be used
+  (`micHinted`).
+* The viewer calls: `peer.call(hostPeerId, stream, {metadata:{rd:1, kind:'mic'}})`, with the guard of §4.7 turned around: in the same tick
+  `replaceTrack(null)` on its sender; the track goes back only after `RD.waitForFingerprints` and
+  `RD.fingerprintsMatch(remote, peerFp)`, else the call is closed and the user is told. Another microphone replaces the track in the same call. Not
+  connected within 20 s, failed or closed: again after 1, 3, then every 10 s.
+* The host takes a call only from the id of an authenticated viewer with exactly this metadata and `micState(v).ok`, answers with
+  `call.answer(undefined, {sdpTransform})` (mono, 64 kbit/s Opus), and plays it only after the same check against `viewer.peerFp`. A second call of the same
+  viewer replaces the first. Permission taken away, another output chosen, the output unplugged: it hangs up; a viewer that may
+  still send calls again by itself.
+* `setSinkId` comes before `srcObject`, and `srcObject` before `play()`: a voice never comes out of the wrong output, also not for a moment.
+
+### 18.2 Where the voices go (host page)
+
+No page can add a microphone to a computer. A **virtual audio cable** has two ends: an output, into which the page plays, and a
+microphone, which every program there can choose.
+
+* `RD.audioDevice(label)` → `{name, bluetooth}`: the name as other programs show it (Chrome adds ` (Bluetooth)`, ` (Virtual)`, ` (vvvv:pppp)` … and
+  `Default - ` / `Communications - `).
+* `RD.audioCable(label, inputs)` → `{rank, name, id}` or null: is this output a known cable, how good (0 = best), and what is the
+  microphone at its other end called. Known, best first: host.py's own on Linux (below), BlackHole, VB-CABLE, VB-Cable / Loopback / Soundflower,
+  Steam's *Steam Streaming Microphone* and *Virtual Audio Cable*, Voicemeeter (a mixer: it must be running, and it plays its input on the
+  loudspeakers, too, until somebody changes that). On macOS both ends have the same name; on Windows
+  only the part in brackets is the same in every language. Not taken: *Microsoft Teams Audio* (it drops sound) and *ZoomAudioDevice*.
+* Automatic (`#mic-out` = `''`) takes the best cable except Voicemeeter, and never anything else: a voice must not come out of the
+  loudspeakers unless somebody chose that. It leaves out the cable that is chosen as `#audio-source`, also under its second name
+  (`Default - …`, `Communications - …`; the browser translates that word, so only the end of the label is compared): the viewers would
+  hear themselves, and the programs would hear all the computer's sound. An output chosen by hand is kept (`localStorage`, id and label)
+  and, while it is not connected, replaced by nothing; `#mic-info` warns if the viewers would hear themselves through it.
+* Names (and `setSinkId`) need the browser's microphone permission for this page; Chrome keeps it for `http://127.0.0.1:<port>`. Without it `#mic-names`
+  asks once (the microphone is closed again at once). The same permission lets the page play sound without a click. It can end while the
+  page is open ("Allow this time"), and Chrome tells nobody: the next call then fails at `setSinkId`, the page looks at the devices
+  again, and `#mic-names` is back. Without any microphone there is no cable either, and Chrome would not even ask: the page says what to install.
+* The output fails while it plays (`error` on the element): Chrome plays all remote voices of a page through one stream and tells only
+  the first element, so all calls end, and the viewers call again.
+* A voice that is played into a cable is not sent back to the viewers: the system sound that Chrome captures is the default output's. If the cable IS the default
+  output, `#mic-info` says so.
+* host.py's own cable: rank 0, used only while the bridge is connected. When the bridge closes, the page stops playing into it in the same step.
+  - Linux only, and not with `--no-virtual-mic`, `--view-only` or `--backend recording|null`. `rdmic.py on` runs as a child process (`-I`, a
+    session of its own, 8 s at most) on a thread, so a slow sound server delays nothing. A failure is one debug line.
+  - It speaks to PulseAudio, or to PipeWire ≥ 0.3.64 through `pipewire-pulse` (older ones are refused), and loads in this order: the
+    null sink `remotedroid_dummy` (takes over when there is no other output, so that the computer's sound stays out of the microphone), the
+    null sink `remotedroid_mic` (*RemoteDroid Mic Feed*) and the remap source `remotedroid_microphone` (*RemoteDroid Microphone*). A
+    complete set is kept; anything else of these names is removed first.
+  - `off` unloads them in reverse order and lists the modules again before each step. It runs when host.py ends: 0.3 s after the page's
+    WebSocket closed, and only if no other host.py of this user holds the lock `$XDG_RUNTIME_DIR/remotedroid-mic.lock`.
+  - Known limit: after a restart of the sound server the microphone is gone until host.py is started again (or `rdmic.py on`).
+
+### 18.3 Sound output (viewer)
+
+`#audio.setSinkId` with the chosen output while it is connected, else the system's default. It is found again by its label if its id has changed.
+While the browser tells no names (the permission ended), nobody knows whether it is connected, and nothing is changed.
+The menu lists devices once the browser tells their names, that is after a microphone permission (`names` asks). Without `setSinkId` (some browsers lack it)
+the system's default is used and the menu says so. A Bluetooth headset switches to telephone quality while its microphone is open (the Hands-Free profile): the
+menu says that, too, and offers another microphone.
+
+### 18.4 Controllers
+
+`gamepadMode` starts as `mouse` and becomes `pad` by itself when all of this is true: `state.gamepad`; a controller with the standard mapping is
+connected (browsers show one after its first button press); the device has another pointer (touch or `any-pointer: fine`) and is no Xbox, where the controller is all
+there is to work with; and the user hasn't chosen otherwise. A choice in the menu, the toolbar or the controller menu is saved (`pad`: `''`, `'pad'` or `'mouse'`)
+and wins; the modes that the page restores after a reconnect are no choice. While `state.gamepad` is false the mode is `mouse`, and it returns to `pad` when that changes: virtual controllers can become
+possible and impossible at any time (`gamepad`, §6; on a Mac with the app of §8's `ojd.py`).
+
+## 19. API for other programs (round 8: `--api`, host/rdapi.py, docs/API.md)
+
+`docs/API.md` is the contract for users: addresses, fields, status codes. This is how it works inside.
+
+* Off without `--api`; then `/api/…` is an address like any other unknown one. With it, the server of §7 hands every path below
+  `/api/` to `rdapi.Api`, after the `Host` check and before the rule "only GET".
+* Order of the checks: token (`Authorization: Bearer …`, else 401, also for addresses that don't exist), address (404), method (405 with
+  `Allow`), viewer id (`is_peer_id`), body (`Content-Length` only, at most 4096 bytes, 5 s to arrive; a JSON object with known names and
+  boolean values, else 400 / 413).
+* The token: `RD_API_TOKEN` (20 to 200 characters of `A-Za-z0-9._~+/=-`), else the file `api-token` in our private folder of the
+  user's application data (§16.1), made once with mode 0600. A file that others could read or write, a link, or one without a valid
+  token is replaced. The `API:` line at the start names the file, never the token.
+* host.py knows neither names nor switches of viewers, the page does. So a valid request becomes `{t:'api', id, do, v?, set}` (§6) with
+  `do` = `'status'`, `'allow'` (`set`: `control`, `microphones`, `controllers`), `'viewer'` (`v`, `set`: `control`), `'kick'` (`v`) or `'stop'`. The page
+  clicks its own switch, so that everything happens as if somebody had done it there, and answers with `error` (`''`, `'viewer'` → 404,
+  `'view-only'`, `'controllers'` → 409) and the status afterwards. No answer in 5 s: 504. The page's WebSocket closed: 503. host.py adds
+  `version`, `computer`, `platform`, `page` and `controller`.
+* Without a page `status` still works (`page:false`, everything else off or empty); all others give 503.

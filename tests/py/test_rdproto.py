@@ -432,6 +432,7 @@ PY38_FILES = sorted(
 PY38_IMPORTS = (
     "rdproto", "rdworker", "rdserver", "host", "rdinput", "rdinput.base", "rdinput.keymap",
     "rdinput.macos", "rdinput.windows", "rdinput.linux", "rdinput.uinput", "rdinput.gamepad",
+    "rdinput.ojd", "rdmic", "rdapi",
 )
 
 # Standard-library APIs newer than 3.8 that must not be used.

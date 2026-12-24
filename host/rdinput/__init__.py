@@ -8,6 +8,7 @@ every module is importable on every OS):
     linux.py    -> X11Backend(dry_run=False), UinputBackend(dry_run=False)
     gamepad.py  -> VGamepadManager(dry_run=False)      (Windows, optional `vgamepad`)
                    UinputGamepadManager(dry_run=False) (Linux, /dev/uinput)
+    ojd.py      -> OjdGamepadManager(dry_run=False)    (macOS, optional app OpenJoystickDriver)
 
 Constructors raise an exception with a human-readable message when the backend
 cannot work on this machine; the factories below then fall back gracefully.
@@ -127,8 +128,10 @@ def create_gamepad_manager(
             from .gamepad import UinputGamepadManager
 
             return UinputGamepadManager(dry_run=dry_run)
+        if plat == "macos":
+            from .ojd import OjdGamepadManager
+
+            return OjdGamepadManager(dry_run=dry_run)
     except Exception as exc:  # noqa: BLE001
         return NullGamepadManager("virtual gamepad unavailable: %s" % (exc,))
-    if plat == "macos":
-        return NullGamepadManager("virtual gamepads are not supported on macOS (no driver API)")
     return NullGamepadManager("virtual gamepads are not supported on this OS")

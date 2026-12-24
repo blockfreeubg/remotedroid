@@ -585,6 +585,15 @@ PHASE_TRACKER_JS = r"""() => {
   return log.length;
 }"""
 
+# For every page: headless Chrome, too, reads the controllers that are connected to this computer, and somebody may be playing
+# with one. Its stick would steer the test's broadcaster, and its B button cancels a reconnect.
+NO_REAL_GAMEPAD_JS = r"""(() => {
+  Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: () => [null, null, null, null] });
+  ['gamepadconnected', 'gamepaddisconnected'].forEach((type) => {
+    window.addEventListener(type, (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
+  });
+})();"""
+
 # Fake standard-mapping gamepad (index 0) controlled through window.__fakePad.
 FAKE_GAMEPAD_JS = r"""(() => {
   const st = { connected: false, buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], ts: 0 };
@@ -701,7 +710,8 @@ RAW_CLIENT_JS = r"""window.RAW = (function () {
     },
     stopPings: stopPings,
     destroy: function () { stopPings(); if (peer) { try { peer.destroy(); } catch (e) {} } },
-    id: function () { return peer ? peer.id : null; }
+    id: function () { return peer ? peer.id : null; },
+    peer: function () { return peer; }
   };
 })();"""
 
@@ -979,7 +989,7 @@ class RDEnv:
 
             for url in PEERJS_URLS:
                 ctx.route(url, _serve_peerjs)
-        for script in init_scripts:
+        for script in (NO_REAL_GAMEPAD_JS,) + init_scripts:
             ctx.add_init_script(script=script)
         page = ctx.new_page()
         rec = PageRec(label, ctx, page)
@@ -1026,9 +1036,10 @@ class RDEnv:
         return url
 
     def open_viewer(self, label: str = "viewer", query: Optional[Dict[str, str]] = None,
-                    fragment: Optional[str] = None, gamepad: bool = False, **context_kw: Any) -> "ViewerPage":
+                    fragment: Optional[str] = None, gamepad: bool = False, init_scripts: Tuple[str, ...] = (),
+                    **context_kw: Any) -> "ViewerPage":
         scripts = (WEBRTC_TAP_JS, FAKE_GAMEPAD_JS) if gamepad else (WEBRTC_TAP_JS,)
-        rec = self.new_page(label, init_scripts=scripts, **context_kw)
+        rec = self.new_page(label, init_scripts=scripts + init_scripts, **context_kw)
         rec.page.goto(self.viewer_url(query, fragment))
         v = ViewerPage(self, rec)
         self.viewers.append(v)

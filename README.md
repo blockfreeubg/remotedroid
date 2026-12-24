@@ -2,7 +2,8 @@
 
 Low-latency remote desktop in the browser. A **broadcaster PC** (Windows, macOS or Linux) streams its screen and sound
 over WebRTC. A **viewer** on almost any device with a modern browser watches it and controls the PC with a mouse,
-keyboard, touch or a game controller.
+keyboard, touch or a game controller. Headphones, headset microphones and controllers that are connected to the viewer,
+also with Bluetooth, [work on the PC too](#bluetooth-and-other-devices).
 
 * **Viewer:** one self-contained file, `viewer.html`, plus the code. Nothing to install.
 * **Broadcaster:** Python 3.8+ (standard library only) and Google Chrome or Microsoft Edge.
@@ -16,6 +17,7 @@ keyboard, touch or a game controller.
 * [Quick start: broadcaster](#quick-start-broadcaster)
 * [Quick start: viewer](#quick-start-viewer)
 * [Several monitors](#several-monitors)
+* [Bluetooth and other devices](#bluetooth-and-other-devices)
 * [Controls](#controls)
 * [Gaming](#gaming)
 * [Device notes](#device-notes)
@@ -25,6 +27,7 @@ keyboard, touch or a game controller.
 * [Networking](#networking)
 * [Security model](#security-model)
 * [Command-line reference](#command-line-reference)
+* [API for other programs](#api-for-other-programs)
 * [Troubleshooting](#troubleshooting)
 * [Running the tests](#running-the-tests)
 * [File layout](#file-layout)
@@ -42,7 +45,7 @@ keyboard, touch or a game controller.
 |        |                                 | WebRTC P2P |                               |
 | Chrome / Edge: broadcaster page  <=======+============+====>  screen + sound           |
 |   captures screen + system audio         | encrypted  |  <==  mouse, keys, touch, pad |
-|   checks that viewers know the code      | DTLS/SRTP  |                               |
+|   checks that viewers know the code      | DTLS/SRTP  |       microphone              |
 +---------------------+--------------------+            +---------------+---------------+
                       |                                                 |
                       |  signaling only: find each other, exchange      |
@@ -95,8 +98,9 @@ keyboard, touch or a game controller.
    and Linux need extra steps for sound; see [Broadcaster setup per OS](#broadcaster-setup-per-os).
 7. **Give the code to the viewer, privately.** The broadcaster page lists connected viewers, with live
    [video stats](#broadcaster-stats) for each. From there you can turn control on or off for everyone (**Allow viewers
-   to control this computer**) or per viewer, kick viewers, allow or block controller passthrough (**Allow gamepads**),
-   and choose the quality, codec, content type, audio source and control monitor.
+   to control this computer**) or per viewer, kick viewers, allow or block controller passthrough (**Allow gamepads**)
+   and the viewers' microphones (**Allow microphones of viewers**), and choose the quality, codec, content type, audio
+   source and control monitor.
 8. **To stop:** *Stop sharing* keeps viewers connected; they see "Waiting for the broadcaster to share the screen".
    Closing the broadcaster tab ends the session for every viewer. Pressing **Ctrl+C** in the terminal quits `host.py`,
    and the computer can go to sleep again (see [Sleep and wake](#sleep-and-wake)).
@@ -223,6 +227,77 @@ a new connection, and your clicks go to the monitor you see.
   right one in the list below its name.
 * Monitors that are plugged in, unplugged or moved while RemoteDroid runs are noticed within about 5 seconds.
 
+## Bluetooth and other devices
+
+What is connected to the viewer's device also works on the broadcaster's computer, whether by Bluetooth, by cable or built
+in. The **Devices** button (a headset) in the viewer's toolbar shows it all.
+
+| Connected to the viewer | On the broadcaster's computer | What to do |
+|---|---|---|
+| Keyboard, mouse, trackpad | Types, points and clicks there | Nothing |
+| Headphones, speakers | You hear that computer's sound on them | Nothing. **Devices** can choose another output. |
+| Microphone, headset | A microphone that the programs there (Discord, Zoom, games, …) can use | **Devices** → **Use it on the remote computer**. Windows and macOS broadcasters need a [one-time setup](#microphone-setup-on-the-broadcasters-computer). |
+| Game controller | A virtual controller for the games there | Press a button on it. See [passthrough mode](#game-controllers-passthrough-mode) for the one-time setup. |
+
+**What isn't possible:** the devices don't appear in the Bluetooth settings of the broadcaster's computer. A web page
+can't pass on a Bluetooth connection, only what the device does. The buttons on headphones keep controlling your own
+device.
+
+### Using your microphone
+
+1. Click **Devices** in the toolbar, then **Use it on the remote computer**, and allow the microphone when the browser asks.
+2. A red **Microphone on** at the top right of the page shows that the broadcaster's computer gets it. The menu says what the
+   microphone is called there: choose that name in the program that is to hear you.
+3. **Switch it on by itself when I connect** makes it automatic from the next time on. When you connect through a link with a
+   code in it, that works only if this page remembers the code (**Remember the code on this device**): anybody can send you a
+   link, and should not get your microphone with it.
+
+* **This device's default** follows your system: connect a headset, and its microphone is used from then on. You can also
+  choose one microphone for good. While that one isn't connected, no other one is used.
+* **It never comes back on hours later.** A short interruption doesn't matter, but after 2 minutes without a connection your
+  microphone is switched off, and stays off until you switch it on again.
+* **A Bluetooth headset sounds worse while its microphone is on**, like a phone call. That is how Bluetooth works. To keep
+  the good sound, choose another microphone in the menu, for example the one built into your laptop.
+* **Open the viewer from an https address if you can** (see [Quick start: viewer](#quick-start-viewer)). A viewer opened as
+  a file works, but the browser asks for the microphone every time and doesn't list your devices. On a plain-HTTP page
+  (`--lan-viewer`) browsers allow no microphone at all.
+* Only viewers who may control the computer can speak there. The broadcaster can turn microphones off for everyone with
+  **Allow microphones of viewers**.
+
+### Microphone: setup on the broadcaster's computer
+
+Programs can only use a microphone that exists on their computer. RemoteDroid therefore plays your voice into a *virtual
+audio cable*: a silent output whose other end is a microphone. Setting one up is needed once:
+
+| Broadcaster | Setup | Microphone to choose in Discord, Zoom, … |
+|---|---|---|
+| macOS | 1. Install *BlackHole 2ch* (free): type `brew install --cask blackhole-2ch` in Terminal. It asks for your password. Without Homebrew: existential.audio/blackhole asks for a $10 donation; *I can't afford to donate* there shows the free ways.<br>2. **Restart the Mac.** | **BlackHole 2ch** |
+| Windows | 1. Download *VB-CABLE* (free) from vb-audio.com/Cable and unpack it. Right-click `VBCABLE_Setup_x64.exe` → **Run as administrator**.<br>2. **Restart the PC.**<br>3. Check in Settings → System → Sound that the output is still your speakers: Windows may have switched to the cable, and then you hear nothing. | **CABLE Output (VB-Audio Virtual Cable)** |
+| Linux | Nothing: `host.py` makes the microphone while it runs (PulseAudio, or PipeWire 0.3.64 or newer). | **RemoteDroid Microphone** |
+
+Then, on the broadcaster page under *Remote control*, click **Find audio devices** once and choose **Allow while visiting the
+site** (*Allow this time* ends after a while, and you have to click again). A Mac may then ask once more, for Chrome: allow
+that, too. Browsers tell a page the names of the audio devices only with that permission; nothing is recorded. From then on
+everything is automatic, and the text below **Allow microphones of viewers** says which microphone to choose, or what is
+missing.
+
+* **A program listens to one microphone.** While Discord on the broadcaster's computer uses *BlackHole 2ch*, it hears the viewers
+  and no longer the person who sits there. That is right when you use your own computer from somewhere else, for a game's
+  voice chat that runs only there, or for viewers without Discord. If you already talk with each other on Discord, leave it as
+  it is.
+* **Microphones go to** → *Automatic* uses only a virtual cable and never your speakers. If you just want to hear the
+  viewers in the room, choose your speakers there; programs like Discord don't hear them then. Viewers who also get the
+  computer's sound hear themselves in that case.
+* Other cables are recognised too: *Steam Streaming Microphone* (comes with Steam on Windows), *Loopback* and *Virtual Audio
+  Cable*. *Voicemeeter* works as well, but has to be running and chosen by hand: it also plays the voices on your speakers
+  until you change that.
+* **On Linux** the microphone goes away when `host.py` stops. End a call that uses it first, or the program goes on with
+  another microphone. In the sound settings you also see two new outputs, *RemoteDroid Mic Feed* and *Silent Output
+  (RemoteDroid)*: keep your speakers selected. `--no-virtual-mic` starts `host.py` without all that, and
+  [docs/API.md](docs/API.md#the-virtual-microphone-linux) says how to use the microphone in your own scripts.
+* If BlackHole 2ch already carries the Mac's sound to the viewers (see [macOS](#macos)), it can't carry their voices as
+  well: they would hear themselves. Install *BlackHole 16ch* too (`brew install --cask blackhole-16ch`); it is then used for the voices.
+
 ## Controls
 
 ### Mouse and keyboard
@@ -290,8 +365,11 @@ For devices without a full keyboard:
 
 ### Game controllers: mouse mode
 
-Controllers work as a mouse and keyboard by default. Buttons go by position: the bottom face button is "A" on Xbox
-and Cross on PlayStation.
+If the broadcaster's computer can take a controller ([passthrough](#game-controllers-passthrough-mode)), yours is a
+controller there as soon as you press a button on it. Otherwise it works as a mouse and keyboard, and on an Xbox or a
+TV it always starts that way, because there it is all you have. Switch with **Devices** in the toolbar, or in the
+[controller menu](#controller-menu); your choice is remembered. Buttons go by position: the bottom face button is "A" on
+Xbox and Cross on PlayStation.
 
 | Control (standard index) | Xbox | PlayStation | Action |
 |---|---|---|---|
@@ -333,9 +411,11 @@ goes back.
 
 ### Game controllers: passthrough mode
 
-Passthrough forwards your controller to the broadcaster as a **virtual Xbox 360 controller** for games. Sticks and
-triggers are sent raw (no dead zone; the game applies its own). Switch modes with **Gamepad** in the
-[controller menu](#controller-menu) (hold L3 + R3 for 1 second) or with the toolbar. In passthrough L3 and R3 go to
+Passthrough forwards your controller to the broadcaster as a **virtual Xbox 360 controller** for games. It doesn't matter
+whether yours is connected with Bluetooth or a cable. Sticks and
+triggers are sent raw (no dead zone; the game applies its own). Where the broadcaster has it, passthrough starts by
+itself; switch modes with **Devices** in the toolbar or with **Gamepad** in the
+[controller menu](#controller-menu) (hold L3 + R3 for 1 second). In passthrough L3 and R3 go to
 the game as usual; when both are held for 1 second the menu opens instead and the virtual controller is released and
 centred until the menu closes. Passthrough is refused when the broadcaster can't provide it.
 
@@ -343,7 +423,7 @@ centred until the menu closes. Passthrough is refused when the broadcaster can't
 |---|---|
 | Windows 10/11 | `py -3 -m pip install vgamepad` (or `py -3 -m pip install -r host\requirements-optional.txt`). This also runs the **ViGEmBus** driver installer: accept the licence, click Install, then Finish. Then restart `host.py`. ViGEmBus is no longer developed but still works. |
 | Linux | Write access to `/dev/uinput` (see [Linux](#linux)). The pad appears as "Microsoft X-Box 360 pad". |
-| macOS | Not available: macOS has no API for virtual game controllers. Mouse mode still works. |
+| macOS | The free app OpenJoystickDriver and a token for it, see [Controllers in games](#controllers-in-games). Without it, mouse mode still works. |
 
 Passthrough also needs **Allow gamepads** ticked on the broadcaster page, and `host.py` must not be started with
 `--no-gamepad`.
@@ -446,9 +526,26 @@ and on Ethernet it isn't needed.
 
 * **Windows or Linux broadcaster:** use [passthrough](#game-controllers-passthrough-mode). Games see a virtual Xbox 360
   controller with raw sticks and triggers.
-* **Mac broadcaster:** no passthrough, because macOS has no API for virtual game controllers. A controller still works
-  in [mouse mode](#game-controllers-mouse-mode) (cursor, clicks, arrow keys and so on), but a game that wants a
-  gamepad doesn't see one: play it with the mouse and keyboard, in Game mode.
+* **Mac broadcaster:** macOS lets only apps that Apple has approved for it create virtual controllers. Without extra
+  software a controller works in [mouse mode](#game-controllers-mouse-mode) (cursor, clicks, arrow keys and so on). With the
+  free app **OpenJoystickDriver** (macOS 13 or newer), games see a virtual Xbox controller. Setting it up is needed once:
+
+  1. Install OpenJoystickDriver (openjoystickdriver.net) and open it. In System Settings → Privacy & Security, turn it on
+     under **Input Monitoring** and **Accessibility** (*Device Control and Data Access* on macOS 27). It needs both.
+  2. In Terminal (the last command shows a token once: copy it):
+     ```sh
+     ln -s /Applications/OpenJoystickDriver.app/Contents/MacOS/OpenJoystickDriver ~/ojd
+     ~/ojd access enable
+     ~/ojd access grant --token remotedroid --scope control
+     ```
+  3. Run `python3 host/host.py --controller-token` in the RemoteDroid folder and paste the token (it stays hidden).
+
+  From then on viewers' controllers work whenever OpenJoystickDriver is open. `host.py` notices within a few seconds when it
+  starts or quits. For a new token, run `~/ojd access revoke token:remotedroid`, then the `grant` command and step 3 again.
+
+  Before you install it: this app can read your input and control the Mac. It comes from a single maintainer whose GitHub
+  account was suspended in December 2026; the project is now on GitLab. Whether you trust it is your decision. RemoteDroid
+  follows the documentation of version 0.8.0, but has not been tested with the real app.
 * Wired controllers respond faster than Bluetooth ones.
 
 ### What delay to expect
@@ -508,6 +605,7 @@ see [Why HTTPS?](#why-https)).
 | SmartScreen | A downloaded `.bat` may show "Windows protected your PC": click **More info → Run anyway**. Or, before extracting the downloaded zip, right-click it → Properties → **Unblock**. |
 | Sleep | Nothing to set: while it runs, `host.py` keeps the PC and its screen awake (see [Sleep and wake](#sleep-and-wake)). A screen saver that asks for the password, or a company policy, can still lock an idle PC, which ends the sharing: turn the screen saver off. |
 | Firewall | Normal use opens no ports (`host.py` listens on `127.0.0.1` only). Only `--lan-viewer` listens on the network. |
+| Microphones of viewers | Needs *VB-CABLE* and a restart, once. See [Microphone: setup](#microphone-setup-on-the-broadcasters-computer). |
 | Controller passthrough | `py -3 -m pip install -r host\requirements-optional.txt` (installs vgamepad and the ViGEmBus driver) |
 | Scaling | High-DPI and mixed-DPI monitors are supported; `host.py` works in physical pixels. |
 | Video encoder | Chrome and Edge encode H.264 on the graphics chip when they can. If the [broadcaster stats](#broadcaster-stats) say `OpenH264` or "software", check that graphics acceleration is on in the browser's settings and that the graphics driver is up to date. Until then keep Content on *Motion*. |
@@ -520,7 +618,8 @@ see [Why HTTPS?](#why-https)).
 | Screen Recording | System Settings → Privacy & Security → **Screen Recording** (called *Screen & System Audio Recording* on macOS 15): enable Chrome or Edge, then quit it (Cmd+Q in RemoteDroid's own window too) and start `host.py` again. |
 | Accessibility (needed for control) | System Settings → Privacy & Security → **Accessibility**: enable the app you start `host.py` from. That is **Terminal** when you use `start-host.command`; it could also be iTerm or VS Code, or the Python binary itself when no app is involved. Then restart `host.py`. While the permission is missing, viewers can watch but not control, and `host.py` prints a reminder. |
 | Sound | Recent Chrome versions on macOS 14.2 or newer may offer a system-audio option when you share an entire screen (reportedly from Chrome 141). If none is offered, use **BlackHole**:<br>1. Install *BlackHole 2ch* (from existential.audio, or `brew install blackhole-2ch`).<br>2. In Audio MIDI Setup, click **+** → **Create Multi-Output Device**, then tick your speakers or headphones **and** BlackHole 2ch (and Drift Correction for BlackHole).<br>3. Select that device as the output in System Settings → Sound.<br>4. On the broadcaster page, choose **BlackHole 2ch** as the audio source, and allow microphone access (also under System Settings → Privacy & Security → Microphone).<br>The Mac's volume keys don't work with a Multi-Output Device. |
-| Controller passthrough | Not available on macOS. |
+| Microphones of viewers | Needs *BlackHole 2ch* and a restart, once. See [Microphone: setup](#microphone-setup-on-the-broadcasters-computer). |
+| Controller passthrough | Needs the free app OpenJoystickDriver, see [Controllers in games](#controllers-in-games). |
 | Keep awake | Automatic while `host.py` runs (see [Sleep and wake](#sleep-and-wake)); `caffeinate` is no longer needed. Closing the lid still puts a MacBook to sleep, unless it is connected to power and an external display. When a MacBook runs on battery, `host.py` says so when it starts: plug it in. |
 | Start script | If `start-host.command` "could not be executed", run `chmod +x host/start-host.command`. If Gatekeeper blocks it, use System Settings → Privacy & Security → **Open Anyway**, or run `python3 host/host.py` in Terminal. |
 
@@ -555,8 +654,8 @@ Desktop sound as an audio source (PulseAudio or PipeWire with `pipewire-pulse`):
 pactl load-module module-remap-source \
   master="$(LC_ALL=C pactl info | sed -n 's/^Default Sink: //p').monitor" \
   source_name=rd_desktop_audio source_properties=device.description=RemoteDroid-Desktop-Audio
-# then pick "RemoteDroid-Desktop-Audio" as the audio source on the broadcaster page
-# undo: pactl unload-module module-remap-source
+# it prints a number; then pick "RemoteDroid-Desktop-Audio" as the audio source on the broadcaster page
+# undo: pactl unload-module <that number>
 ```
 
 Alternatively, pick any microphone as the audio source, then in `pavucontrol` (Recording tab) switch the browser's
@@ -881,7 +980,7 @@ standard WebRTC `RTCIceServer` objects:
 5. **Localhost-only bridge.** `host.py` binds to `127.0.0.1` only and checks the `Host` and `Origin` headers, which
    guards against DNS rebinding. Its WebSocket needs a random 32-byte token that only the page `host.py` opened
    knows. It re-validates every input event, and releases all keys, buttons and virtual controllers whenever a viewer
-   or the page goes away.
+   or the page goes away. The [API](#api-for-other-programs) is off unless you start it, and needs a token of its own.
 6. **Careful code handling.** The code is printed only on the local console. The viewer's *Remember the code on this device* is off by
    default, and a `#code=` / `?code=` in the viewer's address is removed as soon as it has been read.
 
@@ -902,7 +1001,9 @@ standard WebRTC `RTCIceServer` objects:
   [your own PeerJS server](#custom-peerjs-server).
 * **Trust your viewer copy.** Host `viewer.html` yourself on HTTPS (see above). The PeerJS library is loaded with
   Subresource Integrity, so a tampered CDN copy is refused. `--lan-viewer` pages are plain HTTP: trusted networks only.
-* **Limit what viewers can do.** Viewers can do anything you could do with a mouse and keyboard. Use `--view-only` or
+* **Limit what viewers can do.** Viewers can do anything you could do with a mouse and keyboard. With a virtual microphone
+  set up, programs on your computer also hear a viewer who switches the microphone on; untick **Allow microphones of
+  viewers** if you don't want that (the box is ticked again each time the broadcaster page starts). Use `--view-only` or
   untick **Allow viewers to control this computer** for presentations, turn control off per viewer, and kick anyone unexpected.
   Kicking is not a ban: anyone who still has the code can come back. The broadcaster page refuses the kicked viewer
   page for 10 minutes, and turning control off for a viewer stays in effect when that viewer page reconnects by
@@ -934,6 +1035,9 @@ standard WebRTC `RTCIceServer` objects:
 | `--max-viewers N` | `3` | Maximum simultaneous viewers, 1-10. Extra viewers are refused as "full". |
 | `--view-only` | off | Stream only; viewer input is never forwarded. |
 | `--no-gamepad` | off | Disable controller passthrough (virtual Xbox controllers). |
+| `--controller-token` | | macOS: ask for the token of the app OpenJoystickDriver ([virtual controllers](#controllers-in-games)), save it and exit. An empty entry deletes it. |
+| `--no-virtual-mic` | off | Linux: don't create the *RemoteDroid Microphone* ([microphones of viewers](#microphone-setup-on-the-broadcasters-computer)). |
+| `--api` | off | Let other programs on this computer ask for the status and switch things (see [API for other programs](#api-for-other-programs)). |
 | `--allow-sleep` | off | Don't keep the computer and its screen awake while `host.py` runs (see [Sleep and wake](#sleep-and-wake)). The keep-awake box on the broadcaster page changes it while `host.py` runs. |
 | `--backend B` | `auto` | Input backend: `auto` \| `windows` \| `macos` \| `x11` \| `uinput` \| `null` \| `recording`. `null` discards input; `recording` writes it to a file instead of injecting it (testing). |
 | `--record-file PATH` | none | Output file (JSON Lines) for `--backend recording`. |
@@ -951,6 +1055,18 @@ standard WebRTC `RTCIceServer` objects:
 Accessibility permission, or Wayland/uinput guidance). Its `Sleep:` line says whether it keeps the computer and its
 screen awake. On a Mac that runs on battery and is kept awake, a `Battery:` line asks you to plug it in. For tools, it
 also prints two machine-readable lines: `RD_HOST_URL=…` and `RD_READY`.
+
+## API for other programs
+
+With `python3 host/host.py --api`, scripts and other programs on the broadcaster's computer can ask who is connected and with
+which devices, and use the switches of the broadcaster page: allow or stop control, microphones and controllers, disconnect a
+viewer, stop sharing. It is plain HTTP with JSON on `127.0.0.1` and needs a token that `host.py` saves for you:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47800/api/v1/status
+```
+
+[docs/API.md](docs/API.md) has all requests and answers, with examples for the terminal, PowerShell and Python.
 
 ## Troubleshooting
 
@@ -975,6 +1091,11 @@ also prints two machine-readable lines: `RD_HOST_URL=…` and `RD_READY`.
 | Picture but no control | Check **Allow viewers to control this computer** and the per-viewer control switch on the broadcaster page, and that `--view-only` isn't set. On macOS, grant Accessibility (see [macOS](#macos)). On Windows, admin apps need `host.py` run as administrator. On Wayland, set up uinput. `host.py`'s console tells you if its input backend isn't working. |
 | The viewer shows only one of the broadcaster's monitors | On the broadcaster page, click **Add another monitor** and pick the other one. Then choose it in the viewer with **Monitors** in the toolbar. See [Several monitors](#several-monitors). |
 | Clicks land in the wrong place | Share an **entire screen**, not a window or tab. With several monitors, choose the right one on the broadcaster page: below the monitor's name, or under **Control screen** when only one is shared (two monitors of the same size can't always be told apart, see [Several monitors](#several-monitors)). |
+| The remote computer doesn't hear your microphone | Open **Devices** in the viewer: the text below **Use it on the remote computer** says what is missing. Is the red **Microphone on** visible at the top right? Then your voice arrives: choose the microphone that the menu names in the program there (Discord, Zoom, …). See [Bluetooth and other devices](#bluetooth-and-other-devices). |
+| Broadcaster page: "there is none yet" although BlackHole or VB-CABLE is installed | Restart the computer. On a Mac, if BlackHole is still missing in the sound settings after that: `sudo xattr -cr /Library/Audio/Plug-Ins/HAL/BlackHole2ch.driver && sudo killall coreaudiod` (it interrupts all sound for a moment). |
+| Viewers hear themselves | The text below **Allow microphones of viewers** on the broadcaster page says why. Usually the virtual cable is that computer's own sound output (choose its speakers or headphones in its sound settings), or their voices are played on its speakers while it shares its sound. |
+| No sound on the Windows PC since VB-CABLE was installed | Windows made the cable the default output. Choose your speakers in Settings → System → Sound. |
+| The sound got worse when you switched the microphone on | A Bluetooth headset does that while its own microphone is in use. Choose another microphone in **Devices**. |
 | No sound | Windows: tick Share system audio in the picker. macOS / Linux: see the per-OS sections. iPhone/iPad: tap **Tap to enable sound**. Check the broadcaster page's audio source isn't *none*. |
 | Lags badly and turns blurry while you move windows or scroll, although still screens look fine | Work through [Laggy or blurry when moving windows](#laggy-or-blurry-when-moving-windows). In short: update RemoteDroid on the broadcaster and restart `host.py`: the broadcaster now gives the video a [fast start](#moving-windows-after-a-still-screen) (viewer pages you host keep working). If it still happens, read the hint under the viewer's [stats overlay](#stats-overlay) or under the viewer in the broadcaster's [Viewers list](#broadcaster-stats). A **relay (TURN) server**: see [Same network, but `relay`](#same-network-but-relay). **Encoder can't keep up**: lower the resolution or frame rate, keep Content on *Motion*, and turn on graphics acceleration in Chrome/Edge. **Software encoder with Detail/Text**: set Content to *Motion*. **The network only carries about … Mbit/s**: use 5 GHz Wi-Fi or Ethernet, or pick a lower Quality preset. |
 | `host.py` opens a second Chrome or Edge without your bookmarks | That is on purpose: the [low-delay window](#the-low-delay-window). `--normal-browser` uses your usual window. |
@@ -984,8 +1105,9 @@ also prints two machine-readable lines: `RD_HOST_URL=…` and `RD_READY`.
 | The *Gaming* preset says 60 fps on a 120 Hz screen | The viewer measures its screen about a second after the page opens, while the page is visible. Use Chrome or Edge with Energy Saver and battery saver off, then reload the page. Safari usually limits pages to 60 Hz. |
 | Broadcaster log: "The browser still captures this screen at 60 fps, not 120" | Click **Stop sharing**, then **Start sharing**, while the Gaming viewer stays connected. A broadcaster screen that runs at 60 Hz never gives more than 60 fps. |
 | Wrong characters when typing | Keys are sent by physical position and the broadcaster's layout applies. Use the soft keyboard or **Paste text** to send exact text. |
+| The controller no longer moves the mouse | It is a controller for games on the remote computer now. **Devices** → *Moves the mouse there* changes that, and is remembered. |
 | Controller does nothing | Press a button after the page has loaded. On a plain-HTTP viewer (e.g. `--lan-viewer`), Firefox hides controllers. On Xbox, go fullscreen. |
-| Passthrough refused | The broadcaster lacks virtual-controller support: Windows needs vgamepad + ViGEmBus, Linux needs `/dev/uinput` access, and macOS can't. **Allow gamepads** must be ticked, and `--no-gamepad` must not be set. |
+| Passthrough refused | The broadcaster lacks virtual-controller support: Windows needs vgamepad + ViGEmBus, Linux needs `/dev/uinput` access, and a Mac needs the app OpenJoystickDriver, open and with a token (see [Controllers in games](#controllers-in-games)). The broadcaster page says below **Allow gamepads** what is missing. **Allow gamepads** must be ticked, and `--no-gamepad` must not be set. |
 | Keys seem stuck on the remote PC | Click into the viewer and press and release the key, or switch away and back: the viewer releases everything when it loses focus. Disconnecting also releases everything. |
 | Nothing at all on a phone that opened the file from storage | Host `viewer.html` on HTTPS (see [Quick start: viewer](#quick-start-viewer)). |
 
@@ -1026,8 +1148,10 @@ host/
   rdworker.py                input worker thread: the one thread that injects input
   rdproto.py                 code helpers, input-event validation, constants
   rdpower.py                 keeps the computer and its screen awake while host.py runs, turns a sleeping screen on
+  rdmic.py                   the virtual microphone on Linux, also usable by itself
+  rdapi.py                   the API for other programs on this computer (--api)
   rdinput/                   OS input injection: windows.py, macos.py, linux.py (X11),
-                             uinput.py, gamepad.py (virtual Xbox controllers), keymap.py
+                             uinput.py, gamepad.py and ojd.py (virtual Xbox controllers), keymap.py
   start-host.bat             Windows launcher
   start-host.command         macOS launcher (double-click)
   start-host.sh              Linux launcher

@@ -124,8 +124,9 @@ details[open] summary::before { transform: rotate(90deg); }
   font-weight: 700; font-size: 17px; display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
   box-shadow: 0 10px 30px rgba(0,0,0,.5);
 }
-#badges { position: absolute; top: calc(var(--sat) + 36px); right: calc(var(--sar) + 8px); z-index: 18; display: flex; gap: 6px; pointer-events: none; }
+#badges { position: absolute; top: calc(var(--sat) + 72px); right: calc(var(--sar) + 8px); z-index: 18; display: flex; gap: 6px; pointer-events: none; }
 .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255,182,72,.16); color: var(--warn); border: 1px solid rgba(255,182,72,.5); }
+.badge.live { background: #c62828; color: #fff; border-color: #ff8a80; }
 #stats {
   position: absolute; top: calc(var(--sat) + 8px); left: calc(var(--sal) + 8px); z-index: 18; margin: 0;
   padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.7); color: #d4e5ff; pointer-events: none;
@@ -168,8 +169,19 @@ details[open] summary::before { transform: rotate(90deg); }
   position: absolute; z-index: 32; background: rgba(16,23,33,.97); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: 0 12px 36px rgba(0,0,0,.55); padding: 8px;
 }
-.menu { top: calc(var(--sat) + 76px); left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 4px; }
+.menu {
+  top: calc(var(--sat) + 76px); left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 4px;
+  max-height: calc(100% - var(--sat) - var(--sab) - 84px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+}
+.menu > * { flex: 0 0 auto; }
+#devices-menu { width: min(400px, calc(100% - 16px)); }
 .menu .qopt { justify-content: flex-start; text-align: left; min-height: 48px; border: 0; background: transparent; }
+.menu .qopt.ticked { min-height: 42px; }
+.menu .menu-head { margin: 8px 10px 2px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.menu .menu-head:first-child { margin-top: 4px; }
+.menu .tick { flex: 0 0 auto; width: 20px; height: 20px; border: 2px solid var(--muted); border-radius: 5px; }
+.menu .round .tick { border-radius: 50%; }
+.menu [aria-checked="true"] > .tick { border-color: var(--accent-hi); background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 .menu .qopt[aria-checked="true"] { background: rgba(77,141,255,.22); }
 .menu .qopt small { color: var(--muted); font-weight: 400; }
 .menu .menu-note { margin: 4px 10px 6px; color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -224,6 +236,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <symbol id="i-game" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r=".6"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4.5" height="6.5" rx="1.6"/><rect x="17" y="13" width="4.5" height="6.5" rx="1.6"/><path d="M19.2 19.5c0 1.5-2 2.5-5.2 2.5"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
   </defs>
 </svg>
@@ -267,7 +280,7 @@ details[open] summary::before { transform: rotate(90deg); }
         <li>In a session, hold <b>L3 + R3</b> (press both sticks in) for 1&nbsp;second to open the <b>controller menu</b>: keyboard, Tab, Alt+Tab, Win/Cmd, Escape, Enter, monitor, quality, stats, fullscreen, disconnect and the gamepad mode.</li>
         <li>Mouse mode: <b>left stick</b> moves the pointer (hold <b>LT</b> for precision), <b>right stick</b> scrolls, <b>A</b> or <b>RT</b> left click (hold to drag), <b>B</b> right click, <b>X</b> Backspace, <b>Y</b> on-screen keyboard, <b>LB</b> Escape, <b>RB</b> Enter, <b>D-pad</b> arrow keys, <b>L3</b> tap middle click, <b>R3</b> tap Win/Cmd.</li>
         <li><b>View</b> = Tab and <b>Menu</b> = Alt+Tab only where the browser passes them on (Xbox keeps them for itself: use the controller menu).</li>
-        <li>Passthrough mode (if the broadcaster allows it): the controller becomes an Xbox controller on the remote computer.</li>
+        <li>Passthrough mode: the controller becomes an Xbox controller on the remote computer. It is used by itself where the remote computer can do that; <b>Devices</b> or <b>Pad</b> in the toolbar switches to mouse mode.</li>
       </ul>
     </details>
     <p id="ios-hint" class="hint" hidden>Tip: for fullscreen on iPhone, tap Share &rarr; Add to Home Screen and open RemoteDroid from there.</p>
@@ -286,7 +299,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="overlay-cancel" class="btn" type="button" hidden>Cancel</button>
   </div>
   <button id="media-unlock" class="unlock" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span id="media-unlock-text">Tap to enable sound</span></button>
-  <div id="badges"><span id="badge-viewonly" class="badge" hidden>View only</span></div>
+  <div id="badges"><span id="badge-mic" class="badge live" hidden>Microphone on</span><span id="badge-viewonly" class="badge" hidden>View only</span></div>
   <pre id="stats" hidden></pre>
   <button id="tb-handle" type="button" aria-label="Show toolbar" title="Show toolbar"><svg class="icon" aria-hidden="true"><use href="#i-chev"/></svg></button>
   <div id="toolbar" class="tb-hidden" role="toolbar" aria-label="Remote session controls">
@@ -303,12 +316,14 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="tb-stats" class="tb" type="button" aria-pressed="false" title="Connection statistics"><svg class="icon" aria-hidden="true"><use href="#i-stats"/></svg><span class="tl">Stats</span></button>
     <button id="tb-mute" class="tb" type="button" aria-pressed="false" title="Mute / unmute"><svg class="icon" aria-hidden="true"><use id="tb-mute-icon" href="#i-vol"/></svg><span class="tl" id="tb-mute-v">Sound</span></button>
     <div class="vol" id="tb-volume-wrap"><input id="tb-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
+    <button id="tb-devices" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Your headphones, microphone and controllers"><svg class="icon" aria-hidden="true"><use href="#i-headset"/></svg><span class="tl">Devices</span></button>
     <button id="tb-fullscreen" class="tb" type="button" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-fs"/></svg><span class="tl">Fullscreen</span></button>
     <div class="tb-sep" aria-hidden="true"></div>
     <button id="disconnect" class="tb danger" type="button" title="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="tl">Disconnect</span></button>
   </div>
   <div id="quality-menu" class="panel menu" role="menu" aria-label="Video quality" hidden></div>
   <div id="screen-menu" class="panel menu" role="menu" aria-label="Monitors" hidden></div>
+  <div id="devices-menu" class="panel menu" role="menu" aria-label="Devices" hidden></div>
   <div id="keysbar" class="panel" role="toolbar" aria-label="Special keys" hidden></div>
   <div id="paste-dialog" class="panel" role="dialog" aria-label="Paste text" hidden>
     <label for="paste-text">Text to type on the remote computer</label>
@@ -1689,10 +1704,11 @@ details[open] summary::before { transform: rotate(90deg); }
   var SIG_CANDIDATE_RE = /^candidate:[\x20-\x7e]{1,1000}$/;
   var SIG_TOKEN_RE = /^[\x21-\x7e]{1,256}$/;
 
-  // {t:'sig', type, payload}: one PeerJS signaling message of an rt, video or audio connection (directSignaling below).
-  // The broadcaster places the media calls and the viewer opens rt, so an OFFER or ANSWER is valid in one direction
-  // only. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no 'originator', no other serialization).
-  // What the SDP says is not judged here: the pages check its DTLS fingerprint however it travelled (SPEC section 3).
+  // {t:'sig', type, payload}: one PeerJS signaling message of an rt or media connection (directSignaling below). The
+  // viewer opens rt. A media call is placed by the side that sends the media: video and audio by the broadcaster, a
+  // microphone (SPEC section 18) by the viewer. PeerJS gets the rebuilt payload: nothing but these fields (e.g. no
+  // 'originator', no other serialization). What the SDP says is not judged here: the pages check its DTLS fingerprint
+  // however it travelled (SPEC section 3).
   function sigMessage(m, fromHost) {
     var p = m.payload;
     if (!isObj(p) || (p.type !== 'data' && p.type !== 'media')) return null;
@@ -1700,7 +1716,7 @@ details[open] summary::before { transform: rotate(90deg); }
     var media = p.type === 'media', r;
     if (m.type === 'OFFER' || m.type === 'ANSWER') {
       var offer = m.type === 'OFFER', d = p.sdp;
-      if (offer !== (media === fromHost)) return null;
+      if (!media && offer === fromHost) return null;
       if (!isObj(d) || d.type !== (offer ? 'offer' : 'answer') || typeof d.sdp !== 'string' ||
           d.sdp.length > MAX_MSG_BYTES || !SIG_SDP_RE.test(d.sdp)) return null;
       r = { sdp: { type: d.type, sdp: d.sdp }, type: p.type, connectionId: p.connectionId };
@@ -1708,7 +1724,7 @@ details[open] summary::before { transform: rotate(90deg); }
         var md = p.metadata;
         if (!isObj(md) || md.rd !== 1) return null;
         if (media) {
-          if (md.kind !== 'video' && md.kind !== 'audio') return null;
+          if (fromHost ? md.kind !== 'video' && md.kind !== 'audio' : md.kind !== 'mic') return null;
           r.metadata = { rd: 1, kind: md.kind };
         } else {
           if (md.ch !== 'rt' || p.serialization !== 'json' || typeof p.label !== 'string' || !SIG_TOKEN_RE.test(p.label)) return null;
@@ -1901,6 +1917,7 @@ details[open] summary::before { transform: rotate(90deg); }
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };
+  var MIC_REASONS = { off: true, device: true };
 
   function oneOf(v, set, fallback) {
     return (typeof v === 'string' && has(set, v)) ? v : fallback;
@@ -1970,6 +1987,13 @@ details[open] summary::before { transform: rotate(90deg); }
         wake: m.wake === true
       };
     },
+    // This viewer's microphone (SPEC section 18). ok: it may send it now; else why not: 'off' = not allowed, 'device' =
+    // that computer has no virtual microphone, '' = anything else. name: what other programs there call it ('' = it is
+    // none of theirs, people at that computer hear it).
+    mic: function (m) {
+      var ok = m.ok === true;
+      return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -2018,8 +2042,8 @@ details[open] summary::before { transform: rotate(90deg); }
   var SIG_MAX_BYTES = 16299;  // PeerJS drops JSON data-channel messages of 16300 bytes and more
   var SIG_ROUTES_MAX = 256;   // connection ids whose route is remembered (oldest forgotten first)
 
-  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt, video and audio
-  // connections can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
+  // Once a viewer is authenticated, PeerJS's own OFFER / ANSWER / CANDIDATE messages of its rt and media connections
+  // can go over its ctl channel (peer to peer, encrypted, authenticated) instead of the signaling server:
   // two server round trips less per connection, and none of them needs the server any more.
   //   peer: a PeerJS 1.5.5 Peer (wraps send() of its one Socket object, which it also keeps across a reconnect);
   //   fromHost: this page is the broadcaster;
@@ -2224,6 +2248,43 @@ details[open] summary::before { transform: rotate(90deg); }
   }
 
   // ---------------------------------------------------------------------------------------------
+  // ===========================================================================================
+  // Audio devices (SPEC section 18)
+  // ===========================================================================================
+  // Chrome and Edge add to the name of an audio device how it is connected ('Beats Studio (Bluetooth)', 'BlackHole 2ch
+  // (Virtual)', 'Headset (046d:0a9c)') and list the system's default device once more ('Default - Beats Studio
+  // (Bluetooth)'). -> {name: what other programs call it, bluetooth: it says so (false: it may still be)}
+  function audioDevice(label) {
+    var t = cleanText(label, 200).replace(/^(?:Default|Communications) - /, '');
+    var m = /^(.*\S) \((?:(Bluetooth(?: LE)?)|Virtual|Aggregate|Built-in|HDMI|USB|DisplayPort|AirPlay|AVB|Thunderbolt|PCI|FireWire|Continuity[^()]*|[0-9a-f]{4}:[0-9a-f]{4})\)$/i.exec(t);
+    return { name: m ? m[1] : t, bluetooth: !!(m && m[2]) };
+  }
+
+  // The outputs that are virtual audio cables: what is played into one comes out of a microphone that every program can
+  // choose. The best kind first. (Not those of Teams and Zoom, they only look like it: the one of Teams drops sound.)
+  var CABLES = [
+    /^RemoteDroid Mic Feed$/, // made by host.py on Linux
+    /^BlackHole ?\d+ ?ch\b/i,
+    /^(?:Hi-?Fi )?CABLE(?:-[A-D])? Input \(VB-Audio /i,
+    /^(?:VB-Cable(?: [A-D])?|Loopback Audio(?: \d+)?|Soundflower \(\d+ch\))$/i,
+    / \((?:Steam Streaming Microphone|Virtual Audio Cable)\)$/i,
+    /^Voicemeeter(?: AUX| VAIO3)? Input \(VB-Audio /i
+  ];
+  // The label of an output; inputs: the audioinput entries of enumerateDevices(). null = it is no such cable, else
+  // {rank: 0 = the best kind, name: what other programs call its microphone, id: the deviceId of that, '' = not listed}
+  function audioCable(label, inputs) {
+    var name = audioDevice(label).name, rank = 0, mic = null;
+    while (rank < CABLES.length && !CABLES[rank].test(name)) rank++;
+    if (rank === CABLES.length) return null;
+    // On macOS both ends have one name; on Windows only the text in brackets is the same in every language.
+    var end = rank === 0 ? 'RemoteDroid Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
+    inputs.forEach(function (d) {
+      var n = audioDevice(d.label).name;
+      if (n === end || (!mic && driver && n.slice(-driver[0].length) === driver[0])) mic = d;
+    });
+    return { rank: rank, name: mic ? audioDevice(mic.label).name : end, id: mic ? mic.deviceId : '' };
+  }
+
   return {
     VERSION: VERSION,
     PROTO: PROTO,
@@ -2286,6 +2347,8 @@ details[open] summary::before { transform: rotate(90deg); }
     screenSource: screenSource,
     matchScreens: matchScreens,
     videoVerdict: videoVerdict,
+    audioDevice: audioDevice,
+    audioCable: audioCable,
     cleanText: cleanText,
     clamp: clamp,
     isNum: isNum,
@@ -5693,6 +5756,8 @@ details[open] summary::before { transform: rotate(90deg); }
   var HSTATS_FRESH_MS = 3500;      // stats overlay: broadcaster encoder stats (hstats, ~1/s) older than this are not shown
   var SCREEN_HOLD_MS = 500;        // no clicks for this long after the picture changed to another monitor by itself
   var NOTE_HOLD_MS = 4000;         // stats overlay: a diagnosis note stays this long after its cause was last seen
+  var MIC_CONNECT_MS = 20000;      // the call that carries the microphone must be up within this (SPEC 18)
+  var MIC_RETRY_MS = [1000, 3000, 10000]; // pauses before it is placed again, the last one from then on
   var PASTE_MAX = 16000;
   var NAME_MAX = 32;
   var QUALITY = {
@@ -5746,10 +5811,10 @@ details[open] summary::before { transform: rotate(90deg); }
 
   var ids = ['connect-screen', 'connect-form', 'code', 'code-hint', 'name', 'remember', 'link-notice', 'connect', 'cancel', 'status', 'error',
     'advanced', 'pad-help', 'settings-server', 'settings-key', 'settings-ice', 'settings-reset', 'ios-hint', 'viewer', 'stage', 'video', 'audio',
-    'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-viewonly', 'stats',
+    'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-mic', 'badge-viewonly', 'stats',
     'tb-handle', 'toolbar', 'tb-keyboard', 'tb-keys', 'tb-mouse', 'tb-mouse-v', 'tb-touch', 'tb-touch-v', 'tb-gamepad', 'tb-gamepad-v',
-    'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-fullscreen',
-    'disconnect', 'quality-menu', 'screen-menu', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
+    'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-devices', 'tb-fullscreen',
+    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
   var el = {};
   ids.forEach(function (id) { el[id] = $(id); });
 
@@ -5785,6 +5850,7 @@ details[open] summary::before { transform: rotate(90deg); }
     equal: function (a, b) { return RDC.safeEqual(a, b) === true; },
     // Promise<{local, remote}> (both canonical, non-null) or rejection (closed / no usable fingerprint / timeout)
     fingerprints: function (pc) { return RDC.waitForFingerprints(pc, FP_WAIT_MS); },
+    audioDevice: function (label) { return RDC.audioDevice(label); },
     fpMatch: function (a, b) { try { return RDC.fingerprintsMatch(a, b) === true; } catch (e) { return false; } },
     tuneOpus: function (sdp) {
       try { var r = RDC.sdpTuneOpus(sdp); return (typeof r === 'string' && r) ? r : sdp; } catch (e) { return sdp; }
@@ -5811,6 +5877,7 @@ details[open] summary::before { transform: rotate(90deg); }
 
   // ---------------------------------------------------------------- settings (localStorage, try/catch)
   function str(v, max) { return typeof v === 'string' ? cutStr(v, max) : ''; }
+  function savedDevice(v) { return isObj(v) && typeof v.id === 'string' && v.id ? { id: str(v.id, 256), name: str(v.name, 200) } : null; }
   function loadSettings() {
     var o = null;
     try { o = JSON.parse(W.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { o = null; }
@@ -5821,7 +5888,11 @@ details[open] summary::before { transform: rotate(90deg); }
       remember: remember, code: remember ? str(o.code, 128) : '',
       quality: (typeof o.quality === 'string' && hasOwn(QUALITY, o.quality)) ? o.quality : 'host',
       volume: (isFiniteNum(o.volume) && o.volume >= 0 && o.volume <= 1) ? o.volume : 1,
-      muted: o.muted === true, stats: o.stats === true
+      muted: o.muted === true, stats: o.stats === true,
+      // Devices (SPEC 18). micAuto: the microphone is switched on by itself; micHinted: this browser has said once that it can
+      // be used; mic / out: the chosen ones {id, name}, null = the system's default; pad: the controller mode the user chose,
+      // '' = automatic.
+      micAuto: o.micAuto === true, micHinted: o.micHinted === true, mic: savedDevice(o.mic), out: savedDevice(o.out), pad: o.pad === 'pad' || o.pad === 'mouse' ? o.pad : ''
     };
   }
   var settings = loadSettings();
@@ -5839,7 +5910,8 @@ details[open] summary::before { transform: rotate(90deg); }
     peerFp: null, localFp: null,  // verified DTLS fingerprints of the broadcaster / this page (SPEC 3, 12)
     directSig: false,             // this session's connections are set up over its ctl channel (SPEC 16.2)
     power: null,                  // last power message of this session {display, locked, wake}, null = none (SPEC 15)
-    screens: null                 // last screens message of this session {list, cur, more}, null = none (SPEC 17)
+    screens: null,                // last screens message of this session {list, cur, more}, null = none (SPEC 17)
+    mic: null                     // last mic message of this session {ok, why, name}, null = none (SPEC 18)
   };
   // ONE DTLS certificate for every RTCPeerConnection of this page (SPEC 3), made at page load. Renewed only when
   // it is about to expire (browsers limit certificates to ~30 days): see currentCert().
@@ -5900,6 +5972,15 @@ details[open] summary::before { transform: rotate(90deg); }
         power: S.power ? { display: S.power.display, locked: S.power.locked, wake: S.power.wake } : null,
         screens: S.screens ? JSON.parse(JSON.stringify(S.screens)) : null,
         waiting: !!(recon && recon.waiting)
+      };
+    },
+    // Devices (SPEC 18). mic: on = the user's wish, open = the microphone is open, live = the broadcaster gets it, host = its
+    // last mic message; sink = the output that plays the sound ('' = the system's default); pads = the controllers here.
+    devices: function () {
+      return {
+        mic: { on: mic.on, open: !!mic.track, live: micLive(), label: mic.track ? mic.track.label : '', host: S.mic ? JSON.parse(JSON.stringify(S.mic)) : null },
+        sink: el.audio.sinkId || '', named: devices.named, inputs: devices.inputs.length, outputs: devices.outputs.length,
+        pads: connectedPads(), pad: settings.pad
       };
     },
     // Stats overlay diagnostics: statReq = last statreq{on} sent this session (null = none), hstats = the last
@@ -6168,6 +6249,7 @@ details[open] summary::before { transform: rotate(90deg); }
     el['overlay-cancel'].hidden = !cancel;
     el['badge-viewonly'].hidden = !(p === 'connected' && (!S.control || !controller));
     el['badge-viewonly'].title = (S.control && !controller) ? 'Input is unavailable in this viewer build' : 'The broadcaster has not given you control';
+    el['badge-mic'].hidden = !micLive();
     renderUnlock();
     renderToolbar();
   }
@@ -6197,6 +6279,7 @@ details[open] summary::before { transform: rotate(90deg); }
     el['tb-screen'].setAttribute('aria-pressed', el['screen-menu'].hidden ? 'false' : 'true');
     el['tb-quality'].setAttribute('aria-pressed', el['quality-menu'].hidden ? 'false' : 'true');
     el['tb-stats'].setAttribute('aria-pressed', settings.stats ? 'true' : 'false');
+    el['tb-devices'].setAttribute('aria-pressed', !el['devices-menu'].hidden || mic.on ? 'true' : 'false');
     el['tb-mute'].setAttribute('aria-pressed', settings.muted ? 'true' : 'false');
     el['tb-mute-icon'].setAttribute('href', settings.muted ? '#i-mute' : '#i-vol');
     el['tb-mute-v'].textContent = settings.muted ? 'Muted' : 'Sound';
@@ -6310,6 +6393,7 @@ details[open] summary::before { transform: rotate(90deg); }
     if (po.error) { fail(po.error); try { el.advanced.open = true; } catch (e) { /* ignore */ } return; }
     target = { norm: n.norm, peerOptions: po.opts, sig: po.sig, name: sanitizeName(el.name.value), mixed: po.mixed,
       fromLink: linkCodeNorm !== null && n.norm === linkCodeNorm };
+    mic.on = settings.micAuto && micSupported() && ownCode(); // by itself: only here, never in the middle of a session
     settings.name = el.name.value.slice(0, NAME_MAX);
     saveSettings();
     if (keyCache && keyCache.norm !== n.norm) keyCache = null;
@@ -6350,6 +6434,7 @@ details[open] summary::before { transform: rotate(90deg); }
       screenAsked: [],        // the ones this page asked for and that the broadcaster has not confirmed yet
       screenTimer: null,      // gives up on them
       screenHold: 0,          // until then pointer input is held back: the picture changed under the user's hand
+      micCall: null, micTimer: null, micTries: 0,  // the call that carries the microphone (callMic), and its next try
       frames: null, moving: false, // video frames shown so far (looked at every second); the picture is moving
       note: null              // stats overlay diagnosis being shown: {code, text, at}
     };
@@ -6570,6 +6655,7 @@ details[open] summary::before { transform: rotate(90deg); }
     else if (msg.t === 'hstats') onHostStats(s, msg);
     else if (msg.t === 'power') onPower(s, msg);
     else if (msg.t === 'screens') onScreens(s, msg);
+    else if (msg.t === 'mic') onMicMsg(s, msg);
     else if (msg.t === 'sig') { if (s.sig && s.sigRate(now())) s.direct.receive(s.keys.peerId, msg); } // too many: dropped
     // unknown types are ignored
   }
@@ -6640,7 +6726,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.gamepadAllowed = S.features.gamepad;
     S.streaming = false; S.audioOn = false; S.hostW = 0; S.hostH = 0;
     S.error = null;
-    var wasRecon = !!recon;
+    var wasRecon = !!recon, micEnded = wasRecon && recon.micEnded;
     clearRecon();
     acquireWakeLock(); // let go while waiting for a sleeping computer
     // A code that came in a link replaces the remembered one only if the user ticked "remember" on this visit.
@@ -6661,6 +6747,7 @@ details[open] summary::before { transform: rotate(90deg); }
     openRt(s);
     createController();
     syncGameMouse(false); // Game mode lasts through a reconnect: the next click on the video captures the mouse again
+    refreshDevices();     // without a question: the browser gives names only if it was allowed before
     render();
     showToolbar(4000);
     // calls that arrived while we were finishing authentication
@@ -6670,6 +6757,7 @@ details[open] summary::before { transform: rotate(90deg); }
       if (c) answerCall(s, c, kind);
     });
     toast((wasRecon ? 'Reconnected to ' : 'Connected to ') + S.hostName);
+    if (micEnded) toast('Your microphone was switched off while the connection was gone.', 8000);
     pingTick(s);
     syncStatReq(s); // stats overlay on: ask this broadcaster for its encoder stats (again after every reconnect)
   }
@@ -6749,9 +6837,8 @@ details[open] summary::before { transform: rotate(90deg); }
       toast('The broadcaster gave you control.');
     }
     if (!wasControl && S.control) syncGameMouse(false);
-    if (controller && !gamepadAvailable()) {
-      try { if (controller.getModes().gamepadMode === 'pad') controller.setGamepadMode('mouse'); } catch (e) { /* ignore */ }
-    }
+    syncPadMode();
+    if (!el['devices-menu'].hidden) buildDevicesMenu();
     if (!S.streaming && wasStreaming) {
       // The broadcaster closes its calls itself. Only if a call from before the stop is still around a few
       // seconds later (close not propagated) drop it here; calls that arrive later are never touched.
@@ -6982,6 +7069,9 @@ details[open] summary::before { transform: rotate(90deg); }
     if (!recon.waiting && elapsed >= RETRY_WINDOW_MS) {
       recon.waiting = true;
       releaseWakeLock(); // this device may go to sleep itself; it tries again as soon as the page is visible again
+      recon.micEnded = mic.on; // nobody expects the microphone to be on again when the broadcaster is back hours later
+      mic.on = false;
+      closeMic();
     }
     var delay = recon.waiting ? WAIT_RETRY_MS
       : recon.step < RETRY_STEPS_MS.length ? RETRY_STEPS_MS[recon.step] : RETRY_MAX_MS;
@@ -6992,6 +7082,7 @@ details[open] summary::before { transform: rotate(90deg); }
     recon.step++;
     S.phase = 'reconnecting';
     S.authed = false;
+    devicesChanged();
     var secs = Math.max(1, Math.round(delay / 1000));
     if (recon.waiting) setStatus(waitingText());
     else if (recon.closing) {
@@ -7016,6 +7107,8 @@ details[open] summary::before { transform: rotate(90deg); }
     S.phase = phase;
     hidePanels();
     releaseWakeLock();
+    mic.on = false;
+    closeMic();
     exitPointerLock();
     leaveGame('end');
     if (phase === 'error') warn('error:', message);
@@ -7042,6 +7135,8 @@ details[open] summary::before { transform: rotate(90deg); }
     s.pcListeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2]); } catch (e) { /* ignore */ } });
     s.pcListeners = [];
     [s.rt, s.ctl, s.calls.video, s.calls.audio, s.checking.video, s.checking.audio, s.pending.video, s.pending.audio].forEach(safeClose);
+    if (s.micCall) safeClose(s.micCall.call);
+    s.micCall = null;
     s.rt = s.ctl = s.rtOk = null;
     s.calls = { video: null, audio: null };
     s.checking = { video: null, audio: null };
@@ -7056,7 +7151,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.authed = false; S.control = false; S.streaming = false; S.audioOn = false; S.viewerId = null;
     S.inputRtt = null; S.hostW = 0; S.hostH = 0;
     S.peerFp = null; S.localFp = null; S.directSig = false;
-    S.power = null; S.screens = null;
+    S.power = null; S.screens = null; S.mic = null;
   }
 
   function safeClose(c) {
@@ -7488,6 +7583,411 @@ details[open] summary::before { transform: rotate(90deg); }
     menu.appendChild(note);
   }
 
+  // ---------------------------------------------------------------- devices (SPEC 18)
+  // What is connected to this device, with Bluetooth or a cable, and is used on the remote computer: a microphone (sent in
+  // a media call that this page places), the device that plays the remote sound, and game controllers. Keyboards and mice
+  // need nothing: the system hands their keys and movements to this page, whatever they are connected with.
+  var mic = {
+    on: false,                                // the user's wish; lasts through reconnects, but not through hours without one
+    track: null, opening: false, seq: 0,      // the open microphone (null: none), or it is being opened
+    key: ''                                   // which one that is (wantedMic)
+  };
+  var devices = { inputs: [], outputs: [], named: false };  // as of the last refreshDevices(); named: the browser tells names
+  var padSyncing = false, padHinted = false;
+
+  // Anybody can make a link with a code in it, and must not get this microphone with it: only a code that was typed, or that
+  // is remembered here, is the user's own choice.
+  function ownCode() { return !target.fromLink || target.norm === C.normalize(settings.code).norm; }
+  function micSupported() { return !!(N.mediaDevices && typeof N.mediaDevices.getUserMedia === 'function'); }
+  function micLive() {
+    var c = sess ? sess.micCall : null;
+    return !!(c && c.up && c.track && mic.track === c.track);
+  }
+  // The device the user chose, also if the browser has given it a new id since then.
+  function findDevice(list, want) {
+    if (!want) return null;
+    return list.filter(function (d) { return d.deviceId === want.id; })[0] ||
+      list.filter(function (d) { return want.name && d.label === want.name; })[0] || null;
+  }
+  // The system's default device. Chrome and Edge list it once more, as 'default' with a label that ends with its own.
+  function systemDevice(list) {
+    var d = list.filter(function (x) { return x.deviceId === 'default'; })[0];
+    if (!d) return null;
+    return list.filter(function (x) { return x !== d && x.label && d.label.slice(-x.label.length) === x.label; })[0] || d;
+  }
+  function realDevices(list) { return list.filter(function (d) { return d.deviceId !== 'default'; }); }
+
+  function refreshDevices() {
+    if (!N.mediaDevices || typeof N.mediaDevices.enumerateDevices !== 'function') return Promise.resolve();
+    return N.mediaDevices.enumerateDevices().then(function (list) {
+      var of = function (kind) {
+        return list.filter(function (d) { return d.kind === kind && d.deviceId && d.deviceId !== 'communications'; });
+      };
+      devices.inputs = of('audioinput');
+      devices.outputs = of('audiooutput');
+      devices.named = devices.inputs.concat(devices.outputs).some(function (d) { return !!d.label; });
+      applySink();
+      syncMic();
+      devicesChanged();
+    }, function (e) { warn('enumerateDevices failed', errText(e)); });
+  }
+  function devicesChanged() {
+    if (!el['devices-menu'].hidden) buildDevicesMenu();
+    render();
+  }
+
+  // ----- microphone -----
+  function setMic(on) {
+    mic.on = on;
+    syncMic();
+    devicesChanged();
+  }
+  // The microphone that is to be used: {id, key}, id '' = the system's default; null = the chosen one is not connected.
+  // Without names (no permission yet) nobody can tell whether it is.
+  function wantedMic() {
+    var d = systemDevice(devices.inputs) || devices.inputs[0]; // Firefox and Safari have no such entry: the default comes first
+    if (!settings.mic) return { id: '', key: 'system:' + (d ? d.label : '') };
+    if (!devices.named) return { id: settings.mic.id, key: settings.mic.id };
+    d = findDevice(devices.inputs, settings.mic);
+    return d ? { id: d.deviceId, key: d.deviceId } : null;
+  }
+  // The microphone is open while the user wants it and the broadcaster takes it (and while a lost connection is being
+  // restored). Called whenever one of that changes, and after a device came or went: then the one that was waited for is
+  // opened, or the one the system uses by default now (who connects a headset wants to speak into that).
+  function syncMic() {
+    if (!mic.on || (S.mic && !S.mic.ok)) { closeMic(); return; }
+    if (!S.mic || mic.opening) return;
+    var want = wantedMic();
+    if (!want) { closeMic(); return; }
+    if (mic.track && mic.key === 'system:' && !want.id) mic.key = want.key; // opened before there were names
+    if (mic.track && mic.key === want.key) sendMic(sess); else openMic(want);
+  }
+  function openMic(want) {
+    var seq = ++mic.seq, audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (want.id) audio.deviceId = devices.named ? { exact: want.id } : { ideal: want.id };
+    mic.opening = true;
+    N.mediaDevices.getUserMedia({ audio: audio }).then(function (stream) {
+      var t = stream.getAudioTracks()[0];
+      if (seq !== mic.seq || !t) { stopTracks(stream); return; }
+      var old = mic.track;
+      mic.opening = false;
+      mic.track = t;
+      mic.key = want.key;
+      if (old) old.stop();
+      t.addEventListener('ended', function () { // disconnected, or the browser's permission was taken back
+        if (mic.track !== t) return;
+        closeMic();
+        refreshDevices().then(function () { // another one may take its place: say so, or the user thinks that nobody hears them
+          var d = mic.opening || mic.track ? findDevice(devices.inputs, settings.mic) || systemDevice(devices.inputs) || devices.inputs[0] : null;
+          toast('Your microphone was disconnected.' + (d ? ' \u201c' + (C.audioDevice(d.label).name || 'Another one') + '\u201d is used now.' : ''), 6000);
+        });
+      });
+      sendMic(sess);
+      refreshDevices(); // now the browser tells the names
+    }, function (e) {
+      if (seq !== mic.seq) return;
+      closeMic(); // also one that was open: it is not the wanted one any more
+      var name = e && e.name;
+      warn('microphone:', name, errText(e));
+      // Not connected: it stays on and is opened when it appears.
+      if (name !== 'NotFoundError' && name !== 'OverconstrainedError') {
+        mic.on = false;
+        toast(name !== 'NotAllowedError' && name !== 'SecurityError' ? 'The microphone could not be opened. Another program may be using it.'
+          : /system/i.test(errText(e)) ? 'This device does not allow the browser to use the microphone. Allow it in the system\u2019s privacy settings.'
+            : 'The browser did not allow the microphone. Allow it with the icon next to the address of this page, then switch it on again.', 8000);
+      }
+      devicesChanged();
+    });
+  }
+  function closeMic() {
+    var t = mic.track;
+    mic.seq++;
+    mic.opening = false;
+    mic.track = null;
+    if (t) t.stop();
+    dropMicCall(sess);
+  }
+  function stopTracks(stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+  function onMicMsg(s, msg) {
+    if (S.mic && S.mic.ok && !msg.ok && mic.on) toast('The remote computer does not take your microphone at the moment.');
+    S.mic = { ok: msg.ok, why: msg.why, name: msg.name };
+    if (msg.ok && !mic.on && !settings.micHinted && micSupported()) {
+      settings.micHinted = true; // once per browser
+      saveSettings();
+      toast('Your microphone can be used on the remote computer, too: \u201cDevices\u201d (the headset) in the toolbar.', 6000);
+    }
+    syncMic();
+    devicesChanged();
+  }
+
+  // The call that carries the microphone. The same guard as for what the broadcaster sends (SPEC 4.7): the sender is
+  // emptied before anything can flow, and gets the microphone only once the browser that answered has shown the
+  // certificate the broadcaster proved to have.
+  function sendMic(s) {
+    if (!s || s !== sess || !mic.track || !S.mic || !S.mic.ok || s.micTimer) return;
+    if (s.micCall) { fillMicCall(s, s.micCall); return; }
+    var p = s.peer && s.peer.disconnected ? (s.sig ? s.direct.offline : null) : s.peer;
+    var call = null, held = null, c = { call: null, sender: null, track: null, verified: false, up: false, timer: null };
+    try {
+      if (p) call = p.call(s.keys.peerId, new MediaStream([mic.track]), { metadata: { rd: 1, kind: 'mic' } });
+      if (call) {
+        c.sender = call.peerConnection.getSenders()[0];
+        held = c.sender.replaceTrack(null);
+      }
+    } catch (e) { warn('microphone call:', errText(e)); held = null; }
+    if (!held) { safeClose(call); retryMic(s); return; }
+    var pc = call.peerConnection;
+    var mine = function () { return s === sess && s.micCall === c; };
+    var failed = function (why) {
+      if (!mine()) return;
+      warn('microphone call:', why);
+      dropMicCall(s);
+      retryMic(s);
+    };
+    c.call = call;
+    s.micCall = c;
+    call.on('close', function () { failed('closed by the broadcaster'); });
+    call.on('error', function (e) { if (mine()) warn('microphone call error', e && e.type, errText(e)); });
+    // Not addPcListener: that keeps every ended call until the session ends, and Chrome allows only 500 of them.
+    pc.addEventListener('connectionstatechange', function () {
+      if (pc.connectionState === 'failed') { failed('connection failed'); return; }
+      if (!mine() || c.up === (pc.connectionState === 'connected')) return;
+      c.up = !c.up;
+      cancelLater(s, c.timer);
+      devicesChanged();
+    });
+    c.timer = later(s, function () { failed('no connection'); }, MIC_CONNECT_MS);
+    Promise.all([C.fingerprints(pc), held]).then(function (r) {
+      if (!mine()) return;
+      if (!C.fpMatch(r[0].remote, s.peerFp)) {
+        failed('its DTLS certificate is not the broadcaster\'s');
+        toast('Your microphone was not sent: something other than the verified broadcaster answered \u2014 the connection may be intercepted.', 8000);
+        return;
+      }
+      c.verified = true;
+      fillMicCall(s, c);
+    }).then(null, function (e) { failed(errText(e)); });
+  }
+  function fillMicCall(s, c) {
+    var t = mic.track;
+    if (!c.verified || c.track === t) return;
+    c.track = t;
+    c.sender.replaceTrack(t).then(function () {
+      if (s.micCall === c && c.track === t) s.micTries = 0;
+      devicesChanged();
+    }, function (e) {
+      if (s.micCall !== c || c.track !== t) return;
+      warn('microphone call:', errText(e));
+      dropMicCall(s);
+      retryMic(s);
+    });
+  }
+  function dropMicCall(s) {
+    if (!s) return;
+    var c = s.micCall;
+    s.micCall = null;
+    cancelLater(s, s.micTimer);
+    s.micTimer = null;
+    if (!c) return;
+    cancelLater(s, c.timer);
+    safeClose(c.call);
+    render();
+  }
+  function retryMic(s) {
+    if (s !== sess || s.micTimer) return;
+    s.micTimer = later(s, function () { s.micTimer = null; sendMic(s); }, MIC_RETRY_MS[Math.min(s.micTries, MIC_RETRY_MS.length - 1)]);
+    s.micTries++;
+  }
+
+  // ----- sound output -----
+  function sinkSupported() { return typeof el.audio.setSinkId === 'function'; }
+  // The chosen output while it is connected, else the system's default.
+  function applySink() {
+    if (!sinkSupported() || (settings.out && !devices.named)) return; // without names nobody can tell whether it is connected
+    var d = findDevice(devices.outputs, settings.out), id = d ? d.deviceId : '';
+    if ((el.audio.sinkId || '') === id) return;
+    el.audio.setSinkId(id).then(devicesChanged, function (e) {
+      warn('setSinkId failed', errText(e));
+      if (d) toast('The sound cannot be played on \u201c' + C.audioDevice(d.label).name + '\u201d.');
+    });
+  }
+
+  function askForNames() {
+    N.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+      return refreshDevices().then(function () { // some browsers tell the names only meanwhile
+        stopTracks(st);
+        if (!devices.named) toast('The browser does not tell a page opened from a file which devices there are. Open the https address of this viewer to choose one.', 7000);
+      });
+    }, function () {
+      toast('Without that permission the browser does not tell which devices there are.', 5000);
+    });
+  }
+
+  // ----- game controllers -----
+  function padName(id) {
+    var t = cleanText(String(id || ''), 120).replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '')
+      .replace(/\s*\((?:STANDARD GAMEPAD|XInput|Vendor:).*$/i, '').replace(/ Extended Gamepad$/i, '');
+    return t || 'Game controller';
+  }
+  // The controllers of this device; usable: the browser knows their layout. (It lists one after its first button press.)
+  function connectedPads() {
+    var list = [], out = [];
+    try { list = typeof N.getGamepads === 'function' ? N.getGamepads() : []; } catch (e) { list = []; }
+    for (var i = 0; list && i < list.length; i++) {
+      if (list[i] && list[i].connected !== false) out.push({ name: padName(list[i].id), usable: list[i].mapping === 'standard' });
+    }
+    return out;
+  }
+  // By itself a controller is one on the remote computer too, wherever the broadcaster can plug one in, unless it is the only
+  // thing here to move the pointer with (a console, a TV).
+  function wantedPadMode() {
+    if (!gamepadAvailable()) return 'mouse';
+    if (settings.pad) return settings.pad;
+    if (currentModes().gamepadMode === 'pad') return 'pad'; // also while it has lost its connection for a moment
+    var pointer = !/xbox/i.test(N.userAgent || '') && (isTouch || matchesMedia('(any-pointer: fine)'));
+    return pointer && connectedPads().some(function (p) { return p.usable; }) ? 'pad' : 'mouse';
+  }
+  function syncPadMode() {
+    var want = wantedPadMode();
+    if (!controller || currentModes().gamepadMode === want) return;
+    padSyncing = true;
+    try { controller.setGamepadMode(want); } catch (e) { warn(errText(e)); }
+    padSyncing = false;
+    if (want === 'pad' && !settings.pad && !padHinted) {
+      padHinted = true;
+      toast('Your controller is connected to the remote computer. \u201cDevices\u201d in the toolbar can switch it to moving the mouse.', 6000);
+    }
+  }
+  function choosePadMode(mode) {
+    settings.pad = mode;
+    saveSettings();
+    syncPadMode();
+    devicesChanged();
+  }
+  function padsChanged() {
+    // The input module gets this event too; let it take the controller in first.
+    setTimeout(function () { syncPadMode(); devicesChanged(); }, 0);
+  }
+
+  // ----- the menu -----
+  function buildDevicesMenu() {
+    var menu = el['devices-menu'];
+    var focus = menu.contains(D.activeElement) ? D.activeElement.getAttribute('data-dev') : null, top = menu.scrollTop;
+    while (menu.firstChild) menu.removeChild(menu.firstChild);
+    var section = '';
+    var head = function (text) {
+      var h = D.createElement('div');
+      section = text;
+      h.className = 'menu-head';
+      h.textContent = text;
+      menu.appendChild(h);
+    };
+    var note = function (text) {
+      var n = D.createElement('p');
+      n.className = 'menu-note';
+      n.textContent = text;
+      menu.appendChild(n);
+    };
+    // key: for tests and to keep the focus; round: one of several, else on / off
+    var option = function (key, label, sub, checked, round, onClick) {
+      var b = menuOption(label, sub, checked, onClick), tick = D.createElement('span');
+      if (!round) b.setAttribute('role', 'menuitemcheckbox');
+      b.setAttribute('aria-label', section + ': ' + b.textContent); // the same devices are there twice
+      b.className += round ? ' ticked round' : ' ticked';
+      tick.className = 'tick';
+      tick.setAttribute('aria-hidden', 'true');
+      b.insertBefore(tick, b.firstChild);
+      b.setAttribute('data-dev', key);
+      menu.appendChild(b);
+    };
+    // The devices of one kind: the system's default, then each of them. saved: settings.mic / settings.out.
+    var choices = function (kind, list, saved, choose) {
+      var sys = systemDevice(list), sysName = sys ? C.audioDevice(sys.label) : null;
+      var here = findDevice(list, saved);
+      option(kind + ':', 'This device\'s default', sysName && sysName.name ? sysName.name + (sysName.bluetooth ? ', Bluetooth' : '') : '', !saved, true,
+        function () { choose(null); });
+      realDevices(list).forEach(function (d) {
+        var l = C.audioDevice(d.label);
+        if (!l.name) return;
+        option(kind + ':' + d.deviceId, l.name, l.bluetooth ? 'Bluetooth' : '', d === here, true, function () { choose({ id: d.deviceId, name: d.label }); });
+      });
+      if (saved && !here) option(kind + ':gone', C.audioDevice(saved.name).name || 'The one you chose', 'not connected', true, true, function () { /* it stays chosen */ });
+    };
+
+    head('Your microphone');
+    if (!micSupported()) {
+      note(W.isSecureContext === false ? 'Browsers allow the microphone only on https pages. Open the https address of this viewer, or the file viewer.html itself.'
+        : 'This browser cannot use a microphone.');
+    } else {
+      option('mic', 'Use it on the remote computer', '', mic.on, false, function () { setMic(!mic.on); });
+      note(micNote());
+      if (devices.named) {
+        choices('in', devices.inputs, settings.mic, function (d) {
+          settings.mic = d;
+          saveSettings();
+          syncMic();
+          devicesChanged();
+        });
+      }
+      option('auto', 'Switch it on by itself when I connect', ownCode() ? '' : 'not with a code from a link, unless it is remembered here', settings.micAuto, false, function () {
+        settings.micAuto = !settings.micAuto;
+        saveSettings();
+        devicesChanged();
+      });
+    }
+    head('Sound of the remote computer');
+    if (!sinkSupported()) note('It plays on the headphones or speakers that this device uses, also over Bluetooth.');
+    else if (devices.named) {
+      choices('out', devices.outputs, settings.out, function (d) {
+        settings.out = d;
+        saveSettings();
+        applySink();
+        devicesChanged();
+      });
+    } else {
+      note(settings.out && el.audio.sinkId ? 'It plays on \u201c' + C.audioDevice(settings.out.name).name + '\u201d.'
+        : 'It plays on the headphones or speakers that this device uses, also over Bluetooth.');
+      if (micSupported()) {
+        var ask = menuOption('Choose another one\u2026', 'the browser asks for the microphone to list them', false, askForNames);
+        ask.setAttribute('role', 'menuitem');
+        ask.setAttribute('data-dev', 'names');
+        menu.appendChild(ask);
+      }
+    }
+    head('Game controllers');
+    var pads = connectedPads(), ok = pads.filter(function (p) { return p.usable; });
+    if (pads.length) note(pads.map(function (p) { return p.name + (p.usable ? '' : ' (this browser does not know its buttons)'); }).join(', '));
+    if (ok.length && gamepadAvailable() && controller) {
+      var pm = currentModes().gamepadMode;
+      option('pad:pad', 'Is a controller there, too', 'for games', pm === 'pad', true, function () { choosePadMode('pad'); });
+      option('pad:mouse', 'Moves the mouse there', '', pm !== 'pad', true, function () { choosePadMode('mouse'); });
+    } else if (ok.length && S.phase === 'connected') {
+      note(!S.control ? 'It can be used once the broadcaster gives you control.'
+        : 'It moves the mouse there. The remote computer takes no controllers for games at the moment: \u201cAllow gamepads\u201d is off on the RemoteDroid page there, or they have to be set up first, which that page explains.');
+    } else if (!pads.length) note('None yet. Connect one to this device and press a button on it.');
+    note('Keyboards and mice work by themselves, also over Bluetooth.');
+    menu.scrollTop = top;
+    if (focus !== null) {
+      [].slice.call(menu.querySelectorAll('[data-dev]')).forEach(function (b) { if (b.getAttribute('data-dev') === focus) b.focus({ preventScroll: true }); });
+    }
+  }
+  function micNote() {
+    var h = S.mic;
+    if (S.phase !== 'connected') return 'The connection is interrupted.' + (mic.track ? ' Your microphone stays open and is used again afterwards.' : '');
+    if (!h) return 'The RemoteDroid on the remote computer is an older version that cannot take a microphone.';
+    if (!h.ok) {
+      return h.why === 'device' ? 'The remote computer is not ready for it: the RemoteDroid page there says what is missing, below \u201cAllow microphones of viewers\u201d.'
+        : 'The broadcaster does not allow it at the moment.';
+    }
+    if (mic.on && !mic.track && !mic.opening) return 'It is not connected. It is used as soon as it is.';
+    if (mic.on && !micLive()) return mic.track ? 'Connecting\u2026' : 'Waiting for the browser\'s permission\u2026';
+    var text = h.name ? 'In programs on the remote computer, choose \u201c' + h.name + '\u201d as the microphone.' : '';
+    if (mic.track && C.audioDevice(mic.track.label).bluetooth) {
+      text += ' Bluetooth headphones sound worse while their own microphone is on. Another microphone avoids that.';
+    }
+    return text.trim() || 'The remote computer plays your voice while it is on.';
+  }
+
   // ---------------------------------------------------------------- display refresh rate (Gaming preset)
   // The Gaming preset asks for 120 fps only where this screen shows that many: the median of REFRESH_SAMPLES
   // requestAnimationFrame intervals, measured once per page load while the page is visible (an interval across a
@@ -7567,6 +8067,8 @@ details[open] summary::before { transform: rotate(90deg); }
           if (!mine()) return;
           var was = lastModes;
           if (isObj(modes)) lastModes = modes;
+          // Switched in the controller menu: that is the user's own choice from now on.
+          if (!padSyncing && was && isObj(modes) && was.gamepadMode !== modes.gamepadMode && gamepadAvailable()) choosePadMode(modes.gamepadMode);
           renderToolbar();
           // Game mode: the captured mouse was let go (e.g. another window took the focus). The next click on the
           // video captures it again (and is not sent). Leaving Game mode sets gameMode to null first.
@@ -7595,12 +8097,12 @@ details[open] summary::before { transform: rotate(90deg); }
     }
     if (!controller) return;
     // restore the previous session's modes (relative mouse needs a user gesture, so it is not restored)
-    var prev = lastModes; // copy first: onModesChange() overwrites lastModes while we restore
+    var prev = lastModes;
+    lastModes = null; // restoring is no choice of the user (onModesChange)
     if (prev) {
       try { if (prev.touchMode === 'direct' || prev.touchMode === 'trackpad') controller.setTouchMode(prev.touchMode); } catch (e) { /* ignore */ }
-      try { if (prev.gamepadMode === 'pad' && gamepadAvailable()) controller.setGamepadMode('pad'); } catch (e) { /* ignore */ }
     }
-    try { lastModes = controller.getModes(); } catch (e) { /* ignore */ }
+    try { lastModes = controller.getModes(); } catch (e) { /* ignore */ } // the controller mode follows with the first state
   }
   function destroyController() {
     var c = controller;
@@ -7717,7 +8219,9 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------- panels / toolbar visibility
   var tbTimer = null;
   var tbHover = false;
-  function anyPanelOpen() { return !el['quality-menu'].hidden || !el['screen-menu'].hidden || !el['paste-dialog'].hidden; }
+  var MENUS = ['quality-menu', 'screen-menu', 'devices-menu'];
+  function openMenus() { return MENUS.filter(function (id) { return !el[id].hidden; }); }
+  function anyPanelOpen() { return openMenus().length > 0 || !el['paste-dialog'].hidden; }
   // The paste dialog is modal: while it is open canControl() is false and RDInput.uiNav drives it with a controller.
   function coreModalOpen() { return !el['paste-dialog'].hidden; }
   function showPanel(p) {
@@ -7739,14 +8243,13 @@ details[open] summary::before { transform: rotate(90deg); }
     if (p === el['paste-dialog'] && gameMode) setTimeout(function () { syncGameMouse(false); }, 0);
   }
   function hidePanels() {
-    [el['quality-menu'], el['screen-menu'], el['paste-dialog'], el.keysbar].forEach(function (p) { p.hidden = true; });
+    MENUS.concat('paste-dialog', 'keysbar').forEach(function (id) { el[id].hidden = true; });
   }
   // The toolbar's drop-down menus: one at a time.
   function closeMenus() {
-    var open = !el['quality-menu'].hidden || !el['screen-menu'].hidden;
-    hidePanel(el['quality-menu']);
-    hidePanel(el['screen-menu']);
-    return open;
+    var open = openMenus();
+    open.forEach(function (id) { hidePanel(el[id]); });
+    return open.length > 0;
   }
   function toggleMenu(menu, build) {
     var open = menu.hidden;
@@ -8230,8 +8733,7 @@ details[open] summary::before { transform: rotate(90deg); }
     noFocusSteal(el.overlay);
     noFocusSteal(el.toolbar);
     noFocusSteal(el.keysbar);
-    noFocusSteal(el['quality-menu']);
-    noFocusSteal(el['screen-menu']);
+    MENUS.forEach(function (id) { noFocusSteal(el[id]); });
 
     el['tb-keyboard'].addEventListener('click', function () {
       if (controller) { try { controller.toggleKeyboard(); } catch (e) { warn(errText(e)); } }
@@ -8254,13 +8756,16 @@ details[open] summary::before { transform: rotate(90deg); }
       if (!controller) return;
       var next = currentModes().gamepadMode === 'pad' ? 'mouse' : 'pad';
       if (next === 'pad' && !gamepadAvailable()) { toast('Controller passthrough is not available on this broadcaster.'); return; }
-      try { controller.setGamepadMode(next); } catch (e) { warn(errText(e)); }
-      renderToolbar();
+      choosePadMode(next);
     });
     el['tb-zoom'].addEventListener('click', function () { if (controller) { try { controller.resetView(); } catch (e) { warn(errText(e)); } } });
     el['tb-game'].addEventListener('click', toggleGame);
     el['tb-quality'].addEventListener('click', function () { toggleMenu(el['quality-menu'], buildQualityMenu); });
     el['tb-screen'].addEventListener('click', function () { toggleMenu(el['screen-menu'], buildScreenMenu); });
+    el['tb-devices'].addEventListener('click', function () {
+      toggleMenu(el['devices-menu'], buildDevicesMenu);
+      if (!el['devices-menu'].hidden) refreshDevices();
+    });
     el['tb-stats'].addEventListener('click', function () { setStats(!settings.stats); });
     el['tb-mute'].addEventListener('click', function () {
       settings.muted = !settings.muted;
@@ -8321,6 +8826,11 @@ details[open] summary::before { transform: rotate(90deg); }
       endSession('closed', 'Disconnected because the page was closed or hidden.');
     });
     W.addEventListener('online', retryNow);
+    W.addEventListener('gamepadconnected', padsChanged);
+    W.addEventListener('gamepaddisconnected', padsChanged);
+    if (N.mediaDevices && typeof N.mediaDevices.addEventListener === 'function') {
+      N.mediaDevices.addEventListener('devicechange', refreshDevices);
+    }
     // Escape / the controller's B button (RDInput.uiNav) closes dialogs and settings
     W.addEventListener('keydown', onEscapeFirst, true);
     D.addEventListener('keydown', onEscapeKey);

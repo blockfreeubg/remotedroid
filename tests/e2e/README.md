@@ -3,18 +3,21 @@
 These tests run the whole system on one machine: a local PeerJS server, `host/host.py`,
 the broadcaster page `host/host.html` and the viewer `viewer.html`, all in headless Google Chrome
 through Playwright. They only use the contracts in `SPEC.md` sections 3–7, 10, 10a, 10b, 11, 11a, 12,
-15, 16 and 17: DOM ids, the `window.__rd` / `window.__rdHost` test hooks, the protocol messages, the host.py
+15, 16, 17 and 18: DOM ids, the `window.__rd` / `window.__rdHost` test hooks, the protocol messages, the host.py
 command line and stdout, and the recording backend's JSONL files. They test protocol v2 (DTLS-bound
 mutual auth, `hello{v:2, cid}`, auto-reconnect), the round-3 video fast start and diagnostics
 (`test_video_quality.py`), the round-4/5 sleep and wake (`test_power.py`), the round-5 gaming
 features: the Gaming preset and Game mode in the viewer (`test_gaming_viewer.py`) and the
 broadcaster's capture rate (`test_gaming_host.py`), round 6's faster connecting
-(`test_fast_connect.py`) and reconnecting (`test_reconnect_speed.py`), and round 7's switching between
-several monitors (`test_screens.py`).
+(`test_fast_connect.py`) and reconnecting (`test_reconnect_speed.py`), round 7's switching between
+several monitors (`test_screens.py`), and round 8's microphone, sound output and controllers of the
+viewer's device (`test_devices.py`).
 
 **No real input is ever injected.** host.py runs with `--backend recording --record-file <tmp>`,
 and the tests read that file to see which mouse, keyboard, text and gamepad operations would have
-been posted. Chrome always runs headless.
+been posted. Chrome always runs headless. A controller that is connected to the computer that runs
+the tests is hidden from the pages: headless Chrome would read it, too. No test opens a real
+microphone or plays on a real output.
 
 ## Running
 
@@ -92,6 +95,11 @@ Environment variables (all optional):
   Like Chrome's, their `getSettings()` gives the size of the largest monitor as long as there was no
   frame: at the start, and again after `applyConstraints()`. One of these tests takes
   `MediaStreamTrackProcessor` away, so that the way without it is used, too.
+* `test_devices.py` gives both pages their audio devices with an init script (`DEVICES_JS`): lists with
+  the labels Chrome uses on macOS, a microphone permission that can be missing or refused, microphones
+  that are tones of different frequencies, and a `setSinkId()` that only writes down what the page
+  asked for. What the broadcaster page plays is told by its loudest frequency. The raw client places
+  calls through `RAW.peer()`.
 * Only for the man-in-the-middle test: a **second PeerJS server** ("B") and an **attacker page**.
   The attacker registers the host's peer id on B. For each connection a victim opens there, it
   registers the victim's own peer id on the real server A, opens the same connection to the real
@@ -182,6 +190,22 @@ All processes are stopped after each test: host.py gets SIGINT first, then SIGTE
 | `test_encoder_is_warm_only_while_nobody_watches` (`test_fast_connect.py`) | `encoderWarm` is `ready` before the first viewer, `off` while one has video, `ready` again after it left, and `off` for codec VP8. Skipped without a hardware H.264 encoder. |
 | `test_encoder_starts_with_its_final_settings` (`test_fast_connect.py`) | The broadcaster sets bitrate and scale before it puts the video track back, so the encoder starts once. `vq{sc}` near 2 becomes exactly 2, other values stay. |
 | `test_page_knows_the_low_delay_window` (`test_fast_connect.py`) | `fast=1` in the page's address sets `fastWindow`, and the log says once which kind of window it is. |
+| `test_microphone_arrives_in_the_virtual_cable` (`test_devices.py`) | Nothing asks for the microphone before the user wants it. Switched on: the viewer's tone is played into the virtual cable, both pages show it, and the output was always chosen before there was sound. Switched off: silence, and the microphone is closed. |
+| `test_broadcaster_decides_about_microphones` (`test_devices.py`) | **Allow microphones of viewers**, the viewer's own control switch and **Allow viewers to control this computer**: each of them off closes the viewer's microphone at once, on brings it back. Works without a shared screen. |
+| `test_microphone_survives_a_reconnect`, `test_microphone_is_off_after_hours_without_a_connection` (`test_devices.py`) | After a lost connection the same open microphone is used again; Disconnect closes it. After more than 2 minutes without the broadcaster it is closed and stays off, and the viewer says so when it is back (the page's clock is moved forward). |
+| `test_microphone_by_itself` (`test_devices.py`) | Ticked in a running session, "by itself" changes nothing there, neither after a reconnect nor after a switch of the broadcaster. It is on after the next connect with a typed code, but not after opening a link with a code in it, unless that code is remembered. Refused by the browser, it is not asked for again after a reconnect. |
+| `test_headset_that_connects_later_is_used` (`test_devices.py`) | A Bluetooth headset connects and becomes the system's default: it is used from then on, and the menu says what that does to the sound. It is taken away: the built-in one takes over, and the page says so. A microphone chosen by hand stays; unplugged, nothing replaces it, and it is found again under a new id. |
+| `test_refused_microphone_is_explained` (`test_devices.py`) | The browser refuses: it is off again, and the viewer says where to allow it. |
+| `test_where_the_microphones_go` (`test_devices.py`) | Without permission, without a cable (Teams' own is not used), with one that appears later, with one that is the default output or already the page's audio source, and with loudspeakers chosen by hand (never by itself). Each time the page says what to do. |
+| `test_broadcaster_page_says_what_is_wrong` (`test_devices.py`) | The text below **Allow microphones of viewers**: no microphone at all, names not known yet, refused, ready, control not allowed, the cable is the default output (in a German browser), the cable is already the page's audio source (also under its second name, also chosen by hand), loudspeakers, only Voicemeeter. |
+| `test_microphone_comes_back_after_a_failure` (`test_devices.py`) | The broadcaster's sound output fails: the viewer calls again and is heard. Chrome takes the permission back without a word: the button that asks for it is there again, and one click is enough. |
+| `test_own_virtual_microphone_is_left_when_host_py_ends` (`test_devices.py`) | host.py's own virtual microphone (Linux) is preferred. When host.py ends, nothing is played any more right after its connection closed. |
+| `test_only_a_verified_viewer_is_heard`, `test_microphone_goes_to_the_verified_broadcaster_only` (`test_devices.py`) | Calls before the login, of another kind, or with another certificate than the logged-in viewer's are closed and never played. The other way round: if somebody else answers the viewer's call, no byte of sound is sent, and the viewer is told. |
+| `test_sound_output` (`test_devices.py`) | Headphones chosen in the viewer play the sound, the default does while they are away, and they are found again under a new id. When the browser stops telling names, the sound stays where it is. |
+| `test_controller_is_connected_by_itself` (`test_devices.py`) | A controller becomes one on the broadcaster's computer after its first button press. A choice in the menu wins and is remembered. |
+| `test_controller_stays_one_after_a_reconnect` (`test_devices.py`) | On a phone with another touch mode than the default: after two lost connections both modes are as before, and nothing was saved as the user's choice. |
+| `test_controllers_become_possible_while_it_runs` (`test_devices.py`) | host.py says that virtual controllers have become possible (on a Mac somebody started the app for them), and later that they are not any more: the viewer's controller follows both times, and both pages say what is missing. |
+| `test_api_sees_and_switches` (`test_api.py`) | `--api`: the status shows the viewer with its microphone and controller, every switch has its effect on both pages, and the Python example of `docs/API.md` runs as it is printed there. |
 
 Waits poll every 100 ms with timeouts (the bandwidth-estimate test samples every 0.2 s). Fixed
 sleeps are short (at most 1.5 s) and serve as settle times or negative checks, where nothing may be

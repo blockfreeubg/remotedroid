@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 
 import conftest
-from test_e2e import BTN_A, _connect, _menu, _menu_goto, _open_menu, _pad, _press
+from test_e2e import BTN_A, _connect, _menu, _menu_goto, _open_menu, _pad, _plug_as_mouse, _press
 from test_fast_connect import OLD
 
 # x, y, w, h: where the mouse moves; pxW, pxH: what a capture has (a HiDPI screen has more pixels than points).
@@ -778,7 +778,7 @@ def test_relative_mouse_and_controller_menu(rd: Any) -> None:
     v, _ = _connect(rd, host, gamepad=True)
     v.page.evaluate("() => { document.getElementById('tb-mouse').click(); }")
     v.wait_state(lambda s: s["mouseMode"] == "relative", "relative mouse mode")
-    v.page.evaluate("() => window.__fakePad.plug()")
+    _plug_as_mouse(v)
 
     # "Monitor: <name>" in the controller menu shows the next monitor, and says which one that is.
     n = host.mark()

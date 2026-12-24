@@ -546,6 +546,16 @@ def _menu_goto(rd: Any, v: Any, pattern: "re.Pattern[str]", max_steps: int = 20)
     raise AssertionError("D-pad down never highlighted %r in the controller menu: %r" % (pattern.pattern, m))
 
 
+def _plug_as_mouse(v: Any) -> None:
+    """A controller is connected to the viewer's device, and the user wants it to move the mouse (by itself it is a
+    controller on the broadcaster's computer, too: SPEC 18)."""
+    v.page.evaluate("() => window.__fakePad.plug()")
+    v.wait_state(lambda s: s.get("gamepadMode") == "pad", "a controller there too, by itself")
+    v.page.evaluate("""() => { const tb = document.getElementById('tb-devices');
+        tb.click(); document.querySelector('#devices-menu [data-dev="pad:mouse"]').click(); tb.click(); }""")
+    assert v.state().get("gamepadMode") == "mouse"
+
+
 def _enter_pad_mode(rd: Any, v: Any) -> bool:
     """SPEC 11/11a (v2): controller menu (hold L3+R3 for 1 s) -> 'Gamepad: Mouse <-> Passthrough' -> A.
     False when the menu does not offer passthrough or the mode did not change."""
@@ -572,9 +582,9 @@ def test_gamepad_mouse_mode_and_passthrough(rd: Any) -> None:
     v, s = _connect(rd, host, video=False, gamepad=True)
     vid = s["viewerId"]
     v.wait_control(True)
-    assert s.get("gamepadMode") == "mouse", "default gamepadMode must be 'mouse': %r" % s.get("gamepadMode")
+    assert s.get("gamepadMode") == "mouse", "gamepadMode without a controller must be 'mouse': %r" % s.get("gamepadMode")
     page = v.page
-    page.evaluate("() => window.__fakePad.plug()")
+    _plug_as_mouse(v)
 
     # Mouse mode: left stick -> relative moves (mr), A -> left click.
     n = host.mark()
@@ -1357,7 +1367,7 @@ def test_controller_menu_and_ui_nav(rd: Any) -> None:
     v, s = _connect(rd, host, video=False, gamepad=True)
     v.wait_control(True)
     page = v.page
-    page.evaluate("() => window.__fakePad.plug()")
+    _plug_as_mouse(v)
     time.sleep(0.3)
 
     n = host.mark()

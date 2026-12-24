@@ -99,7 +99,9 @@ test('API surface used by the other components exists', () => {
     // direct signaling and the video scale (SPEC sections 5 and 10)
     'directSignaling', 'rateLimit', 'snapVideoScale',
     // several monitors (SPEC section 17)
-    'screenSource', 'matchScreens'];
+    'screenSource', 'matchScreens',
+    // audio devices (SPEC section 18)
+    'audioDevice', 'audioCable'];
   for (const f of fns) assert.equal(typeof RD[f], 'function', f);
   for (const c of ['VIDEO_START_KBPS', 'VIDEO_BWE_MAX_KBPS']) assert.equal(typeof RD[c], 'number', c);
   // round-1 variants are gone: exactly one proof API
@@ -3223,6 +3225,68 @@ test('validateViewerMessage: statreq (ctl only, after auth, boolean on)', () => 
   assert.equal(RD.validateHostMessage({ t: 'statreq', on: true }), null);
 });
 
+// ----- mic: a viewer's microphone (SPEC section 18) -----
+test('mic: always a complete object; a reason only while the microphone is not taken', () => {
+  const M = (m) => RD.validateHostMessage({ t: 'mic', ...m });
+  assert.deepEqual(M({ ok: true, name: 'BlackHole 2ch', x: 1 }), { t: 'mic', ok: true, why: '', name: 'BlackHole 2ch' });
+  for (const why of ['off', 'device']) assert.deepEqual(M({ ok: false, why }), { t: 'mic', ok: false, why, name: '' });
+  assert.deepEqual(M({ ok: true, why: 'off' }), { t: 'mic', ok: true, why: '', name: '' });
+  for (const why of ['OFF', 'constructor', '', 1, null, undefined, ['off']]) assert.equal(M({ ok: false, why }).why, '', String(why));
+  for (const ok of [1, 'true', null, undefined, {}]) assert.equal(M({ ok }).ok, false, String(ok));
+  assert.equal(M({ ok: true, name: ' a\u202e\n b ' + 'x'.repeat(200) }).name.length, 100);
+  for (const name of [5, null, {}, ['a']]) assert.equal(M({ ok: true, name }).name, '');
+  assert.equal(V({ t: 'mic', ok: true }), null, 'only the broadcaster sends it');
+});
+
+// ----- audio devices (SPEC section 18) -----
+test('audioDevice: the name other programs show, and Bluetooth', () => {
+  const D = (label) => { const d = RD.audioDevice(label); return [d.name, d.bluetooth]; };
+  assert.deepEqual(D('AirPods (Bluetooth)'), ['AirPods', true]);
+  assert.deepEqual(D('Default - Headphones (AirPods) (Bluetooth)'), ['Headphones (AirPods)', true]);
+  assert.deepEqual(D('Earbuds (Bluetooth LE)'), ['Earbuds', true]);
+  assert.deepEqual(D('MacBook Pro Speakers (Built-in)'), ['MacBook Pro Speakers', false]);
+  assert.deepEqual(D('Communications - Speakers (Jabra Link 380) (0b0e:24c7)'), ['Speakers (Jabra Link 380)', false]);
+  assert.deepEqual(D('Speakers (Realtek(R) Audio)'), ['Speakers (Realtek(R) Audio)', false]);
+  assert.deepEqual(D('Bluetooth'), ['Bluetooth', false]);
+  for (const x of ['', null, undefined, 5, {}]) assert.deepEqual(D(x), ['', false]);
+});
+
+test('audioCable: known virtual cables and the microphone at their other end, nothing else', () => {
+  const known = { // output -> what its microphone is called where the list of inputs does not tell
+    'RemoteDroid Mic Feed': 'RemoteDroid Microphone',
+    'BlackHole 2ch (Virtual)': 'BlackHole 2ch', 'Default - BlackHole 16ch (Virtual)': 'BlackHole 16ch', 'BlackHole 64ch': 'BlackHole 64ch',
+    'CABLE Input (VB-Audio Virtual Cable)': 'CABLE Output (VB-Audio Virtual Cable)',
+    'Communications - CABLE Input (VB-Audio Virtual Cable)': 'CABLE Output (VB-Audio Virtual Cable)',
+    'CABLE-A Input (VB-Audio Cable A)': 'CABLE-A Output (VB-Audio Cable A)',
+    'Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)': 'Hi-Fi Cable Output (VB-Audio Hi-Fi Cable)',
+    'VB-Cable (Virtual)': 'VB-Cable', 'Loopback Audio 2 (Virtual)': 'Loopback Audio 2', 'Soundflower (2ch) (Virtual)': 'Soundflower (2ch)',
+    'Line 1 (Virtual Audio Cable)': 'Line 1 (Virtual Audio Cable)',
+    'VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)': 'VoiceMeeter Output (VB-Audio VoiceMeeter VAIO)',
+  };
+  let last = 0;
+  for (const [label, name] of Object.entries(known)) {
+    const c = RD.audioCable(label, []);
+    assert.deepEqual([c.name, c.id], [name, ''], label);
+    if (!label.startsWith('VB-') && !label.startsWith('Line')) { assert.ok(c.rank >= last, 'the best kind first: ' + label); last = c.rank; }
+  }
+  const ins = [{ label: 'Default - Mic (Realtek(R) Audio)', deviceId: 'default' }, { label: 'Mikrofon (Steam Streaming Microphone)', deviceId: 's' },
+    { label: 'Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)', deviceId: 'b1' }, { label: 'Voicemeeter Out B2 (VB-Audio Voicemeeter VAIO)', deviceId: 'b2' },
+    { label: 'BlackHole 2ch (Virtual)', deviceId: 'bh' }, { label: 'CABLE Output (VB-Audio Virtual Cable)', deviceId: 'c' }];
+  const found = (label) => { const c = RD.audioCable(label, ins); return [c.name, c.id]; };
+  assert.deepEqual(found('Lautsprecher (Steam Streaming Microphone)'), ['Mikrofon (Steam Streaming Microphone)', 's']);
+  assert.deepEqual(found('Voicemeeter Input (VB-Audio Voicemeeter VAIO)'), ['Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)', 'b1']);
+  assert.deepEqual(found('BlackHole 2ch (Virtual)'), ['BlackHole 2ch', 'bh']);
+  assert.deepEqual(found('CABLE Input (VB-Audio Virtual Cable)'), ['CABLE Output (VB-Audio Virtual Cable)', 'c']);
+  for (const label of ['', 'Default', 'Speakers (Realtek(R) Audio)', 'MacBook Pro Speakers (Built-in)', 'AirPods Pro (Bluetooth)', 'LG ULTRAGEAR (HDMI)',
+    'Microsoft Teams Audio (Virtual)', 'ZoomAudioDevice (Virtual)', 'Background Music (Virtual)', 'eqMac (Virtual)', 'Speakers (Steam Streaming Speakers)',
+    'Speakers (NVIDIA Broadcast)', 'Speakers (Jabra Link 380) (0b0e:24c7)', 'CABLE Output (VB-Audio Virtual Cable)', 'CABLE In 16ch (VB-Audio Virtual Cable)',
+    'Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)', 'Voicemeeter In 1 (VB-Audio Voicemeeter VAIO)', 'USB Audio Cable (1234:5678)',
+    'USB-C to 3.5mm Cable Input (USB)', 'Multi-Output Device (Aggregate)', 'Built-in Audio Analog Stereo', 'RemoteDroid Microphone',
+    'Monitor of RemoteDroid Mic Feed', 'Loopback Analog Stereo', 'BlackHoleX', 'Cable Input', 'SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)']) {
+    assert.equal(RD.audioCable(label, ins), null, label);
+  }
+});
+
 // ----- sig: direct signaling -----
 const H2 = (m) => RD.validateHostMessage(m);
 const DATA_SDP = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'a=mid:0', ''].join('\r\n');
@@ -3268,12 +3332,17 @@ test('sig: valid messages are rebuilt from known fields only', () => {
   }
 });
 
-test('sig: direction rules (the broadcaster calls, the viewer opens rt), ctl only, after auth only', () => {
-  assert.equal(V(sigOffer()), null, 'a viewer never calls');
+test('sig: direction rules (who sends the media calls, the viewer opens rt), ctl only, after auth only', () => {
+  const mic = sigOffer({ metadata: { rd: 1, kind: 'mic' }, sdp: { type: 'offer', sdp: CHROME_AUDIO_OFFER } });
+  assert.deepEqual(V(mic), mic, 'a viewer calls with its microphone');
+  assert.deepEqual(H2(sigAnswer(true)), sigAnswer(true), 'and the broadcaster answers that');
+  for (const kind of ['video', 'audio', 'MIC', 'mic ', '', null, undefined, ['mic']]) {
+    assert.equal(V(sigOffer({ metadata: { rd: 1, kind } })), null, 'a viewer calls with nothing else: ' + kind);
+  }
+  assert.equal(H2(mic), null, 'the broadcaster never calls with a microphone');
   assert.equal(H2(sigRt()), null, 'the broadcaster never opens a data connection');
   assert.equal(V(sigAnswer(false)), null, 'a viewer answers calls only');
-  assert.equal(H2(sigAnswer(true)), null, 'the broadcaster answers rt only');
-  for (const m of [sigRt(), sigAnswer(true), sigIce(), sigIce({}, false)]) {
+  for (const m of [sigRt(), mic, sigAnswer(true), sigIce(), sigIce({}, false)]) {
     assert.notEqual(V(m), null);
     assert.equal(V(m, 'rt'), null, 'not on rt');
     assert.equal(V(m, 'ctl', false), null, 'not before auth');

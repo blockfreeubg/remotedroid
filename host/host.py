@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import atexit
+import getpass
 import html
 import json
 import logging
@@ -33,7 +34,7 @@ import threading
 import time
 import urllib.parse
 import webbrowser
-from typing import Any, Callable, Dict, List, Optional, TextIO
+from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -55,6 +56,8 @@ from rdserver import (  # noqa: E402
     create_listen_socket,
     lan_ip_address,
 )
+from rdapi import Api, is_token, load_token  # noqa: E402
+from rdmic import VirtualMic  # noqa: E402
 from rdpower import PowerManager, create_power_backend, mac_on_battery  # noqa: E402
 from rdworker import InputWorker  # noqa: E402
 
@@ -101,6 +104,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-viewers", type=_int_range(1, 10), default=3, help="1..10 (default %(default)s)")
     p.add_argument("--view-only", action="store_true", help="viewers can watch but never control")
     p.add_argument("--no-gamepad", action="store_true", help="disable virtual gamepad passthrough")
+    p.add_argument("--controller-token", action="store_true",
+                   help="macOS: ask for the token of the app OpenJoystickDriver (virtual controllers), save it and exit")
+    p.add_argument("--no-virtual-mic", action="store_true",
+                   help="Linux: do not create the \"RemoteDroid Microphone\" through which programs on this computer "
+                        "can hear a viewer")
     p.add_argument("--allow-sleep", action="store_true",
                    help="do not keep this computer and its screen awake while host.py runs "
                         "(sharing usually ends when it sleeps or locks)")
@@ -112,6 +120,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ice-servers", metavar="FILE.json", help="JSON array of RTCIceServer objects (STUN/TURN)")
     p.add_argument("--viewer-url", metavar="URL", help="public URL of viewer.html (shown with a #code= link)")
     p.add_argument("--lan-viewer", action="store_true", help="also serve viewer.html read-only on 0.0.0.0:<port+1>")
+    p.add_argument("--api", action="store_true",
+                   help="let other programs on this computer ask for the status and switch things, see docs/API.md")
     p.add_argument("--test-mode", action="store_true", help="allow the page's synthetic test capture")
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     return p
@@ -475,8 +485,8 @@ def _in_sandbox(path: str) -> bool:
     return head.startswith(b"#!") and re.search(br"/snap/bin/|\bsnap run\b|\bflatpak\b", head) is not None
 
 
-def _own_profile(cmd: List[str], plat: str) -> str:
-    """Path of our own instance's profile folder in the user's application data ('' if there is no such place)."""
+def _data_folder(plat: str) -> str:
+    """Path of our folder in the user's application data ('' if there is no such place)."""
     if plat == "windows":
         base = os.environ.get("LOCALAPPDATA", "")
     elif plat == "macos":
@@ -487,15 +497,25 @@ def _own_profile(cmd: List[str], plat: str) -> str:
             base = os.path.expanduser("~/.local/share")
     if not os.path.isabs(base):
         return ""
-    return os.path.join(base, "remotedroid" if plat == "linux" else "RemoteDroid", _browser_name(cmd, plat))
+    return os.path.join(base, "remotedroid" if plat == "linux" else "RemoteDroid")
+
+
+def _own_profile(cmd: List[str], plat: str) -> str:
+    """Path of our own instance's profile folder ('' if there is no place for it)."""
+    folder = _data_folder(plat)
+    return folder and os.path.join(folder, _browser_name(cmd, plat))
 
 
 def _make_own_profile(folder: str) -> None:
-    """Create the profile folder and the RemoteDroid folder around it. Raises OSError unless both are private folders of
-    this user: whoever can write there controls the page, and through it this computer."""
-    parent = os.path.dirname(folder)
-    os.makedirs(os.path.dirname(parent), exist_ok=True)
-    for d in (parent, folder):
+    """Create the profile folder and the RemoteDroid folder around it."""
+    _make_private(os.path.dirname(folder), folder)
+
+
+def _make_private(*folders: str) -> None:
+    """Create these folders, each one inside the one before it. Raises OSError unless they are private folders of this
+    user: whoever can write there controls the page, and through it this computer."""
+    os.makedirs(os.path.dirname(folders[0]), exist_ok=True)
+    for d in folders:
         try:
             # Windows: private already by what %LOCALAPPDATA% passes on. Python would turn 0o700 into access for the
             # administrators and the owner only; that can lock the browser out if host.py runs as administrator.
@@ -507,8 +527,8 @@ def _make_own_profile(folder: str) -> None:
             raise OSError("%s is not a private folder of yours" % d)
         if os.name != "nt" and st.st_mode & 0o777 != 0o700:
             os.chmod(d, 0o700)
-    if not os.access(folder, os.R_OK | os.W_OK | os.X_OK):
-        raise OSError("%s is read-only" % folder)
+    if not os.access(folders[-1], os.R_OK | os.W_OK | os.X_OK):
+        raise OSError("%s is read-only" % folders[-1])
 
 
 def _own_window_runs(folder: str) -> bool:
@@ -814,6 +834,12 @@ def _platform_name() -> str:
     return plat if plat in ("windows", "macos", "linux") else "linux"
 
 
+def _wants_virtual_mic(args: argparse.Namespace, plat: str) -> bool:
+    """Not with the backends of the tests, which must never touch the sound server, and not if nobody could use it."""
+    return (plat == "linux" and args.backend not in ("recording", "null") and not args.view_only
+            and not args.no_virtual_mic)
+
+
 async def _start_servers(app: HostApp, args: argparse.Namespace, lan: Optional[LanViewerServer]) -> None:
     sock = bind_with_fallback("127.0.0.1", args.port)
     port = await app.start(sock)
@@ -859,12 +885,52 @@ def main(argv: Optional[List[str]] = None) -> int:
             os._exit(code)
 
 
+def ask_controller_token(plat: str) -> int:
+    """`--controller-token`. Typed in, because other users can see a command line, and the shell remembers it."""
+    if plat != "macos":
+        say("error: --controller-token is for Macs only. Virtual controllers need no token here.", sys.stderr)
+        return 2
+    from rdinput import ojd
+
+    try:
+        token = getpass.getpass("Token from OpenJoystickDriver (hidden; empty deletes the saved one): ").strip()
+        ojd.save_token(token)
+    except (EOFError, KeyboardInterrupt):
+        say("\nNothing changed.", sys.stderr)
+        return 130
+    except OSError as exc:
+        say("error: cannot save the token: %s" % exc, sys.stderr)
+        return 1
+    say("Token saved. host.py uses it from now on, also if it is already running." if token else "Token deleted.")
+    return 0
+
+
+def api_token(plat: str) -> Tuple[str, str]:
+    """(token of the local API, where it comes from): $RD_API_TOKEN, else a file in our folder. Raises UsageError."""
+    token = os.environ.get("RD_API_TOKEN", "").strip()
+    if token:
+        if not is_token(token):
+            raise UsageError("invalid RD_API_TOKEN: it needs 20 to 200 letters, digits or . _ ~ + / = -")
+        return token, "$RD_API_TOKEN"
+    folder = _data_folder(plat)
+    try:
+        if not folder:
+            raise OSError("there is no folder for application data")
+        _make_private(folder)
+        return load_token(folder)
+    except OSError as exc:
+        raise UsageError("cannot save the token of the API: %s" % exc)
+
+
 def _main(argv: Optional[List[str]]) -> int:
     _setup_stdio()
     args = parse_args(argv)
     setup_logging(args.verbose)
     plat = _platform_name()
+    if args.controller_token:
+        return ask_controller_token(plat)
     try:
+        api = api_token(plat) if args.api else None
         norm = resolve_code(args)
         peer_server = parse_peer_server(args.peer_server, args.peer_key) if args.peer_server else None
         ice_servers = load_ice_servers(args.ice_servers) if args.ice_servers else None
@@ -925,9 +991,12 @@ def _main(argv: Optional[List[str]]) -> int:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     app = HostApp(cfg, worker, info, power)
+    if api is not None:
+        app.api = Api(app, api[0])
     app.on_page_connected = remove_launch_files  # the token is in use: drop the redirect file
     lan = LanViewerServer(VIEWER_HTML) if args.lan_viewer else None
     close_guard = None  # type: Optional[ConsoleCloseGuard]
+    mic = None  # type: Optional[VirtualMic]
     exit_code = 0
     try:
         try:
@@ -954,7 +1023,13 @@ def _main(argv: Optional[List[str]]) -> int:
                 close_guard = ConsoleCloseGuard(lambda: loop.call_soon_threadsafe(app.request_stop))
                 close_guard.install()
                 loop.create_task(_windows_wakeup())
+            if _wants_virtual_mic(args, plat):  # after the signal handlers: whatever ends host.py now removes it, too
+                mic = VirtualMic(lambda: say("  Microphone: programs on this computer can choose "
+                                             "\"RemoteDroid Microphone\" to hear a viewer"))
+                mic.start()
             say("  Page:     %s" % app.url.split("#")[0])
+            if api is not None:
+                say("  API:      http://127.0.0.1:%d/api/v1 (token: %s)" % (app.port, api[1]))
             say("RD_HOST_URL=%s" % app.url)
             say("RD_READY")
             if args.no_browser:
@@ -983,6 +1058,8 @@ def _main(argv: Optional[List[str]]) -> int:
             log.debug("shutdown error: %s", exc)
             released = worker.stop(1.0) or released
         finally:
+            if mic is not None:
+                mic.stop()  # before loop.close(): until then a second Ctrl+C cannot interrupt it
             loop.close()
             power.stop()
             if close_guard is not None:
