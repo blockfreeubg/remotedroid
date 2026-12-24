@@ -1,4 +1,4 @@
-# Optional extras for the RemoteDroid broadcaster.
+# Optional extras for the RemoteDesk broadcaster.
 # host.py itself needs only the Python standard library; nothing here is required.
 #
 # vgamepad (Windows only): makes a viewer's game controller appear on the

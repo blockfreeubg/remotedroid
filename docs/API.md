@@ -1,11 +1,11 @@
-# RemoteDroid API
+# RemoteDesk API
 
-Other programs on the broadcaster's computer can ask RemoteDroid how things are, and switch things: a script, a Stream
+Other programs on the broadcaster's computer can ask RemoteDesk how things are, and switch things: a script, a Stream
 Deck, a bot. There are two parts:
 
 * [The local API](#the-local-api) of `host.py`: who is connected, with which devices, and the switches of the broadcaster
   page. For Windows, macOS and Linux.
-* [The virtual microphone](#the-virtual-microphone-linux) by itself, without the rest of RemoteDroid. Linux only.
+* [The virtual microphone](#the-virtual-microphone-linux) by itself, without the rest of RemoteDesk. Linux only.
 
 ## The local API
 
@@ -18,12 +18,13 @@ python3 host/host.py --api
 `host.py` then prints the address of the API and the file with its token:
 
 ```
-  API:      http://127.0.0.1:47800/api/v1 (token: /Users/you/Library/Application Support/RemoteDroid/api-token)
+  API:      http://127.0.0.1:47800/api/v1 (token: /Users/you/Library/Application Support/RemoteDesk/api-token)
 ```
 
 * **Every request needs the token.** Treat it like a password. It is made once and stays the same; delete the file to get
-  a new one. The file is in `~/Library/Application Support/RemoteDroid` on macOS, in `%LOCALAPPDATA%\RemoteDroid` on Windows
-  and in `~/.local/share/remotedroid` on Linux. To choose your own token, put it in the environment variable `RD_API_TOKEN`
+  a new one. The file is in `~/Library/Application Support/RemoteDesk` on macOS, in `%LOCALAPPDATA%\RemoteDesk` on Windows
+  and in `~/.local/share/remotedesk` on Linux. If you used it when it was still called RemoteDroid, the folder keeps that
+  name; `host.py` prints the right path. To choose your own token, put it in the environment variable `RD_API_TOKEN`
   (20 to 200 letters and digits).
 * **It works only on this computer**, never over the network, and web pages can't use it.
 * The port is the one of the broadcaster page: 47800, or what `--port` says.
@@ -33,7 +34,7 @@ python3 host/host.py --api
 macOS or Linux, in a terminal (with the path that `host.py` printed):
 
 ```sh
-TOKEN=$(cat "$HOME/Library/Application Support/RemoteDroid/api-token")
+TOKEN=$(cat "$HOME/Library/Application Support/RemoteDesk/api-token")
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47800/api/v1/status
 curl -H "Authorization: Bearer $TOKEN" -d '{"microphones": false}' http://127.0.0.1:47800/api/v1/allow
 ```
@@ -41,7 +42,7 @@ curl -H "Authorization: Bearer $TOKEN" -d '{"microphones": false}' http://127.0.
 Windows, in PowerShell:
 
 ```powershell
-$headers = @{ Authorization = "Bearer " + (Get-Content "$env:LOCALAPPDATA\RemoteDroid\api-token") }
+$headers = @{ Authorization = "Bearer " + (Get-Content "$env:LOCALAPPDATA\RemoteDesk\api-token") }
 Invoke-RestMethod http://127.0.0.1:47800/api/v1/status -Headers $headers
 Invoke-RestMethod http://127.0.0.1:47800/api/v1/allow -Headers $headers -Method Post -Body '{"microphones": false}'
 ```
@@ -111,7 +112,7 @@ It needs nothing but Python. It prints who comes and goes, and with which device
 import json, os, time, urllib.request
 
 URL = "http://127.0.0.1:47800/api/v1/"
-TOKEN = open(os.path.expanduser("~/Library/Application Support/RemoteDroid/api-token")).read().strip()
+TOKEN = open(os.path.expanduser("~/Library/Application Support/RemoteDesk/api-token")).read().strip()
 
 def api(path, body=None, method="POST"):
     data = None if body is None else json.dumps(body).encode()
@@ -140,15 +141,15 @@ To switch something: `api("allow", {"microphones": False})`, or `api("viewers/%s
 
 ## The virtual microphone (Linux)
 
-On Linux `host.py` creates the microphone *RemoteDroid Microphone* by itself. This part is for using it without `host.py`, or
+On Linux `host.py` creates the microphone *RemoteDesk Microphone* by itself. This part is for using it without `host.py`, or
 from your own script. It needs Python 3.8 or newer and a running sound server: PulseAudio, or PipeWire 0.3.64 or newer with
 `pipewire-pulse`. No root, nothing to install.
 
 | Device | Name for commands | Name in programs |
 |---|---|---|
-| Output: what you play here is heard in the microphone | `remotedroid_mic` | RemoteDroid Mic Feed |
-| Input: choose this as the microphone | `remotedroid_microphone` | RemoteDroid Microphone |
-| Silent output: takes over when the computer has no other output, so that its sound stays out of the microphone | `remotedroid_dummy` | Silent Output (RemoteDroid) |
+| Output: what you play here is heard in the microphone | `remotedesk_mic` | RemoteDesk Mic Feed |
+| Input: choose this as the microphone | `remotedesk_microphone` | RemoteDesk Microphone |
+| Silent output: takes over when the computer has no other output, so that its sound stays out of the microphone | `remotedesk_dummy` | Silent Output (RemoteDesk) |
 
 ```sh
 python3 host/rdmic.py on       # create the microphone, or keep the one that is there
@@ -177,11 +178,11 @@ To play a file into the microphone (`paplay` is in the package `pulseaudio-utils
 
 ```sh
 python3 host/rdmic.py on
-paplay --device=remotedroid_mic hello.wav     # programs that use "RemoteDroid Microphone" hear it
+paplay --device=remotedesk_mic hello.wav     # programs that use "RemoteDesk Microphone" hear it
 python3 host/rdmic.py off
 ```
 
-* **Stop playing before you remove it.** Sound that still plays into `remotedroid_mic` moves to the loudspeakers.
+* **Stop playing before you remove it.** Sound that still plays into `remotedesk_mic` moves to the loudspeakers.
 * **Programs that are still recording get another input** when the microphone goes away, usually the computer's real
   microphone. End the call first.
 * **`off` does not ask.** It removes the microphone even while `host.py` uses it.

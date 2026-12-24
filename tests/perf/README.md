@@ -1,11 +1,11 @@
-# RemoteDroid desktop-motion benchmark (`tests/perf/`)
+# RemoteDesk desktop-motion benchmark (`tests/perf/`)
 
 A reproducible WebRTC benchmark for the "dragging windows lags and looks bad" problem. Full runs are **not** part of
 `tests/run_all.sh` (they take minutes and their numbers depend on the machine); `RD_PERF=1 tests/run_all.sh` adds one
 ~15 s smoke run that checks the fast start (see *Regression check*).
 
 It streams a synthetic desktop from one headless-Chrome page to another over plain `RTCPeerConnection`s that copy
-RemoteDroid's media settings, and measures what a viewer would see.
+RemoteDesk's media settings, and measures what a viewer would see.
 
 | file | what |
 |---|---|

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run every RemoteDroid test suite:
+# Run every RemoteDesk test suite:
 #   1. python3 tools/sync_common.py --strict   (re-inline shared JS into the HTML pages)
 #   2. at the same time (tests/run_parallel.py, about 1.5 minutes instead of 5):
 #        node --test tests/js                   (rdcommon unit tests)

@@ -232,7 +232,7 @@ def test_where_the_token_comes_from(tmp_path, monkeypatch):
             hostmod.api_token("macos")
     monkeypatch.delenv("RD_API_TOKEN")
     token, path = hostmod.api_token("macos")
-    assert path == str(tmp_path / "Library/Application Support/RemoteDroid/api-token")
+    assert path == str(tmp_path / "Library/Application Support/RemoteDesk/api-token")
     assert Path(path).read_text() == token + "\n" and hostmod.api_token("macos")[0] == token
     monkeypatch.setattr(hostmod, "_data_folder", lambda plat: "")
     with pytest.raises(hostmod.UsageError):

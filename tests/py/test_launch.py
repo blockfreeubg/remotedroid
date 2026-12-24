@@ -50,9 +50,9 @@ class Lab:
         self.normal = {"macos": ["open", "-a", APP], "windows": [exe], "linux": [wrapper]}
         self.own = {"macos": ["open", "-n", "-a", APP, "--args"], "windows": [exe], "linux": [wrapper]}
         self.app_data = {
-            "macos": os.path.join(self.home, "Library", "Application Support", "RemoteDroid"),
-            "windows": os.path.join(self.home, "AppData", "Local", "RemoteDroid"),
-            "linux": os.path.join(self.home, ".local", "share", "remotedroid"),
+            "macos": os.path.join(self.home, "Library", "Application Support", "RemoteDesk"),
+            "windows": os.path.join(self.home, "AppData", "Local", "RemoteDesk"),
+            "linux": os.path.join(self.home, ".local", "share", "remotedesk"),
         }
         self.profile = {
             "macos": os.path.join(self.app_data["macos"], "Google Chrome"),
@@ -159,25 +159,37 @@ def test_profile_folders(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     # one per browser app
-    base = "Library/Application Support/RemoteDroid/"
+    base = "Library/Application Support/RemoteDesk/"
     assert names("macos", APP, "/Applications/Microsoft Edge.app", "/Users/x/Applications/Google Chrome Beta.app") == [
         base + "Google Chrome", base + "Microsoft Edge", base + "Google Chrome Beta"]
     j = os.path.join
     assert names("windows", j("PF", "Google", "Chrome", "Application", "chrome.exe"),
                  j("PF", "Google", "Chrome Beta", "Application", "chrome.exe"),
                  j("PF", "Microsoft", "Edge", "Application", "msedge.exe"), j("Tools", "chrome.exe")) == [
-        "Local/RemoteDroid/" + n for n in ("Chrome", "Chrome Beta", "Edge", "chrome")]
-    base = ".local/share/remotedroid/"
+        "Local/RemoteDesk/" + n for n in ("Chrome", "Chrome Beta", "Edge", "chrome")]
+    base = ".local/share/remotedesk/"
     assert names("linux", "/usr/bin/google-chrome", "/opt/google-chrome-stable", "/usr/bin/microsoft-edge-stable",
                  "/usr/bin/chromium-browser", "/usr/bin/chromium") == [
         base + "google-chrome", base + "google-chrome", base + "microsoft-edge", base + "chromium", base + "chromium"]
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    assert names("linux", "/usr/bin/chromium") == ["data/remotedroid/chromium"]
+    assert names("linux", "/usr/bin/chromium") == ["data/remotedesk/chromium"]
     monkeypatch.setenv("XDG_DATA_HOME", "data")  # relative: to be ignored
     assert names("linux", "/usr/bin/chromium") == [base + "chromium"]
     # no such place
     monkeypatch.delenv("LOCALAPPDATA")
     assert hostmod._own_profile(["chrome.exe"], "windows") == ""
+
+
+@pytest.mark.parametrize("plat", SYSTEMS)
+def test_folder_with_the_old_name_stays_in_use(lab, plat):
+    """The project was called RemoteDroid until December 2026."""
+    new = lab.app_data[plat]
+    old = os.path.join(os.path.dirname(new), "remotedroid" if plat == "linux" else "RemoteDroid")
+    assert hostmod._data_folder(plat) == new
+    os.makedirs(old)
+    assert hostmod._data_folder(plat) == old
+    os.makedirs(new)
+    assert hostmod._data_folder(plat) == new
 
 
 @posix_only

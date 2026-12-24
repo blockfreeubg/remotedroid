@@ -456,9 +456,9 @@ def test_own_virtual_microphone_is_left_when_host_py_ends(rd: Any) -> None:
     # moment comes out of the loudspeakers, so the page has to be silent as soon as the connection to host.py closes.
     watch = """(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a);
       this.addEventListener('close', () => setTimeout(() => { window.__playing = __dev.played.filter((a) => !a.paused || a.srcObject).length; })); } }; })();"""
-    own = [_dev("audioinput", "rd-in", "RemoteDroid Microphone"), _dev("audiooutput", "rd-out", "RemoteDroid Mic Feed")]
+    own = [_dev("audioinput", "rd-in", "RemoteDesk Microphone"), _dev("audiooutput", "rd-out", "RemoteDesk Mic Feed")]
     host, hp = _host(rd, HOST_DEVICES + own, share=False, scripts=(watch,))
-    assert hp.state()["micOut"] == {"id": "rd-out", "name": "RemoteDroid Mic Feed", "mic": "RemoteDroid Microphone"}
+    assert hp.state()["micOut"] == {"id": "rd-out", "name": "RemoteDesk Mic Feed", "mic": "RemoteDesk Microphone"}
     v = _viewer(rd, host, video=False)
     _pick(v, "mic")
     _live(rd, v)

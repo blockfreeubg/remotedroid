@@ -94,6 +94,12 @@ SPY_JS = r"""([refuse, untilFs]) => {
   return true;
 }"""
 SPY_CALLS_JS = "() => window.__gspy ? JSON.parse(JSON.stringify(window.__gspy.calls)) : []"
+# The browser sends presses to the video as soon as it has captured the pointer; pointerlockchange tells the page a moment
+# later (on a busy computer: much later). This stretches that moment until the test calls window.__tellLock().
+HOLD_LOCK_EVENT_JS = r"""() => {
+  window.addEventListener('pointerlockchange', (e) => { if (e.isTrusted && document.pointerLockElement) e.stopImmediatePropagation(); }, true);
+  window.__tellLock = () => document.dispatchEvent(new Event('pointerlockchange'));
+}"""
 # A browser without Pointer Lock and Fullscreen (iPhone Safari has neither on the page).
 NO_LOCK_NO_FS_JS = r"""() => {
   for (const k of ['requestPointerLock', 'requestFullscreen', 'webkitRequestFullscreen']) {
@@ -586,6 +592,40 @@ def test_game_mode_double_click_never_clicks_the_remote(rd: Any) -> None:
     assert _consistent(v), "%s: %r %r" % (CONSISTENT, game(v), v.page.evaluate(LOCK_JS))
     assert_no_clicks(host, mark, "a fast double click on the Game mode button")
     _leave_game(rd, v)
+
+
+def test_clicks_while_the_mouse_is_being_captured_stay_here(rd: Any) -> None:
+    """The second click of a fast double click on the Game mode button, in the moments that are hard to hit."""
+    host, hp = rd.setup(share=True)
+    v, s = _connect(rd, host)
+    x, y = stage_center(v)
+
+    # The browser has captured the pointer, and the page does not know yet.
+    v.page.evaluate(HOLD_LOCK_EVENT_JS)
+    mark = host.mark()
+    real_click(rd, v, "#tb-game")
+    rd.wait_for(lambda: v.page.evaluate(LOCK_JS)["el"], lambda el: el == "stage", 10, "the pointer is captured")
+    assert game(v)["lock"] == "pending", game(v)
+    v.page.mouse.dblclick(x, y)
+    v.page.evaluate("() => window.__tellLock()")
+    wait_game(rd, v, lambda g: g.get("lock") == "locked", "the page knows that the pointer is captured")
+    rd.hold(1.0, lambda: None)
+    assert_no_clicks(host, mark, "a double click just before the page learns that the pointer is captured")
+    v.page.mouse.click(x, y)
+    host.wait_record(is_click, since=mark, timeout=10, desc="a later click reaches the remote computer")
+    _leave_game(rd, v)
+
+    # The browser has not answered yet. One that never does must not keep the clicks for good.
+    v.page.evaluate("() => { document.getElementById('stage').requestPointerLock = () => new Promise(() => {}); }")
+    mark = host.mark()
+    real_click(rd, v, "#tb-game")
+    v.page.mouse.dblclick(x, y)
+    assert game(v)["lock"] == "pending", game(v)
+    rd.hold(1.0, lambda: None)
+    assert_no_clicks(host, mark, "a double click on the video while the browser is asked for the pointer")
+    rd.hold(1.5, lambda: None)
+    v.page.mouse.click(x, y)
+    host.wait_record(is_click, since=mark, timeout=10, desc="a click reaches the remote computer although there was no answer")
 
 
 def test_game_mode_paste_dialog_keeps_the_click_to_capture(rd: Any) -> None:

@@ -1,4 +1,4 @@
-"""Virtual Xbox 360 controllers for RemoteDroid (SPEC.md section 8).
+"""Virtual Xbox 360 controllers for RemoteDesk (SPEC.md section 8).
 
 VGamepadManager       Windows: optional `vgamepad` package (ViGEmBus driver), VX360Gamepad.
 UinputGamepadManager  Linux: /dev/uinput device that looks like the xpad driver's

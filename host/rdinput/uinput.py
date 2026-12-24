@@ -1,4 +1,4 @@
-"""Linux /dev/uinput helpers for RemoteDroid (SPEC.md section 8).
+"""Linux /dev/uinput helpers for RemoteDesk (SPEC.md section 8).
 
 Used by ``linux.UinputBackend`` (virtual keyboard, relative mouse, absolute
 pointer) and ``gamepad.UinputGamepadManager`` (Xbox 360 pads).
@@ -252,7 +252,7 @@ class DeviceSpec(NamedTuple):
 KEYBOARD_LEDS = (LED_NUML, LED_CAPSL, LED_SCROLLL)
 
 
-def keyboard_spec(codes: Iterable[int], name: str = "RemoteDroid virtual keyboard") -> DeviceSpec:
+def keyboard_spec(codes: Iterable[int], name: str = "RemoteDesk virtual keyboard") -> DeviceSpec:
     """Keyboard with exactly the given KEY_* codes (BTN_* range and invalid codes dropped).
 
     It also has the Num/Caps/Scroll Lock LEDs of a real keyboard: compositors and X servers push
@@ -262,7 +262,7 @@ def keyboard_spec(codes: Iterable[int], name: str = "RemoteDroid virtual keyboar
     return DeviceSpec(name=name, keys=tuple(keys), leds=KEYBOARD_LEDS)
 
 
-def mouse_spec(name: str = "RemoteDroid virtual mouse") -> DeviceSpec:
+def mouse_spec(name: str = "RemoteDesk virtual mouse") -> DeviceSpec:
     """Relative mouse: 5 buttons, REL_X/Y, wheels incl. high-resolution (120 units/notch)."""
     return DeviceSpec(
         name=name,
@@ -271,7 +271,7 @@ def mouse_spec(name: str = "RemoteDroid virtual mouse") -> DeviceSpec:
     )
 
 
-def abs_pointer_spec(name: str = "RemoteDroid virtual pointer (absolute)") -> DeviceSpec:
+def abs_pointer_spec(name: str = "RemoteDesk virtual pointer (absolute)") -> DeviceSpec:
     """Absolute pointer (ABS_X/ABS_Y 0..65535 + mouse buttons, so udev/libinput classify it as a
     mouse with absolute axes, like a VM tablet; compositors map it onto the whole desktop)."""
     info = AbsInfo(0, ABS_POINTER_MAX)
@@ -374,7 +374,7 @@ UINPUT_MISSING_HELP = (
 UINPUT_UDEV_RULE = 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"'
 UINPUT_PERMISSION_HELP = (
     "allow the logged-in desktop user to create virtual input devices: run 'sudo modprobe uinput', put the "
-    "udev rule " + UINPUT_UDEV_RULE + " into /etc/udev/rules.d/60-remotedroid-uinput.rules, then run "
+    "udev rule " + UINPUT_UDEV_RULE + " into /etc/udev/rules.d/60-remotedesk-uinput.rules, then run "
     "'sudo udevadm control --reload-rules && sudo udevadm trigger' (log out and back in if it still fails). "
     "This grants access to /dev/uinput only; do not add your user to the 'input' group, which would let "
     "every program you run read all keyboards. Or, until the next reboot only: "

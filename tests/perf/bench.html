@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>RemoteDroid desktop-motion benchmark</title>
+<title>RemoteDesk desktop-motion benchmark</title>
 <style>
   html, body { margin: 0; background: #000; color: #ccc; font: 12px sans-serif; }
   #v { width: 480px; height: 270px; background: #111; display: block; }
@@ -17,7 +17,7 @@
 /*
  * One page, two roles (bench.py opens it twice, from two origins so they get separate renderer processes):
  *   sender   = a synthetic 1080p/1440p/2160p "desktop" drawn on a canvas, streamed with canvas.captureStream()
- *              through a plain RTCPeerConnection that copies RemoteDroid's host settings (host/host.html);
+ *              through a plain RTCPeerConnection that copies RemoteDesk's host settings (host/host.html);
  *   receiver = an RTCPeerConnection that copies viewer.html (recvonly answer, jitterBufferTarget = 0) and
  *              decodes the per-frame timestamp barcode in requestVideoFrameCallback.
  * For frame rates above headless Chrome's 60 Hz (gaming configs): cfg.drawHz draws the sender's canvas on a timer

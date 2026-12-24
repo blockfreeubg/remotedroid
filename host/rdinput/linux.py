@@ -1,4 +1,4 @@
-"""Linux input backends for RemoteDroid (SPEC.md section 8).
+"""Linux input backends for RemoteDesk (SPEC.md section 8).
 
 X11Backend     XTest through ctypes: libX11.so.6 + libXtst.so.6 (+ libXrandr.so.2 for monitors).
 UinputBackend  /dev/uinput virtual keyboard + relative mouse + absolute pointer (works on

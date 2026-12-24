@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
-<title>RemoteDroid Broadcaster</title>
+<title>RemoteDesk Broadcaster</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3ClinearGradient id='a' x2='1' y2='1'%3E%3Cstop stop-color='%234d8dff'/%3E%3Cstop offset='1' stop-color='%237c5cff'/%3E%3C/linearGradient%3E%3Crect width='512' height='512' rx='116' fill='url(%23a)'/%3E%3Cpath fill='%23fff' d='M64 151A54 54 0 0 1 118 97L340 97A54 54 0 0 1 394 151L394 212.9A7 7 0 0 1 384.6 219.5L267.6 176.2A39.2 39.2 0 0 0 217.2 226.6L251.6 319.6A7 7 0 0 1 245 329L118 329A54 54 0 0 1 64 275ZM131 393A21 21 0 0 1 152 372L266.1 372A7 7 0 0 1 272.7 376.6L283 404.6A7 7 0 0 1 276.5 414L152 414A21 21 0 0 1 131 393Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='26.4' stroke-linejoin='round' d='M254 213L436.4 280.4L357.9 316.9L321.4 395.4Z'/%3E%3C/svg%3E">
 <style>
 :root {
   --bg: #0e1015; --panel: #161920; --panel2: #1d212a; --border: #2a2f3b; --text: #e7e9ee;
@@ -18,7 +19,8 @@ html, body { margin: 0; background: var(--bg); color: var(--text);
 header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center;
   justify-content: space-between; gap: 8px 16px; padding: 12px 20px; background: #12151c;
   border-bottom: 1px solid var(--border); }
-.brand { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+.brand .logo { width: 30px; height: 30px; border-radius: 7px; background: linear-gradient(135deg, #4d8dff, #7c5cff); flex: none; }
 .brand span { color: var(--muted); font-weight: 500; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px;
@@ -96,7 +98,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 </head>
 <body>
 <header>
-  <div class="brand">RemoteDroid <span>Broadcaster</span></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><path fill="#fff" d="M64 151A54 54 0 0 1 118 97L340 97A54 54 0 0 1 394 151L394 212.9A7 7 0 0 1 384.6 219.5L267.6 176.2A39.2 39.2 0 0 0 217.2 226.6L251.6 319.6A7 7 0 0 1 245 329L118 329A54 54 0 0 1 64 275ZM131 393A21 21 0 0 1 152 372L266.1 372A7 7 0 0 1 272.7 376.6L283 404.6A7 7 0 0 1 276.5 414L152 414A21 21 0 0 1 131 393Z"/><path fill="#fff" stroke="#fff" stroke-width="26.4" stroke-linejoin="round" d="M254 213L436.4 280.4L357.9 316.9L321.4 395.4Z"/></svg><div>RemoteDesk <span>Broadcaster</span></div></div>
   <div class="pills">
     <span id="peer-status" class="pill">Signaling: starting&hellip;</span>
     <span id="bridge-status" class="pill">host.py: connecting&hellip;</span>
@@ -146,7 +148,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <p id="share-hint" role="status" hidden></p>
       <div id="capture-info" class="muted">Not sharing.</div>
       <div id="screens" hidden></div>
-      <label class="check" id="keep-awake-label"><input type="checkbox" id="keep-awake" checked disabled> Keep this computer and its screen awake while RemoteDroid runs</label>
+      <label class="check" id="keep-awake-label"><input type="checkbox" id="keep-awake" checked disabled> Keep this computer and its screen awake while RemoteDesk runs</label>
       <div id="power-info" class="muted small" style="margin-top:4px"></div>
       <label class="field"><span>Audio</span>
         <select id="audio-source">
@@ -244,7 +246,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 <script>
 /*RD-COMMON-BEGIN*/
 /*
- * RemoteDroid shared library (canonical source: src/rdcommon.js). See SPEC.md sections 2, 3, 5, 10.
+ * RemoteDesk shared library (canonical source: src/rdcommon.js). See SPEC.md sections 2, 3, 5, 10.
  *
  * UMD: in a browser page it defines globalThis.RD; under Node/CommonJS it is module.exports.
  * Zero dependencies. Written in conservative ES5 style (plus Promise / typed arrays / TextEncoder /
@@ -278,6 +280,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // ---------------------------------------------------------------------------------------------
   var VERSION = '1.0.0';
   var PROTO = 2;
+  // These two keep the name this project had until December 2026: with other ones, pages and host.py of different versions
+  // would not find each other any more.
   var ID_PREFIX = 'rdroid-';
   var KDF_SALT = 'remotedroid.v1';
   var KDF_ITERATIONS = 20000;
@@ -2169,7 +2173,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // The outputs that are virtual audio cables: what is played into one comes out of a microphone that every program can
   // choose. The best kind first. (Not those of Teams and Zoom, they only look like it: the one of Teams drops sound.)
   var CABLES = [
-    /^RemoteDroid Mic Feed$/, // made by host.py on Linux
+    /^RemoteDesk Mic Feed$/, // made by host.py on Linux
     /^BlackHole ?\d+ ?ch\b/i,
     /^(?:Hi-?Fi )?CABLE(?:-[A-D])? Input \(VB-Audio /i,
     /^(?:VB-Cable(?: [A-D])?|Loopback Audio(?: \d+)?|Soundflower \(\d+ch\))$/i,
@@ -2183,7 +2187,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     while (rank < CABLES.length && !CABLES[rank].test(name)) rank++;
     if (rank === CABLES.length) return null;
     // On macOS both ends have one name; on Windows only the text in brackets is the same in every language.
-    var end = rank === 0 ? 'RemoteDroid Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
+    var end = rank === 0 ? 'RemoteDesk Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
     inputs.forEach(function (d) {
       var n = audioDevice(d.label).name;
       if (n === end || (!mic && driver && n.slice(-driver[0].length) === driver[0])) mic = d;
@@ -2337,7 +2341,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   const VERDICT_LOG_SAMPLES = 3;        // a video problem must persist this many samples before it is logged
   const VERDICT_LOG_MS = 5 * 60 * 1000; // ... and is logged at most this often per viewer and problem
   const PEER_ID_RE = /^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/;
-  const SETTINGS_KEY = 'remotedroid.host.settings.v1';
+  const SETTINGS_KEY = 'remotedroid.host.settings.v1'; // the old name stays: the saved settings are there
   const SEL_VALUES = {
     res: ['native', '1440', '1080', '720', '540'],
     fps: ['15', '30', '60', '120'],
@@ -2370,7 +2374,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     } catch (e) { /* ignore */ }
     try {
       const fn = level === 'error' ? console.error : (level === 'warn' ? console.warn : console.log);
-      fn.call(console, '[RemoteDroid] ' + msg);
+      fn.call(console, '[RemoteDesk] ' + msg);
     } catch (e) { /* ignore */ }
   }
 
@@ -2389,7 +2393,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 
   const RD = window.RD;
   if (!RD || typeof RD.deriveKeys !== 'function') {
-    showFatal('This page is incomplete: the shared RemoteDroid library is missing. Run "python tools/sync_common.py" in the project folder and reload.');
+    showFatal('This page is incomplete: the shared RemoteDesk library is missing. Run "python tools/sync_common.py" in the project folder and reload.');
     log('rdcommon.js is not inlined into host.html', 'error');
     return;
   }
@@ -2611,7 +2615,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (code === 4000) {
       S.replaced = true;
       log('Another broadcaster tab connected to host.py; this tab stopped broadcasting.', 'warn');
-      goDormant('Another RemoteDroid broadcaster tab took over. This tab no longer broadcasts. Reload it to take over again.');
+      goDormant('Another RemoteDesk broadcaster tab took over. This tab no longer broadcasts. Reload it to take over again.');
       return;
     }
     if (wasReady) {
@@ -2984,18 +2988,18 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const p = S.power;
     if (!p) return '';
     if (!S.keepAwake) {
-      return 'RemoteDroid does not keep this computer awake. The sharing usually ends when it goes to sleep or locks, and ' +
+      return 'RemoteDesk does not keep this computer awake. The sharing usually ends when it goes to sleep or locks, and ' +
         'only someone here can start it again.';
     }
     if (p.awake === 'none') {
       return p.reason ? 'This computer cannot be kept awake (' + p.reason + '). Turn off automatic sleep in its settings.' : '';
     }
     if (p.awake === 'system') {
-      return 'This computer stays awake while RemoteDroid runs, but its screen may still go to sleep' +
+      return 'This computer stays awake while RemoteDesk runs, but its screen may still go to sleep' +
         (p.reason ? ' (' + p.reason + ')' : '') + '. If it does, or the computer locks, the browser ends the sharing and ' +
         'only someone here can start it again.';
     }
-    return 'The screen stays on while RemoteDroid runs, so this computer does not go to sleep or lock by itself. Closing ' +
+    return 'The screen stays on while RemoteDesk runs, so this computer does not go to sleep or lock by itself. Closing ' +
       'the lid, choosing Sleep or locking it still ends the sharing: the browser never shares a locked screen.';
   }
 
@@ -3554,7 +3558,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       if (m.versionMismatch) {
         // Another protocol version: not an authentication failure (never counts towards the lockout).
         log('Viewer ' + shortId(p.peer) + ' speaks protocol version ' + m.v + ', this broadcaster ' + RD.PROTO +
-          ': refused (both pages must be the same RemoteDroid version).', 'warn');
+          ': refused (both pages must be the same RemoteDesk version).', 'warn');
         deny(p, 'version');
         return;
       }
@@ -4752,7 +4756,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       ctx.fillStyle = '#ffffff';
       ctx.fillRect((frame * 6) % (W - 100), H / 2 - 50, 100, 100);
       ctx.font = '40px sans-serif';
-      ctx.fillText('RemoteDroid test capture  #' + frame, 40, 80);
+      ctx.fillText('RemoteDesk test capture  #' + frame, 40, 80);
     };
     draw();
     const timer = setInterval(draw, 1000 / 60);
@@ -5526,7 +5530,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         return 'The browser did not allow the microphone, so this computer\'s audio devices are still unknown. Allow it with the ' +
           'icon next to the address of this page, then click again.';
       }
-      return 'To use the microphone of a viewer here, RemoteDroid has to know this computer\'s audio devices. The browser asks ' +
+      return 'To use the microphone of a viewer here, RemoteDesk has to know this computer\'s audio devices. The browser asks ' +
         'for the microphone for that; it is not listened to. Allow it for every visit, not only for this time.';
     }
     if (S.micOut) return 'The chosen device is not connected.';
@@ -5573,7 +5577,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       .then(() => b.createAnswer())
       .then((ans) => b.setLocalDescription(ans))
       .then(() => a.setRemoteDescription(b.localDescription))
-      .catch((e) => { console.warn('[RemoteDroid] keep-alive setup failed', e); });
+      .catch((e) => { console.warn('[RemoteDesk] keep-alive setup failed', e); });
   }
 
   // ===================================================================================
@@ -6116,8 +6120,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     $('keep-awake').addEventListener('change', () => {
       S.keepAwake = $('keep-awake').checked;
       bridgeSend({ t: 'settings', keepAwake: S.keepAwake });
-      log(S.keepAwake ? 'This computer and its screen are kept awake while RemoteDroid runs.'
-        : 'RemoteDroid no longer keeps this computer awake.');
+      log(S.keepAwake ? 'This computer and its screen are kept awake while RemoteDesk runs.'
+        : 'RemoteDesk no longer keeps this computer awake.');
       updateAll();
     });
     $('allow-gamepad').addEventListener('change', () => {

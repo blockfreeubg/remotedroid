@@ -1,4 +1,4 @@
-"""Shared types for RemoteDroid input backends (see SPEC.md section 8).
+"""Shared types for RemoteDesk input backends (see SPEC.md section 8).
 
 Everything here is pure Python and importable on every OS.
 

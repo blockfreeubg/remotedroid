@@ -1,4 +1,4 @@
-# RemoteDroid end-to-end tests
+# RemoteDesk end-to-end tests
 
 These tests run the whole system on one machine: a local PeerJS server, `host/host.py`,
 the broadcaster page `host/host.html` and the viewer `viewer.html`, all in headless Google Chrome
@@ -106,7 +106,7 @@ Environment variables (all optional):
   host, and relays every message both ways.
 
 Every page's console output and uncaught errors are recorded. **An uncaught page error fails the
-test.** When a test fails, the report gets a "RemoteDroid e2e diagnostics" section with:
+test.** When a test fails, the report gets a "RemoteDesk e2e diagnostics" section with:
 
 * the host.py output
 * the recorded operations
@@ -157,7 +157,7 @@ All processes are stopped after each test: host.py gets SIGINT first, then SIGTE
 | `test_viewer_turns_a_sleeping_screen_on` (`test_power.py`) | The broadcaster's (played) screen is asleep: connecting turns it on. When it sleeps again the viewer shows that and the **Wake it up** button. The button turns it on; so does moving the mouse, and a click on the button after that doesn't reach the remote computer. A moving picture is never covered. With control off there is no button, and neither input nor a forged click does anything. |
 | `test_raw_wake_is_checked_by_the_broadcaster` (`test_power.py`) | Scripted client: `power` messages follow the screen and the permission, and a `wake` sent without permission is ignored. |
 | `test_locking_ends_the_share_and_both_sides_say_why` (`test_power.py`) | The capture ends while the computer locks: the broadcaster page and the viewer both explain it, and sharing again after unlocking works. A lock after **Stop sharing** is not blamed. |
-| `test_viewer_waits_for_a_sleeping_computer`, `test_viewer_names_a_sleeping_computer` (`test_power.py`) | The broadcaster is gone for more than 2 minutes (the viewer's clock is moved): the viewer says that RemoteDroid was closed, or without a goodbye that the computer is asleep, off or offline. It keeps trying and reconnects with the same `cid`. After 12 hours it gives up. |
+| `test_viewer_waits_for_a_sleeping_computer`, `test_viewer_names_a_sleeping_computer` (`test_power.py`) | The broadcaster is gone for more than 2 minutes (the viewer's clock is moved): the viewer says that RemoteDesk was closed, or without a goodbye that the computer is asleep, off or offline. It keeps trying and reconnects with the same `cid`. After 12 hours it gives up. |
 | `test_keep_awake_option_and_resume`, `test_allow_sleep_holds_nothing` (`test_power.py`) | With keep-awake on, `host.py` holds `display` from the start with nothing shared (exactly one `hold{display}`), prints the new `Sleep:` line, and `#power-info` says it is kept awake; starting a share adds no hold. The option off gives `none`, on gives `display` again. After a resume the screen is held again and the page registers again without dropping a connected viewer, also when it loses its connection to `host.py` at that moment. The hold stays `display` after **Stop sharing** and after the page closes, and when `host.py` stops (exit status 0) the last hold is `none`. With `--allow-sleep` nothing is held, the box is unticked but enabled, and the banner says "not prevented (--allow-sleep)". |
 | `test_gaming_preset_follows_the_refresh_rate` (`test_gaming_viewer.py`) | With the refresh rate forced to 120 Hz, the Quality menu lists *Gaming* second, as "1080p, 120 fps, up to 30 Mbps". Choosing it sends exactly `{t:'vq', br:30000, fps:120, sc:1}`, the broadcaster's video sender to that viewer gets `maxBitrate` 30 Mbit/s and `maxFramerate` 120, and the choice is saved. At 60 Hz exactly one `vq` with fps 60 follows; 60, 59.6 or 75 Hz again send nothing; 144 Hz sends one `vq` with fps 120 and the open menu shows it. *Low bandwidth* ignores the refresh rate. No click is ever recorded. |
 | `test_game_mode_on_and_off_restores_the_mouse_and_the_preset` (`test_gaming_viewer.py`) | The user's preset is *Low bandwidth*. One real click on `#tb-game`: the pointer-lock request (on `#stage`, `unadjustedMovement`, with user activation) comes before `requestFullscreen`; the pointer is locked, the page fullscreen, the mouse relative, the broadcaster's sender at 30 Mbit/s and 120 fps, and the saved preset is still `fast`. Mouse moves arrive as `move_rel`, the toolbar hides, and Space and Enter reach the remote computer without toggling Game mode. After `exitPointerLock` Game mode stays on and waits for a click (`lock:'click'`). A second click turns it off: absolute mouse, fullscreen left, and the earlier *Low bandwidth* `vq` sent once more. A fullscreen the user had before Game mode stays. No click ever reaches the remote computer. |

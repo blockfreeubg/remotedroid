@@ -1,4 +1,4 @@
-# RemoteDroid
+# <img src="docs/logo.svg" alt="" width="40" align="top"> RemoteDesk
 
 Low-latency remote desktop in the browser. A **broadcaster PC** (Windows, macOS or Linux) streams its screen and sound
 over WebRTC. A **viewer** on almost any device with a modern browser watches it and controls the PC with a mouse,
@@ -7,6 +7,9 @@ also with Bluetooth, [work on the PC too](#bluetooth-and-other-devices).
 
 * **Viewer:** one self-contained file, `viewer.html`, plus the code. Nothing to install.
 * **Broadcaster:** Python 3.8+ (standard library only) and Google Chrome or Microsoft Edge.
+
+RemoteDesk was called RemoteDroid until December 2026. Viewers and broadcasters from before still work with the new ones, and
+your settings stay.
 
 > **Security in one sentence:** anyone who knows your code can see your screen and, unless you turn control off, use
 > your PC. Use a long code, share it privately and stop the host when you are done. See [Security model](#security-model).
@@ -123,12 +126,12 @@ then open its address on the device. The file contains no secrets. Optionally re
 site's root address opens it directly.
 
 **GitHub Pages** (free account; free plans publish public repositories)
-1. On github.com create a **New repository**, for example `remotedroid-viewer`, and tick *Add a README file*.
+1. On github.com create a **New repository**, for example `remotedesk-viewer`, and tick *Add a README file*.
 2. In the repository, choose **Add file → Upload files**, drop `viewer.html`, then **Commit changes**.
 3. **Settings → Pages**: under *Build and deployment*, set Source to **Deploy from a branch** and Branch to **main**,
    folder **/ (root)**, then **Save**.
-4. After a minute or two the viewer is at `https://<your-user>.github.io/remotedroid-viewer/viewer.html`
-   (or `…/remotedroid-viewer/` if you renamed it to `index.html`).
+4. After a minute or two the viewer is at `https://<your-user>.github.io/remotedesk-viewer/viewer.html`
+   (or `…/remotedesk-viewer/` if you renamed it to `index.html`).
 
 **Netlify Drop**
 1. Put `viewer.html` (or `index.html`) in a folder of its own.
@@ -208,7 +211,7 @@ at any time.
    to 8).
 
 A browser only shows what was picked in its share dialog on that computer, one monitor at a time. That is why the viewer
-has no button that adds one. If nobody is at the computer but you control it, try it from the viewer: the RemoteDroid
+has no button that adds one. If nobody is at the computer but you control it, try it from the viewer: the RemoteDesk
 page over there is a window like any other, so you can click **Add another monitor** in it if it is on a monitor you see.
 
 **In the viewer, as often as you like:** click **Monitors** in the toolbar and choose one. With a controller, *Monitor*
@@ -225,7 +228,7 @@ a new connection, and your clicks go to the monitor you see.
 * **Two monitors of the same size:** on Windows, and on Linux with X11, the browser says which one is shared. On a Mac and
   under Wayland it doesn't, so the page guesses and shows a warning. If clicks land on the wrong monitor, choose the
   right one in the list below its name.
-* Monitors that are plugged in, unplugged or moved while RemoteDroid runs are noticed within about 5 seconds.
+* Monitors that are plugged in, unplugged or moved while RemoteDesk runs are noticed within about 5 seconds.
 
 ## Bluetooth and other devices
 
@@ -266,14 +269,14 @@ device.
 
 ### Microphone: setup on the broadcaster's computer
 
-Programs can only use a microphone that exists on their computer. RemoteDroid therefore plays your voice into a *virtual
+Programs can only use a microphone that exists on their computer. RemoteDesk therefore plays your voice into a *virtual
 audio cable*: a silent output whose other end is a microphone. Setting one up is needed once:
 
 | Broadcaster | Setup | Microphone to choose in Discord, Zoom, … |
 |---|---|---|
 | macOS | 1. Install *BlackHole 2ch* (free): type `brew install --cask blackhole-2ch` in Terminal. It asks for your password. Without Homebrew: existential.audio/blackhole asks for a $10 donation; *I can't afford to donate* there shows the free ways.<br>2. **Restart the Mac.** | **BlackHole 2ch** |
 | Windows | 1. Download *VB-CABLE* (free) from vb-audio.com/Cable and unpack it. Right-click `VBCABLE_Setup_x64.exe` → **Run as administrator**.<br>2. **Restart the PC.**<br>3. Check in Settings → System → Sound that the output is still your speakers: Windows may have switched to the cable, and then you hear nothing. | **CABLE Output (VB-Audio Virtual Cable)** |
-| Linux | Nothing: `host.py` makes the microphone while it runs (PulseAudio, or PipeWire 0.3.64 or newer). | **RemoteDroid Microphone** |
+| Linux | Nothing: `host.py` makes the microphone while it runs (PulseAudio, or PipeWire 0.3.64 or newer). | **RemoteDesk Microphone** |
 
 Then, on the broadcaster page under *Remote control*, click **Find audio devices** once and choose **Allow while visiting the
 site** (*Allow this time* ends after a while, and you have to click again). A Mac may then ask once more, for Chrome: allow
@@ -292,8 +295,8 @@ missing.
   Cable*. *Voicemeeter* works as well, but has to be running and chosen by hand: it also plays the voices on your speakers
   until you change that.
 * **On Linux** the microphone goes away when `host.py` stops. End a call that uses it first, or the program goes on with
-  another microphone. In the sound settings you also see two new outputs, *RemoteDroid Mic Feed* and *Silent Output
-  (RemoteDroid)*: keep your speakers selected. `--no-virtual-mic` starts `host.py` without all that, and
+  another microphone. In the sound settings you also see two new outputs, *RemoteDesk Mic Feed* and *Silent Output
+  (RemoteDesk)*: keep your speakers selected. `--no-virtual-mic` starts `host.py` without all that, and
   [docs/API.md](docs/API.md#the-virtual-microphone-linux) says how to use the microphone in your own scripts.
 * If BlackHole 2ch already carries the Mac's sound to the viewers (see [macOS](#macos)), it can't carry their voices as
   well: they would hear themselves. Install *BlackHole 16ch* too (`brew install --cask blackhole-16ch`); it is then used for the voices.
@@ -438,7 +441,7 @@ Passthrough also needs **Allow gamepads** ticked on the broadcaster page, and `h
 
 ## Gaming
 
-RemoteDroid can't make a game feel as if it ran on your own computer: every picture still goes through two browsers
+RemoteDesk can't make a game feel as if it ran on your own computer: every picture still goes through two browsers
 and a network. But it does what a web page can for games, and this section puts it all in one place.
 
 ### Game mode
@@ -519,7 +522,7 @@ sudo ifconfig awdl0 down   # off until a restart, or until you turn it back on w
 sudo ifconfig awdl0 up
 ```
 
-While it is off, AirDrop, AirPlay, Sidecar and Universal Control don't work. RemoteDroid never changes this for you,
+While it is off, AirDrop, AirPlay, Sidecar and Universal Control don't work. RemoteDesk never changes this for you,
 and on Ethernet it isn't needed.
 
 ### Controllers in games
@@ -536,22 +539,22 @@ and on Ethernet it isn't needed.
      ```sh
      ln -s /Applications/OpenJoystickDriver.app/Contents/MacOS/OpenJoystickDriver ~/ojd
      ~/ojd access enable
-     ~/ojd access grant --token remotedroid --scope control
+     ~/ojd access grant --token remotedesk --scope control
      ```
-  3. Run `python3 host/host.py --controller-token` in the RemoteDroid folder and paste the token (it stays hidden).
+  3. Run `python3 host/host.py --controller-token` in the RemoteDesk folder and paste the token (it stays hidden).
 
   From then on viewers' controllers work whenever OpenJoystickDriver is open. `host.py` notices within a few seconds when it
-  starts or quits. For a new token, run `~/ojd access revoke token:remotedroid`, then the `grant` command and step 3 again.
+  starts or quits. For a new token, run `~/ojd access revoke token:remotedesk`, then the `grant` command and step 3 again.
 
   Before you install it: this app can read your input and control the Mac. It comes from a single maintainer whose GitHub
-  account was suspended in December 2026; the project is now on GitLab. Whether you trust it is your decision. RemoteDroid
+  account was suspended in December 2026; the project is now on GitLab. Whether you trust it is your decision. RemoteDesk
   follows the documentation of version 0.8.0, but has not been tested with the real app.
 * Wired controllers respond faster than Bluetooth ones.
 
 ### What delay to expect
 
 Every picture goes through the screen capture, the video encoder, the network, the viewer's jitter buffer, the decoder
-and the viewer's screen, and all of these belong to the browsers and the network. RemoteDroid already sets every
+and the viewer's screen, and all of these belong to the browsers and the network. RemoteDesk already sets every
 low-delay option a web page has (see *Built in* under [General tuning](#general-tuning)), and its
 [low-delay window](#the-low-delay-window) removes the largest part that was left, the jitter buffer. What is left to
 win is mostly in the setup above.
@@ -615,7 +618,7 @@ see [Why HTTPS?](#why-https)).
 | Topic | What to do |
 |---|---|
 | Python | python.org, Homebrew, or Apple's Command Line Tools (`xcode-select --install`, which provides `python3`). |
-| Screen Recording | System Settings → Privacy & Security → **Screen Recording** (called *Screen & System Audio Recording* on macOS 15): enable Chrome or Edge, then quit it (Cmd+Q in RemoteDroid's own window too) and start `host.py` again. |
+| Screen Recording | System Settings → Privacy & Security → **Screen Recording** (called *Screen & System Audio Recording* on macOS 15): enable Chrome or Edge, then quit it (Cmd+Q in RemoteDesk's own window too) and start `host.py` again. |
 | Accessibility (needed for control) | System Settings → Privacy & Security → **Accessibility**: enable the app you start `host.py` from. That is **Terminal** when you use `start-host.command`; it could also be iTerm or VS Code, or the Python binary itself when no app is involved. Then restart `host.py`. While the permission is missing, viewers can watch but not control, and `host.py` prints a reminder. |
 | Sound | Recent Chrome versions on macOS 14.2 or newer may offer a system-audio option when you share an entire screen (reportedly from Chrome 141). If none is offered, use **BlackHole**:<br>1. Install *BlackHole 2ch* (from existential.audio, or `brew install blackhole-2ch`).<br>2. In Audio MIDI Setup, click **+** → **Create Multi-Output Device**, then tick your speakers or headphones **and** BlackHole 2ch (and Drift Correction for BlackHole).<br>3. Select that device as the output in System Settings → Sound.<br>4. On the broadcaster page, choose **BlackHole 2ch** as the audio source, and allow microphone access (also under System Settings → Privacy & Security → Microphone).<br>The Mac's volume keys don't work with a Multi-Output Device. |
 | Microphones of viewers | Needs *BlackHole 2ch* and a restart, once. See [Microphone: setup](#microphone-setup-on-the-broadcasters-computer). |
@@ -639,13 +642,13 @@ Allow the logged-in user to create virtual input devices through `/dev/uinput`:
 sudo modprobe uinput
 echo uinput | sudo tee /etc/modules-load.d/uinput.conf
 echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' \
-  | sudo tee /etc/udev/rules.d/60-remotedroid-uinput.rules
+  | sudo tee /etc/udev/rules.d/60-remotedesk-uinput.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 # log out and back in (or reboot), then check:
 test -w /dev/uinput && echo "uinput OK"
 ```
 
-This gives programs you run the ability to inject input, which is exactly what RemoteDroid needs. Delete the rules file
+This gives programs you run the ability to inject input, which is exactly what RemoteDesk needs. Delete the rules file
 to undo it.
 
 Desktop sound as an audio source (PulseAudio or PipeWire with `pipewire-pulse`):
@@ -653,8 +656,8 @@ Desktop sound as an audio source (PulseAudio or PipeWire with `pipewire-pulse`):
 ```sh
 pactl load-module module-remap-source \
   master="$(LC_ALL=C pactl info | sed -n 's/^Default Sink: //p').monitor" \
-  source_name=rd_desktop_audio source_properties=device.description=RemoteDroid-Desktop-Audio
-# it prints a number; then pick "RemoteDroid-Desktop-Audio" as the audio source on the broadcaster page
+  source_name=rd_desktop_audio source_properties=device.description=RemoteDesk-Desktop-Audio
+# it prints a number; then pick "RemoteDesk-Desktop-Audio" as the audio source on the broadcaster page
 # undo: pactl unload-module <that number>
 ```
 
@@ -678,7 +681,7 @@ when the computer locks, and only a person at the computer can start it again.
   computer can see and use it. **Stop `host.py` (Ctrl+C) when you don't need it**: the computer then goes to sleep as
   usual again. *Stop sharing*, or closing the broadcaster tab, doesn't let it sleep.
 * **To let the computer sleep as usual while `host.py` runs**, untick **Keep this computer and its screen awake while
-  RemoteDroid runs** on the broadcaster page (the box is ticked again the next time `host.py` starts), or start
+  RemoteDesk runs** on the broadcaster page (the box is ticked again the next time `host.py` starts), or start
   `host.py` with `--allow-sleep`. The sharing then usually ends when the computer sleeps or locks.
 * **Laptops:** closing the lid, choosing *Sleep* and an empty battery always win. Before you leave a laptop alone, plug
   it in and leave the lid open: staying awake uses more power. On a Mac that runs on battery, `host.py` prints a
@@ -737,9 +740,10 @@ the largest part of the delay. Chrome and Edge show each frame at once only if t
 does that only when it was started with a special setting: a web page can't switch it on, and a browser that is already
 running ignores it. So `host.py` opens the broadcaster page in a second Chrome or Edge of its own:
 
-* **Separate from your browser.** It has its own folder (macOS: `~/Library/Application Support/RemoteDroid`, Windows:
-  `%LOCALAPPDATA%\RemoteDroid`, Linux: `~/.local/share/remotedroid`), without your bookmarks, sign-ins and extensions.
-  Your usual windows stay as they are. The settings and permissions of the broadcaster page (quality, audio source,
+* **Separate from your browser.** It has its own folder (macOS: `~/Library/Application Support/RemoteDesk`, Windows:
+  `%LOCALAPPDATA%\RemoteDesk`, Linux: `~/.local/share/remotedesk`), without your bookmarks, sign-ins and extensions.
+  If there is already one with the old name `RemoteDroid`, it stays in use. Your usual windows stay as they are.
+  The settings and permissions of the broadcaster page (quality, audio source,
   microphone) start fresh there, once. You can delete the folder while that window is closed.
 * **Nothing to do for viewers.** It works with the viewer page you already host. A viewer's browser that doesn't know the
   setting plays the video as before.
@@ -750,7 +754,7 @@ running ignores it. So `host.py` opens the broadcaster page in a second Chrome o
   our Wi-Fi simulation (7 seconds of a moving window) about 5 short hitches were visible instead of 1. If you prefer it
   smoother, or want the page in your usual window, start `host.py` with `--normal-browser`.
 * **macOS:** the Dock icon and links from other apps go to the Chrome that was started first. So open your usual Chrome
-  before `host.py`, or quit RemoteDroid's Chrome (Cmd+Q in its window) when you are done. If only that one is running,
+  before `host.py`, or quit RemoteDesk's Chrome (Cmd+Q in its window) when you are done. If only that one is running,
   `open -n -a "Google Chrome"` in Terminal starts your usual one.
 * **Starting `host.py` again** while that window is still open adds a new tab to it. If you don't see it, look for the
   second Chrome in the Dock; the old tab can be closed.
@@ -950,7 +954,7 @@ standard WebRTC `RTCIceServer` objects:
 [
   { "urls": "stun:stun.l.google.com:19302" },
   { "urls": ["turn:turn.example.com:3478?transport=udp", "turn:turn.example.com:3478?transport=tcp"],
-    "username": "remotedroid", "credential": "a-long-secret" }
+    "username": "remotedesk", "credential": "a-long-secret" }
 ]
 ```
 
@@ -1036,7 +1040,7 @@ standard WebRTC `RTCIceServer` objects:
 | `--view-only` | off | Stream only; viewer input is never forwarded. |
 | `--no-gamepad` | off | Disable controller passthrough (virtual Xbox controllers). |
 | `--controller-token` | | macOS: ask for the token of the app OpenJoystickDriver ([virtual controllers](#controllers-in-games)), save it and exit. An empty entry deletes it. |
-| `--no-virtual-mic` | off | Linux: don't create the *RemoteDroid Microphone* ([microphones of viewers](#microphone-setup-on-the-broadcasters-computer)). |
+| `--no-virtual-mic` | off | Linux: don't create the *RemoteDesk Microphone* ([microphones of viewers](#microphone-setup-on-the-broadcasters-computer)). |
 | `--api` | off | Let other programs on this computer ask for the status and switch things (see [API for other programs](#api-for-other-programs)). |
 | `--allow-sleep` | off | Don't keep the computer and its screen awake while `host.py` runs (see [Sleep and wake](#sleep-and-wake)). The keep-awake box on the broadcaster page changes it while `host.py` runs. |
 | `--backend B` | `auto` | Input backend: `auto` \| `windows` \| `macos` \| `x11` \| `uinput` \| `null` \| `recording`. `null` discards input; `recording` writes it to a file instead of injecting it (testing). |
@@ -1082,12 +1086,12 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47800/api/v1/status
 | Viewer: denied "full" | `--max-viewers` reached. Disconnect another viewer or raise the limit. |
 | Viewer connects but shows "Waiting for the broadcaster to share the screen" | Click **Start sharing** on the broadcaster page. |
 | Viewer: "The broadcaster's computer is locked", or broadcaster page: "Sharing ended because this computer was locked" | Unlock the computer and click **Start sharing** again. Browsers never share a locked screen, and no viewer can unlock it. To keep it from locking by itself, see [Sleep and wake](#sleep-and-wake). |
-| Viewer: "The broadcaster is not online: its computer is asleep, switched off or offline, or RemoteDroid was closed there" | Someone there has to wake the computer or switch it on, and start `host.py` again if it was closed. Leave the viewer page open: it reconnects by itself, for up to 12 hours. |
+| Viewer: "The broadcaster is not online: its computer is asleep, switched off or offline, or RemoteDesk was closed there" | Someone there has to wake the computer or switch it on, and start `host.py` again if it was closed. Leave the viewer page open: it reconnects by itself, for up to 12 hours. |
 | Connection never completes, or drops on some networks | Strict NAT or firewall: configure a [TURN server](#ice-servers-stun--turn). Check that UDP isn't blocked, and turn off VPNs. |
 | Viewer shows "reconnecting" | The connection was lost (Wi-Fi change, broadcaster asleep or locked), or the broadcaster tab was reloaded or closed ("waiting for it to come back"). It retries by itself, first within a second, after 2 minutes every 20 s, for up to 12 hours; Cancel stops it. |
 | Viewer: "Could not verify the broadcaster — the connection may be intercepted" | The broadcaster's proof didn't match this connection, so the viewer stopped before sending anything. Check the code; if it is right, something in between (often the signaling server) is relaying the connection: try another network or [your own PeerJS server](#custom-peerjs-server). |
-| Viewer: "a different RemoteDroid version" | The viewer and the broadcaster speak different protocol versions. Use the `viewer.html` that came with this `host.py`. |
-| Viewer: "cannot make a verified secure connection" | The browser can't create the WebRTC certificate RemoteDroid needs. Use a current Chrome, Edge, Firefox or Safari. |
+| Viewer: "a different RemoteDesk version" | The viewer and the broadcaster speak different protocol versions. Use the `viewer.html` that came with this `host.py`. |
+| Viewer: "cannot make a verified secure connection" | The browser can't create the WebRTC certificate RemoteDesk needs. Use a current Chrome, Edge, Firefox or Safari. |
 | Picture but no control | Check **Allow viewers to control this computer** and the per-viewer control switch on the broadcaster page, and that `--view-only` isn't set. On macOS, grant Accessibility (see [macOS](#macos)). On Windows, admin apps need `host.py` run as administrator. On Wayland, set up uinput. `host.py`'s console tells you if its input backend isn't working. |
 | The viewer shows only one of the broadcaster's monitors | On the broadcaster page, click **Add another monitor** and pick the other one. Then choose it in the viewer with **Monitors** in the toolbar. See [Several monitors](#several-monitors). |
 | Clicks land in the wrong place | Share an **entire screen**, not a window or tab. With several monitors, choose the right one on the broadcaster page: below the monitor's name, or under **Control screen** when only one is shared (two monitors of the same size can't always be told apart, see [Several monitors](#several-monitors)). |
@@ -1097,7 +1101,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47800/api/v1/status
 | No sound on the Windows PC since VB-CABLE was installed | Windows made the cable the default output. Choose your speakers in Settings → System → Sound. |
 | The sound got worse when you switched the microphone on | A Bluetooth headset does that while its own microphone is in use. Choose another microphone in **Devices**. |
 | No sound | Windows: tick Share system audio in the picker. macOS / Linux: see the per-OS sections. iPhone/iPad: tap **Tap to enable sound**. Check the broadcaster page's audio source isn't *none*. |
-| Lags badly and turns blurry while you move windows or scroll, although still screens look fine | Work through [Laggy or blurry when moving windows](#laggy-or-blurry-when-moving-windows). In short: update RemoteDroid on the broadcaster and restart `host.py`: the broadcaster now gives the video a [fast start](#moving-windows-after-a-still-screen) (viewer pages you host keep working). If it still happens, read the hint under the viewer's [stats overlay](#stats-overlay) or under the viewer in the broadcaster's [Viewers list](#broadcaster-stats). A **relay (TURN) server**: see [Same network, but `relay`](#same-network-but-relay). **Encoder can't keep up**: lower the resolution or frame rate, keep Content on *Motion*, and turn on graphics acceleration in Chrome/Edge. **Software encoder with Detail/Text**: set Content to *Motion*. **The network only carries about … Mbit/s**: use 5 GHz Wi-Fi or Ethernet, or pick a lower Quality preset. |
+| Lags badly and turns blurry while you move windows or scroll, although still screens look fine | Work through [Laggy or blurry when moving windows](#laggy-or-blurry-when-moving-windows). In short: update RemoteDesk on the broadcaster and restart `host.py`: the broadcaster now gives the video a [fast start](#moving-windows-after-a-still-screen) (viewer pages you host keep working). If it still happens, read the hint under the viewer's [stats overlay](#stats-overlay) or under the viewer in the broadcaster's [Viewers list](#broadcaster-stats). A **relay (TURN) server**: see [Same network, but `relay`](#same-network-but-relay). **Encoder can't keep up**: lower the resolution or frame rate, keep Content on *Motion*, and turn on graphics acceleration in Chrome/Edge. **Software encoder with Detail/Text**: set Content to *Motion*. **The network only carries about … Mbit/s**: use 5 GHz Wi-Fi or Ethernet, or pick a lower Quality preset. |
 | `host.py` opens a second Chrome or Edge without your bookmarks | That is on purpose: the [low-delay window](#the-low-delay-window). `--normal-browser` uses your usual window. |
 | Short stutters on weak Wi-Fi, otherwise little delay | Improve the Wi-Fi (see [General tuning](#general-tuning)), or trade some delay for smoothness with `--normal-browser`. |
 | Laggy or blurry all the time | See [Latency tuning](#latency-tuning) and the [stats overlay](#stats-overlay): `relay`, packet loss, high decode time or a hint under the stats each point to a different fix. |
@@ -1162,6 +1166,8 @@ src/
 tools/sync_common.py         re-inlines src/*.js into the HTML files (--check only verifies)
 tests/                       js/, py/ and e2e/ tests, vectors.json (cross-language test cases), run_all.sh and
                              run_parallel.py (runs them), perf/ (manual window-dragging video benchmark)
+docs/                        API.md (the API for other programs) and the logo: logo.svg, logo-wide.svg, logo.png
+_config.yml                  the title of the website, if you publish the whole repository with GitHub Pages
 SPEC.md                      the technical contract between the components
 ```
 

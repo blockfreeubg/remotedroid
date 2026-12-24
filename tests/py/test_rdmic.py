@@ -22,15 +22,15 @@ import rdmic
 HOST_DIR = os.path.dirname(os.path.abspath(rdmic.__file__))
 posix_only = pytest.mark.skipif(os.name == "nt", reason="needs file locks and signals of Linux")
 
-DUMMY = ("sink_name=remotedroid_dummy "
-         "sink_properties=\"device.description='Silent Output (RemoteDroid)' priority.session=-10\"")
-FEED = ("sink_name=remotedroid_mic rate=48000 channels=2 channel_map=front-left,front-right "
-        "sink_properties=\"device.description='RemoteDroid Mic Feed' priority.session=-20\"")
-MICROPHONE = ("master=remotedroid_mic.monitor source_name=remotedroid_microphone "
-              "source_properties=\"device.description='RemoteDroid Microphone' device.icon_name=audio-input-microphone "
+DUMMY = ("sink_name=remotedesk_dummy "
+         "sink_properties=\"device.description='Silent Output (RemoteDesk)' priority.session=-10\"")
+FEED = ("sink_name=remotedesk_mic rate=48000 channels=2 channel_map=front-left,front-right "
+        "sink_properties=\"device.description='RemoteDesk Mic Feed' priority.session=-20\"")
+MICROPHONE = ("master=remotedesk_mic.monitor source_name=remotedesk_microphone "
+              "source_properties=\"device.description='RemoteDesk Microphone' device.icon_name=audio-input-microphone "
               "priority.session=1500\"")
 ALL = [("load", "module-null-sink", DUMMY), ("load", "module-null-sink", FEED), ("load", "module-remap-source", MICROPHONE)]
-FOREIGN = "sink_name=remotedroid_mic2 sink_properties=device.description=remotedroid_mic"  # somebody else's
+FOREIGN = "sink_name=remotedesk_mic2 sink_properties=device.description=remotedesk_mic"  # somebody else's
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +139,7 @@ def test_a_module_that_got_the_number_of_ours_stays():
 
 
 def test_all_or_nothing():
-    pulse = FakePulse(refuses="source_name=remotedroid_microphone")
+    pulse = FakePulse(refuses="source_name=remotedesk_microphone")
     with pytest.raises(OSError, match="cannot load module-remap-source"):
         rdmic.SoundServer(pulse.lib).create()
     assert pulse.modules == {}
@@ -433,7 +433,7 @@ def start_host(tmp_path, program):
             h.proc.communicate()
 
 
-BANNER = "  Microphone: programs on this computer can choose \"RemoteDroid Microphone\" to hear a viewer"
+BANNER = "  Microphone: programs on this computer can choose \"RemoteDesk Microphone\" to hear a viewer"
 
 
 @posix_only

@@ -1,4 +1,4 @@
-"""RemoteDroid input worker (SPEC.md section 7).
+"""RemoteDesk input worker (SPEC.md section 7).
 
 ONE dedicated thread owns the input backend and the gamepad manager (both are created
 on that thread) and executes every backend call in arrival order. Consecutive `mm`

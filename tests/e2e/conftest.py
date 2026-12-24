@@ -1,4 +1,4 @@
-"""RemoteDroid end-to-end harness: pytest + Playwright, headless Google Chrome.
+"""RemoteDesk end-to-end harness: pytest + Playwright, headless Google Chrome.
 
 Per test session: one local PeerJS server and one headless Chrome.
 Per test: host/host.py (``--backend recording --test-mode``) plus browser pages
@@ -338,7 +338,7 @@ def _start_peer_server(tmp_path_factory: pytest.TempPathFactory, label: str) -> 
 def _components() -> None:
     missing = [str(p) for p in (HOST_PY, HOST_HTML, VIEWER_HTML) if not p.is_file()]
     if missing:
-        pytest.fail("RemoteDroid component(s) missing: %s" % ", ".join(missing), pytrace=False)
+        pytest.fail("RemoteDesk component(s) missing: %s" % ", ".join(missing), pytrace=False)
     # Never test stale pages: the inlined copies of src/*.js must match the sources.
     sync = ROOT / "tools" / "sync_common.py"
     if sync.is_file():
@@ -410,7 +410,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: Any) -> Any:
                 text = env.diagnostics()
             except Exception as exc:  # noqa: BLE001
                 text = "diagnostics failed: %r" % (exc,)
-            rep.sections.append(("RemoteDroid e2e diagnostics", text))
+            rep.sections.append(("RemoteDesk e2e diagnostics", text))
 
 
 # --------------------------------------------------------------------------------------

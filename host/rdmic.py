@@ -3,7 +3,7 @@
 The broadcaster page cannot plug a microphone into this computer. It plays what a viewer says into an output that nobody
 hears, and the other end of that output is a microphone that every program here can choose:
 
-    broadcaster page -> output "RemoteDroid Mic Feed" -> input "RemoteDroid Microphone" -> Discord, Zoom, a game
+    broadcaster page -> output "RemoteDesk Mic Feed" -> input "RemoteDesk Microphone" -> Discord, Zoom, a game
 
 On macOS and Windows the user installs a virtual audio cable for that. On Linux the sound server (PulseAudio, or PipeWire
 with pipewire-pulse) makes such a pair for every user: no root, nothing to install.
@@ -37,22 +37,22 @@ log = logging.getLogger("rd.mic")
 # The program: creates and removes the pair
 # ---------------------------------------------------------------------------
 
-# What the sound server loads, in this order. The page knows the pair by the two labels "RemoteDroid Mic Feed" and
-# "RemoteDroid Microphone". The quotes are part of the arguments.
-NAMES = ("remotedroid_dummy", "remotedroid_mic", "remotedroid_microphone")
+# What the sound server loads, in this order. The page knows the pair by the two labels "RemoteDesk Mic Feed" and
+# "RemoteDesk Microphone". The quotes are part of the arguments.
+NAMES = ("remotedesk_dummy", "remotedesk_mic", "remotedesk_microphone")
 MODULES = (
     # A silent output for the times when this computer has no other one: no sound card, headphones unplugged, the monitor
     # with the loudspeakers switched off. The feed would become the default output then, and the microphone would carry
     # every sound of this computer. PipeWire chooses by priority.session (no real output has less than 0), PulseAudio by
     # the kind of device and, between these two, takes the one that was there first.
-    ("module-null-sink", "sink_name=remotedroid_dummy "
-     "sink_properties=\"device.description='Silent Output (RemoteDroid)' priority.session=-10\""),
-    ("module-null-sink", "sink_name=remotedroid_mic rate=48000 channels=2 channel_map=front-left,front-right "
-     "sink_properties=\"device.description='RemoteDroid Mic Feed' priority.session=-20\""),
+    ("module-null-sink", "sink_name=remotedesk_dummy "
+     "sink_properties=\"device.description='Silent Output (RemoteDesk)' priority.session=-10\""),
+    ("module-null-sink", "sink_name=remotedesk_mic rate=48000 channels=2 channel_map=front-left,front-right "
+     "sink_properties=\"device.description='RemoteDesk Mic Feed' priority.session=-20\""),
     # Every output has a "monitor" that can be recorded, too, but most programs do not offer it as a microphone.
     # 1500: the default input only where there is no real microphone (those have about 2000).
-    ("module-remap-source", "master=remotedroid_mic.monitor source_name=remotedroid_microphone "
-     "source_properties=\"device.description='RemoteDroid Microphone' device.icon_name=audio-input-microphone "
+    ("module-remap-source", "master=remotedesk_mic.monitor source_name=remotedesk_microphone "
+     "source_properties=\"device.description='RemoteDesk Microphone' device.icon_name=audio-input-microphone "
      "priority.session=1500\""),
 )
 OURS = re.compile(r"(?:^|\s)(?:sink|source)_name=(%s)(?=\s|$)" % "|".join(NAMES))
@@ -101,7 +101,7 @@ class SoundServer:
             function.restype, function.argtypes = result, args
         self._lib = lib
         self._loop = lib.pa_mainloop_new()
-        self._context = lib.pa_context_new(lib.pa_mainloop_get_api(self._loop), b"RemoteDroid")
+        self._context = lib.pa_context_new(lib.pa_mainloop_get_api(self._loop), b"RemoteDesk")
         lib.pa_context_connect(self._context, None, PA_CONTEXT_NOAUTOSPAWN, None)  # a failure shows in the state
         while lib.pa_context_get_state(self._context) < PA_CONTEXT_READY:
             self._iterate()
@@ -158,7 +158,7 @@ class SoundServer:
         name = self.name()
         version = re.search(r"PipeWire (\d+)\.(\d+)\.(\d+)", name)
         if version and tuple(int(x) for x in version.groups()) < (0, 3, 64):
-            # It does not find "remotedroid_mic.monitor" and takes the real microphone of this computer instead.
+            # It does not find "remotedesk_mic.monitor" and takes the real microphone of this computer instead.
             raise OSError("%s is too old for a virtual microphone, it needs PipeWire 0.3.64" % name)
         if self.is_on():
             return "kept"  # another host.py uses it, or one that was killed left it, and programs may be listening to it
@@ -272,7 +272,7 @@ class VirtualMic:
         folder = os.environ.get("XDG_RUNTIME_DIR", "")  # the sound server has its socket there: one folder per user
         try:
             if os.path.isabs(folder):
-                self._lock_file = open(os.path.join(folder, "remotedroid-mic.lock"), "w")
+                self._lock_file = open(os.path.join(folder, "remotedesk-mic.lock"), "w")
         except OSError as exc:
             log.debug("other host.py processes cannot be noticed: %s", exc)
         if not self._lock(alone=True):

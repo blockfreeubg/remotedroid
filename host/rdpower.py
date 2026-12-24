@@ -35,7 +35,7 @@ log = logging.getLogger("rd.power")
 # What is held: nothing; the computer does not idle to sleep; its screen does not either.
 LEVELS = ("none", "system", "display")
 
-REASON = "RemoteDroid is running: keeping this computer and its screen awake"
+REASON = "RemoteDesk is running: keeping this computer and its screen awake"
 
 WAKE_INTERVAL = 1.0       # s between two attempts to turn the screen on
 ACTIVITY_INTERVAL = 5.0   # s between two "somebody is using this computer" reports
@@ -473,9 +473,9 @@ class LinuxPower(PowerBackend):
         """Command lines to try until one is accepted."""
         screen = level == "display"
         if self._inhibitor != "systemd-inhibit":
-            return [[self._inhibitor, "--app-id", "RemoteDroid", "--reason", REASON,
+            return [[self._inhibitor, "--app-id", "RemoteDesk", "--reason", REASON,
                      "--inhibit", "suspend:idle" if screen else "suspend", "cat"]]
-        cmd = ["systemd-inhibit", "--who=RemoteDroid", "--why=" + REASON]
+        cmd = ["systemd-inhibit", "--who=RemoteDesk", "--why=" + REASON]
         if screen and "KDE" in self._desktop:
             # PowerDevil only follows "block" locks; "idle" means to it: no screen sleep, no automatic suspend.
             return [cmd + ["--what=idle", "--mode=block", "cat"]]

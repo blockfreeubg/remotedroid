@@ -1,4 +1,4 @@
-# RemoteDroid — Build Spec (single source of truth)
+# RemoteDesk — Build Spec (single source of truth)
 
 Every component MUST conform to this file. If you must deviate, keep the deviation minimal and report it.
 
@@ -57,6 +57,13 @@ host.py makes the virtual microphone itself (`rdmic.py`, `--no-virtual-mic`, §1
 computer (`rdapi.py`, `--api`, §19) · `RD.audioDevice`, `RD.audioCable` (§18.2) · no protocol version change; no microphone is opened
 unless the viewer's user switched it on (or asked for the list of devices; then only for a moment).
 
+**Round 9 (new name and logo):** the project was called RemoteDroid until December 2026. What nobody sees keeps the old name on
+purpose: the salt and the ID prefix (§3), so that pages and host.py of different versions still find each other, and the
+localStorage keys `remotedroid.viewer.v1` and `remotedroid.host.settings.v1`, so that nobody loses the saved code and settings.
+A data folder with the old name stays in use (`rdproto.own_folder`, §16.1). The token for OpenJoystickDriver is now called
+`remotedesk` (§8). The logo is drawn inline in both pages and is their icon, as a `data:` address, so neither page loads a file for
+it. No protocol version change.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -91,6 +98,8 @@ host/rdpower.py                server agent         (keeps the computer awake, t
 host/rdmic.py                  round 8              (Linux: the virtual microphone; also a command of its own, see §18.2)
 host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
 docs/API.md                    round 8              (its documentation, and that of rdmic.py)
+docs/logo.svg, -wide.svg, .png round 9              (the logo; the pages have their own inline copy)
+_config.yml                    round 9              (website title; without it GitHub Pages shows the repository's name)
 host/rdinput/__init__.py       PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/base.py           PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/keymap.py         keymap agent
@@ -437,8 +446,8 @@ Backend specifics:
   pads.
 * ojd.py (round 8) — `OjdGamepadManager`: macOS, where only programs with an entitlement from Apple can create a controller, through
   the optional app OpenJoystickDriver. JSON lines on the Unix socket `confstr(65537)/com.openjoystickdriver.endpoint.sock`, versions
-  v1alpha5 to v1alpha7 (we answer in the version the app names), HMAC proof of the token named `remotedroid`, scope Control, persona
-  `SDLCompatible`. `host.py --controller-token` saves the token (`~/Library/Application Support/RemoteDroid/openjoystickdriver-token`, 0600).
+  v1alpha5 to v1alpha7 (we answer in the version the app names), HMAC proof of the token named `remotedesk`, scope Control, persona
+  `SDLCompatible`. `host.py --controller-token` saves the token (`~/Library/Application Support/RemoteDesk/openjoystickdriver-token`, 0600).
   `status()` tells how things are NOW: `ok` needs the token and the app's socket, and that the last 3 attempts in a row did not all
   fail; after that it is false until the token or the socket (a new start of the app) is another one. So a viewer's controller
   goes back to moving the mouse instead of doing nothing (§18.4), and nobody has to restart host.py. While one controller works,
@@ -690,7 +699,7 @@ show wrong numbers in the viewer's overlay.
 * Gamepad (`navigator.getGamepads()` polled in rAF; also `navigator.gamepadInputEmulation='gamepad'` in try/catch for
   Xbox): mode `mouse` / `pad` (passthrough, only if live `state.gamepad`); which one it starts in: §18.4. **v2 mapping** — nothing essential
   may depend on View(8)/Menu(9), because Xbox Edge reserves them (Menu opens Edge's own menu, View toggles fullscreen):
-  - **Controller menu: hold L3(10)+R3(11) together for 1 s** (both modes, every platform) → opens the RemoteDroid
+  - **Controller menu: hold L3(10)+R3(11) together for 1 s** (both modes, every platform) → opens the RemoteDesk
     controller menu (§11a). In mouse mode L3/R3 single actions fire as TAPS ON RELEASE (L3 = middle click, R3 = Meta
     tap) and are cancelled if the other stick button went down during the press, so starting the combo never leaks a
     click. In pad mode L3/R3 are forwarded live; when the combo fires the pad is immediately sent neutral (all
@@ -838,6 +847,8 @@ press of a mouse (`pointerType` mouse) on the video only asks for the lock (with
 and is NOT sent; no absolute `mm` from a mouse is sent while it is armed (touch input is unaffected); it is tried once,
 and a refusal then shows the usual `Could not capture the mouse (pointer lock was refused)`. A granted lock,
 `setMouseMode('absolute')`, losing control and `destroy()` disarm it. `lockState()` reports it as `'click'`.
+Mouse presses are not sent from the moment the lock is asked for until 500 ms after `pointerlockchange` (without an
+answer: for 2 s): they are the rest of the click, or double click, that asked for it.
 
 ## 12. Required DOM ids + test hooks (E2E tests depend on these)
 
@@ -984,7 +995,7 @@ Wake-on-LAN, restarting a share without a person, typing into a lock screen, ove
 `system` (the computer only) is no longer held; it stays in `LEVELS` and the page still has a text for it. A refused hold
 is reported as `awake:'none'` with a `reason` and tried again every 30 s (no fallback to `system`); holds are taken again
 after a resume and when they were lost. Everything is let go on shutdown (Ctrl+C, SIGTERM, SIGHUP: `backend.close()`),
-and the OS does the same if host.py dies. The hold's name is `REASON` = "RemoteDroid is running: keeping this computer and its
+and the OS does the same if host.py dies. The hold's name is `REASON` = "RemoteDesk is running: keeping this computer and its
 screen awake" (until round 5: "RemoteDroid: this computer is being shared"). macOS shows it in `pmset -g assertions`.
 
 | | hold | turn the screen on | screen state / locked | time asleep |
@@ -1003,10 +1014,10 @@ Where our lock has no effect (Cinnamon without `gnome-session-inhibit`), Chrome'
 captures, but nothing does while nothing is shared.
 
 **Texts** (round 5): host.py's `Sleep:` line (§7) says `this computer and its screen stay awake while host.py runs`; the
-page's `#keep-awake` label is `Keep this computer and its screen awake while RemoteDroid runs`, `#power-info` for
-`display` says `The screen stays on while RemoteDroid runs, so this computer does not go to sleep or lock by itself.
+page's `#keep-awake` label is `Keep this computer and its screen awake while RemoteDesk runs`, `#power-info` for
+`display` says `The screen stays on while RemoteDesk runs, so this computer does not go to sleep or lock by itself.
 Closing the lid, choosing Sleep or locking it still ends the sharing: the browser never shares a locked screen.`, and
-ticking the box logs `This computer and its screen are kept awake while RemoteDroid runs.` The "does not keep this
+ticking the box logs `This computer and its screen are kept awake while RemoteDesk runs.` The "does not keep this
 computer awake", "cannot be kept awake" and fallback texts and the share-lost explanations are unchanged.
 
 **Who may turn the screen on.** Whoever may send input: authenticated viewer, global and per-viewer control on, not
@@ -1025,7 +1036,7 @@ share within 5 s of a lock or screen sleep (in either order), the page says so a
 moves: ≥ 5 frames in the last second); waiting for a share; starting video. After 2 minutes of reconnecting it is `waiting`: one
 attempt every 20 s until 12 h after the connection was lost, at once on `online` or when the page becomes visible (never cutting a
 lockout short), without holding this device's own screen wake lock. Its text: if the signaling server says that the broadcaster
-isn't there, "closed" after a `bye{closing}`, else "asleep, switched off or offline, or RemoteDroid was closed"; otherwise the last
+isn't there, "closed" after a `bye{closing}`, else "asleep, switched off or offline, or RemoteDesk was closed"; otherwise the last
 problem.
 
 ## 16. Speed (round 6: host.py's own browser window, `sig` over `ctl`, prewarm, encoder warm-up)
@@ -1064,8 +1075,9 @@ the extension, without a change there. A running browser ignores the flags of a 
 
 * Flags: `--user-data-dir=DIR --no-first-run --no-default-browser-check` and the one above, nothing else. In particular no flag
   that weakens the browser or makes it show a warning bar.
-* `DIR`: one per browser app, `0700`, in the user's application data: macOS `~/Library/Application Support/RemoteDroid/`, Windows
-  `%LOCALAPPDATA%\RemoteDroid\`, Linux `${XDG_DATA_HOME:-~/.local/share}/remotedroid/`. The page's own settings (quality, audio
+* `DIR`: one per browser app, `0700`, in the user's application data: macOS `~/Library/Application Support/RemoteDesk/`, Windows
+  `%LOCALAPPDATA%\RemoteDesk\`, Linux `${XDG_DATA_HOME:-~/.local/share}/remotedesk/`. Where there is only one with the old name
+  (`RemoteDroid`, on Linux `remotedroid`), that one stays in use. The page's own settings (quality, audio
   source) live there, so they start fresh once. The user's bookmarks, sign-ins and extensions are not in that window.
 * macOS: `open -n -a APP --args FLAGS FILE_URL`. Through `open`, macOS counts the screen recording permission for the browser, as
   before; a browser started directly by a terminal would need it for the terminal. Windows, Linux: the program and its flags.
@@ -1073,7 +1085,7 @@ the extension, without a change there. A running browser ignores the flags of a 
   ends in `&fast=1`. `RD_HOST_URL` and everything printed stay as they are.
 * An instance left over from an earlier host.py run takes the page as a new tab (the `Browser:` line says so, because that window
   may not come to the front by itself).
-* `DIR` and the `RemoteDroid` folder around it must be real folders (no links) of this user: whoever can write there controls the
+* `DIR` and the `RemoteDesk` folder around it must be real folders (no links) of this user: whoever can write there controls the
   page. Windows: access rights as inherited from `%LOCALAPPDATA%`.
 * As a tab of the user's browser, like before round 6: `--normal-browser`, snap and flatpak browsers (they can't use such a
   folder), no usable `DIR`, a failed start (a non-zero exit status within 15 s for `open`, 2 s elsewhere). The failed start's
@@ -1344,11 +1356,11 @@ microphone, which every program there can choose.
   - Linux only, and not with `--no-virtual-mic`, `--view-only` or `--backend recording|null`. `rdmic.py on` runs as a child process (`-I`, a
     session of its own, 8 s at most) on a thread, so a slow sound server delays nothing. A failure is one debug line.
   - It speaks to PulseAudio, or to PipeWire ≥ 0.3.64 through `pipewire-pulse` (older ones are refused), and loads in this order: the
-    null sink `remotedroid_dummy` (takes over when there is no other output, so that the computer's sound stays out of the microphone), the
-    null sink `remotedroid_mic` (*RemoteDroid Mic Feed*) and the remap source `remotedroid_microphone` (*RemoteDroid Microphone*). A
+    null sink `remotedesk_dummy` (takes over when there is no other output, so that the computer's sound stays out of the microphone), the
+    null sink `remotedesk_mic` (*RemoteDesk Mic Feed*) and the remap source `remotedesk_microphone` (*RemoteDesk Microphone*). A
     complete set is kept; anything else of these names is removed first.
   - `off` unloads them in reverse order and lists the modules again before each step. It runs when host.py ends: 0.3 s after the page's
-    WebSocket closed, and only if no other host.py of this user holds the lock `$XDG_RUNTIME_DIR/remotedroid-mic.lock`.
+    WebSocket closed, and only if no other host.py of this user holds the lock `$XDG_RUNTIME_DIR/remotedesk-mic.lock`.
   - Known limit: after a restart of the sound server the microphone is gone until host.py is started again (or `rdmic.py on`).
 
 ### 18.3 Sound output (viewer)

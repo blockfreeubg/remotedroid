@@ -3253,7 +3253,7 @@ test('audioDevice: the name other programs show, and Bluetooth', () => {
 
 test('audioCable: known virtual cables and the microphone at their other end, nothing else', () => {
   const known = { // output -> what its microphone is called where the list of inputs does not tell
-    'RemoteDroid Mic Feed': 'RemoteDroid Microphone',
+    'RemoteDesk Mic Feed': 'RemoteDesk Microphone',
     'BlackHole 2ch (Virtual)': 'BlackHole 2ch', 'Default - BlackHole 16ch (Virtual)': 'BlackHole 16ch', 'BlackHole 64ch': 'BlackHole 64ch',
     'CABLE Input (VB-Audio Virtual Cable)': 'CABLE Output (VB-Audio Virtual Cable)',
     'Communications - CABLE Input (VB-Audio Virtual Cable)': 'CABLE Output (VB-Audio Virtual Cable)',
@@ -3281,8 +3281,8 @@ test('audioCable: known virtual cables and the microphone at their other end, no
     'Microsoft Teams Audio (Virtual)', 'ZoomAudioDevice (Virtual)', 'Background Music (Virtual)', 'eqMac (Virtual)', 'Speakers (Steam Streaming Speakers)',
     'Speakers (NVIDIA Broadcast)', 'Speakers (Jabra Link 380) (0b0e:24c7)', 'CABLE Output (VB-Audio Virtual Cable)', 'CABLE In 16ch (VB-Audio Virtual Cable)',
     'Voicemeeter Out B1 (VB-Audio Voicemeeter VAIO)', 'Voicemeeter In 1 (VB-Audio Voicemeeter VAIO)', 'USB Audio Cable (1234:5678)',
-    'USB-C to 3.5mm Cable Input (USB)', 'Multi-Output Device (Aggregate)', 'Built-in Audio Analog Stereo', 'RemoteDroid Microphone',
-    'Monitor of RemoteDroid Mic Feed', 'Loopback Analog Stereo', 'BlackHoleX', 'Cable Input', 'SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)']) {
+    'USB-C to 3.5mm Cable Input (USB)', 'Multi-Output Device (Aggregate)', 'Built-in Audio Analog Stereo', 'RemoteDesk Microphone',
+    'Monitor of RemoteDesk Mic Feed', 'Loopback Analog Stereo', 'BlackHoleX', 'Cable Input', 'SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)']) {
     assert.equal(RD.audioCable(label, ins), null, label);
   }
 });

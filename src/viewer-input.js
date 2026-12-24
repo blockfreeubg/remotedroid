@@ -1,5 +1,5 @@
 /*
- * RemoteDroid - viewer input module (SPEC.md sections 5, 11 and 11a).
+ * RemoteDesk - viewer input module (SPEC.md sections 5, 11 and 11a).
  *
  * Edit THIS file: tools/sync_common.py copies it verbatim into viewer.html.
  * Plain classic script (no modules, no build step). Defines globalThis.RDInput = { create(opts), uiNav(opts) }.
@@ -26,6 +26,8 @@
   var SEND_INTERVAL_MS = 2;          // minimum spacing of coalesced mm / mr / ws messages
   var LOCK_SETTLE_MS = 500;          // mouse presses this soon after the pointer got captured are not sent: the
                                      // rest of a double click (e.g. on the Game mode button) must not click remotely
+  var LOCK_ANSWER_MS = 2000;         // ... nor are presses before that, while the browser has yet to answer (at most
+                                     // this long)
   var TXT_MAX_UNITS = 1000;          // UTF-16 code units per txt message
   var TXT_GAP_MS = 75;               // min spacing of txt messages (host accepts <= 20/s; margin for
                                      // network bunching); text typed meanwhile joins the next message
@@ -75,7 +77,7 @@
   var PAD_KEY_REPEATS = [true, false, false, true, true, true, true];
   var PAD_KEY_OF_BUTTON = { 2: 0, 4: 1, 5: 2, 12: 3, 13: 4, 14: 5, 15: 6 };
 
-  var NONSTD_NOTE = 'This controller has no standard layout in this browser, so RemoteDroid ignores it ' +
+  var NONSTD_NOTE = 'This controller has no standard layout in this browser, so RemoteDesk ignores it ' +
     '(use an Xbox or PlayStation controller, or another browser)';
   var HINT_MENU = 'Controller: hold both sticks pressed in (L3 + R3) for 1 second to open the controller menu';
   var HINT_XBOX = "Xbox: hold the Menu button and choose 'Use game controls' so the controller drives the PC";
@@ -333,7 +335,7 @@
 
     // Pointer lock.
     var wantLock = false;
-    var lockTry = null;          // {mode:'promise'|'event', fallbackDone:boolean, fs: the page was fullscreen}
+    var lockTry = null;          // {mode:'promise'|'event', fallbackDone:boolean, fs: the page was fullscreen, at: nowMs()}
     var lockRetry = null;        // {quiet}: if the browser refuses the current request, arm lockArm instead
     var lockArm = false;         // armed: the next mouse press on the video asks for the lock (and is not sent)
     var lockSettleUntil = 0;     // nowMs() until which presses on the captured pointer are dropped (LOCK_SETTLE_MS)
@@ -1051,6 +1053,14 @@
       return modes.mouseMode === 'relative' && doc.pointerLockElement === stage;
     }
 
+    // A press now is most likely the rest of the click (or double click) that captures the pointer. Not only right after
+    // the capture: the browser sends presses to the video as soon as it has the pointer, a moment before pointerlockchange
+    // says so. A browser that never answers does not keep the presses for good.
+    function isCapturing() {
+      if (isLocked()) return nowMs() < lockSettleUntil;
+      return wantLock && !!lockTry && (doc.pointerLockElement === stage || nowMs() < lockTry.at + LOCK_ANSWER_MS);
+    }
+
     function onPointerDown(e) {
       if (destroyed) return;
       if (e.pointerType === 'touch') { touchDown(e); return; }
@@ -1059,10 +1069,8 @@
       if (e.cancelable) e.preventDefault();   // no text selection / drag / middle-click autoscroll
       var b = e.button;
       if (!(b >= 0 && b <= 4)) return;
+      if (isCapturing()) return;     // not sent, and neither is its release (onPointerUp only releases held buttons)
       if (isLocked()) {
-        // Just captured: this press is most likely the rest of the click (or double click) that captured the
-        // pointer. It is not sent, and neither is its release (onPointerUp only releases held buttons).
-        if (nowMs() < lockSettleUntil) return;
         setBtn('mouse', b, true, null);
         return;
       }
@@ -1133,8 +1141,7 @@
       var b = e.button;
       if (b >= 0 && b <= 4) {
         var isDown = (domButtonsToMask(e.buttons) & (1 << b)) !== 0;
-        var settling = isDown && isLocked() && nowMs() < lockSettleUntil;   // as in onPointerDown
-        if (!settling && isDown !== ((btnSrc.mouse & (1 << b)) !== 0)) {
+        if (!(isDown && isCapturing()) && isDown !== ((btnSrc.mouse & (1 << b)) !== 0)) {
           setBtn('mouse', b, isDown, isLocked() ? null : mapClient(e.clientX, e.clientY));
         }
       }
@@ -1290,7 +1297,7 @@
         return false;
       }
       wantLock = true;
-      lockTry = { mode: 'event', fallbackDone: false, fs: pageFullscreen() };
+      lockTry = { mode: 'event', fallbackDone: false, fs: pageFullscreen(), at: nowMs() };
       var r;
       try {
         r = stage.requestPointerLock({ unadjustedMovement: true });

@@ -58,7 +58,7 @@ from .gamepad import _PlugRetry, _unit, dpad_hat
 
 # The app speaks exactly one version and refuses all others, so we answer in the one it names.
 API_VERSIONS = ("openjoystickdriver/v1alpha5", "openjoystickdriver/v1alpha6", "openjoystickdriver/v1alpha7")
-TOKEN_NAME = "remotedroid"  # as in `ojd access grant --token remotedroid`
+TOKEN_NAME = "remotedesk"  # as in `ojd access grant --token remotedesk`
 PERSONA = "SDLCompatible"  # an "Xbox Wireless Controller"
 
 ANSWER_TIME = 5.0  # s the app may take for an answer (it gives up on a new controller after 2 s)
@@ -68,7 +68,7 @@ MAX_WAITING = 32  # states kept while the app does not read; the oldest are drop
 MAX_FAILURES = 3  # in a row; then only a new token or a new start of the app leads to another attempt
 
 NOT_SET_UP = (
-    "macOS lets only approved apps create virtual controllers. RemoteDroid can use the free app OpenJoystickDriver, "
+    "macOS lets only approved apps create virtual controllers. RemoteDesk can use the free app OpenJoystickDriver, "
     'see "Controllers in games" in the README. Without it controllers move the mouse'
 )
 NOT_RUNNING = "OpenJoystickDriver is not running, or its endpoint is off. Until it runs, controllers move the mouse"
@@ -84,7 +84,8 @@ TOKEN_REFUSED = (
 
 
 def token_path() -> str:
-    return os.path.expanduser("~/Library/Application Support/RemoteDroid/openjoystickdriver-token")
+    folder = rdproto.own_folder(os.path.expanduser("~/Library/Application Support"))
+    return os.path.join(folder, "openjoystickdriver-token")
 
 
 def load_token() -> str:
@@ -241,7 +242,7 @@ class _Pad:
         hello = {"scopes": ["Control"], "tokenName": TOKEN_NAME, "proof": proof(self._token, challenge["nonce"])}
         feed = {"as": PERSONA}
         if self._api != API_VERSIONS[0]:  # v1alpha5 refuses these two
-            hello["client"] = {"name": "RemoteDroid", "version": rdproto.VERSION}
+            hello["client"] = {"name": "RemoteDesk", "version": rdproto.VERSION}
             feed["id"] = "rd-%d" % self.number  # games find the same controller after a lost connection
         self._send("Hello", hello)
         self._expect("Welcome")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RemoteDroid broadcaster helper (SPEC.md sections 4, 6, 7).
+"""RemoteDesk broadcaster helper (SPEC.md sections 4, 6, 7).
 
 Run:  python host/host.py            (Python 3.8+, standard library only)
 
@@ -92,7 +92,7 @@ def _int_range(lo: int, hi: int) -> Callable[[str], int]:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="host.py",
-        description="RemoteDroid broadcaster: serves the local broadcaster page and injects viewer input.",
+        description="RemoteDesk broadcaster: serves the local broadcaster page and injects viewer input.",
     )
     p.add_argument("--code", help="connection code (else $RD_CODE, else prompt / generate)")
     p.add_argument("--port", type=_int_range(0, 65535), default=DEFAULT_PORT,
@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--controller-token", action="store_true",
                    help="macOS: ask for the token of the app OpenJoystickDriver (virtual controllers), save it and exit")
     p.add_argument("--no-virtual-mic", action="store_true",
-                   help="Linux: do not create the \"RemoteDroid Microphone\" through which programs on this computer "
+                   help="Linux: do not create the \"RemoteDesk Microphone\" through which programs on this computer "
                         "can hear a viewer")
     p.add_argument("--allow-sleep", action="store_true",
                    help="do not keep this computer and its screen awake while host.py runs "
@@ -345,9 +345,9 @@ def launch_page_html(url: str) -> str:
         '<html><head><meta charset="utf-8">\n'
         '<meta name="referrer" content="no-referrer">\n'
         '<meta http-equiv="refresh" content="0;url=%s">\n'
-        "<title>RemoteDroid broadcaster</title>\n"
+        "<title>RemoteDesk broadcaster</title>\n"
         "<script>location.replace(%s);</script>\n"
-        '</head><body><p><a href="%s">Open the RemoteDroid broadcaster page</a></p></body></html>\n'
+        '</head><body><p><a href="%s">Open the RemoteDesk broadcaster page</a></p></body></html>\n'
     ) % (attr, js, attr)
 
 
@@ -404,7 +404,7 @@ def write_launch_file(url: str, plat: Optional[str] = None) -> str:
     err = None  # type: Optional[OSError]
     for parent in _launch_parents(plat):
         try:
-            d = os.path.abspath(tempfile.mkdtemp(prefix="remotedroid-open-", dir=parent))  # mode 0700
+            d = os.path.abspath(tempfile.mkdtemp(prefix="remotedesk-open-", dir=parent))  # mode 0700
         except OSError as exc:
             err = exc
             continue
@@ -497,7 +497,7 @@ def _data_folder(plat: str) -> str:
             base = os.path.expanduser("~/.local/share")
     if not os.path.isabs(base):
         return ""
-    return os.path.join(base, "remotedroid" if plat == "linux" else "RemoteDroid")
+    return rdproto.own_folder(base, lower=plat == "linux")
 
 
 def _own_profile(cmd: List[str], plat: str) -> str:
@@ -507,7 +507,7 @@ def _own_profile(cmd: List[str], plat: str) -> str:
 
 
 def _make_own_profile(folder: str) -> None:
-    """Create the profile folder and the RemoteDroid folder around it."""
+    """Create the profile folder and the RemoteDesk folder around it."""
     _make_private(os.path.dirname(folder), folder)
 
 
@@ -781,7 +781,7 @@ def print_banner(norm: str, info: Dict[str, Any], args: argparse.Namespace, plat
                  power: Optional[Dict[str, Any]] = None, on_battery: bool = False) -> None:
     st, pad = info["status"], info["gamepad"]
     say("=" * 64)
-    say("  RemoteDroid broadcaster v%s" % rdproto.VERSION)
+    say("  RemoteDesk broadcaster v%s" % rdproto.VERSION)
     say("=" * 64)
     say("  Code:     %s" % rdproto.format_code(norm))
     say("            Viewers open viewer.html and enter this code.")
@@ -965,7 +965,7 @@ def _main(argv: Optional[List[str]]) -> int:
     cfg = HostConfig(
         norm=norm,
         token=secrets.token_urlsafe(32),
-        host_name=rdproto.printable(socket.gethostname(), 64) or "RemoteDroid host",
+        host_name=rdproto.printable(socket.gethostname(), 64) or "RemoteDesk host",
         platform=plat,
         max_viewers=args.max_viewers,
         view_only=args.view_only,
@@ -1025,7 +1025,7 @@ def _main(argv: Optional[List[str]]) -> int:
                 loop.create_task(_windows_wakeup())
             if _wants_virtual_mic(args, plat):  # after the signal handlers: whatever ends host.py now removes it, too
                 mic = VirtualMic(lambda: say("  Microphone: programs on this computer can choose "
-                                             "\"RemoteDroid Microphone\" to hear a viewer"))
+                                             "\"RemoteDesk Microphone\" to hear a viewer"))
                 mic.start()
             say("  Page:     %s" % app.url.split("#")[0])
             if api is not None:

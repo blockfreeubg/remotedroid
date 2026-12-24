@@ -1,5 +1,5 @@
 /*
- * RemoteDroid shared library (canonical source: src/rdcommon.js). See SPEC.md sections 2, 3, 5, 10.
+ * RemoteDesk shared library (canonical source: src/rdcommon.js). See SPEC.md sections 2, 3, 5, 10.
  *
  * UMD: in a browser page it defines globalThis.RD; under Node/CommonJS it is module.exports.
  * Zero dependencies. Written in conservative ES5 style (plus Promise / typed arrays / TextEncoder /
@@ -33,6 +33,8 @@
   // ---------------------------------------------------------------------------------------------
   var VERSION = '1.0.0';
   var PROTO = 2;
+  // These two keep the name this project had until December 2026: with other ones, pages and host.py of different versions
+  // would not find each other any more.
   var ID_PREFIX = 'rdroid-';
   var KDF_SALT = 'remotedroid.v1';
   var KDF_ITERATIONS = 20000;
@@ -1924,7 +1926,7 @@
   // The outputs that are virtual audio cables: what is played into one comes out of a microphone that every program can
   // choose. The best kind first. (Not those of Teams and Zoom, they only look like it: the one of Teams drops sound.)
   var CABLES = [
-    /^RemoteDroid Mic Feed$/, // made by host.py on Linux
+    /^RemoteDesk Mic Feed$/, // made by host.py on Linux
     /^BlackHole ?\d+ ?ch\b/i,
     /^(?:Hi-?Fi )?CABLE(?:-[A-D])? Input \(VB-Audio /i,
     /^(?:VB-Cable(?: [A-D])?|Loopback Audio(?: \d+)?|Soundflower \(\d+ch\))$/i,
@@ -1938,7 +1940,7 @@
     while (rank < CABLES.length && !CABLES[rank].test(name)) rank++;
     if (rank === CABLES.length) return null;
     // On macOS both ends have one name; on Windows only the text in brackets is the same in every language.
-    var end = rank === 0 ? 'RemoteDroid Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
+    var end = rank === 0 ? 'RemoteDesk Microphone' : name.replace(' Input (', ' Output ('), driver = /\([^()]+\)$/.exec(name);
     inputs.forEach(function (d) {
       var n = audioDevice(d.label).name;
       if (n === end || (!mic && driver && n.slice(-driver[0].length) === driver[0])) mic = d;

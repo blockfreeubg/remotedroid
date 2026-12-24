@@ -1,4 +1,4 @@
-"""Windows input backend for RemoteDroid (SPEC.md section 8, "windows.py").
+"""Windows input backend for RemoteDesk (SPEC.md section 8, "windows.py").
 
 ctypes + standard library only, Python 3.8+.  Importable on every OS: the Win32
 DLLs are loaded inside WindowsBackend.__init__, which raises RuntimeError with a

@@ -1,5 +1,5 @@
 #!/bin/sh
-# RemoteDroid broadcaster launcher for macOS: double-click it in Finder.
+# RemoteDesk broadcaster launcher for macOS: double-click it in Finder.
 #
 # If macOS says it "could not be executed because you do not have appropriate
 # access privileges", make it executable once (in Terminal, from the project
@@ -24,8 +24,8 @@ pause_before_exit() {
 }
 
 if [ ! -f host.py ]; then
-    echo "[RemoteDroid] Cannot find host.py in $(pwd)."
-    echo "[RemoteDroid] Keep start-host.command in the same folder as host.py."
+    echo "[RemoteDesk] Cannot find host.py in $(pwd)."
+    echo "[RemoteDesk] Keep start-host.command in the same folder as host.py."
     pause_before_exit
     exit 1
 fi
@@ -40,9 +40,9 @@ for cand in python3 python; do
 done
 
 if [ -z "$PY" ]; then
-    echo "[RemoteDroid] Python 3.8 or newer was not found (tried python3 and python)."
-    echo "[RemoteDroid] Install it from https://www.python.org/downloads/"
-    echo "[RemoteDroid] (or install Apple's Command Line Tools: xcode-select --install)."
+    echo "[RemoteDesk] Python 3.8 or newer was not found (tried python3 and python)."
+    echo "[RemoteDesk] Install it from https://www.python.org/downloads/"
+    echo "[RemoteDesk] (or install Apple's Command Line Tools: xcode-select --install)."
     pause_before_exit
     exit 1
 fi
@@ -52,7 +52,7 @@ status=$?
 # 0 = normal exit, 130 = stopped with Ctrl+C.
 if [ "$status" -ne 0 ] && [ "$status" -ne 130 ]; then
     echo
-    echo "[RemoteDroid] host.py stopped with error code $status."
+    echo "[RemoteDesk] host.py stopped with error code $status."
     pause_before_exit
 fi
 exit "$status"

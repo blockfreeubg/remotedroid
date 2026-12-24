@@ -286,7 +286,7 @@ def test_device_create_with_ui_dev_setup():
     setup = [arg for req, arg in reqs if req == ui.UI_DEV_SETUP]
     assert len(setup) == 1
     s = _CUinputSetup.from_buffer_copy(setup[0])
-    assert s.name == b"RemoteDroid virtual pointer (absolute)" and s.id.bustype == ui.BUS_VIRTUAL
+    assert s.name == b"RemoteDesk virtual pointer (absolute)" and s.id.bustype == ui.BUS_VIRTUAL
     names = [req for req, _ in reqs]
     assert names.index(ui.UI_DEV_SETUP) < names.index(ui.UI_DEV_CREATE) == len(names) - 1
     assert names.index(ui.UI_GET_VERSION) < names.index(ui.UI_ABS_SETUP)
@@ -323,7 +323,7 @@ def test_device_create_failure_closes_fd_and_explains():
     dev = ui.UinputDevice(ui.mouse_spec(), io=io)
     with pytest.raises(ui.UinputError) as ei:
         dev.create()
-    assert "RemoteDroid virtual mouse" in str(ei.value)
+    assert "RemoteDesk virtual mouse" in str(ei.value)
     assert io.calls[-1] == ("close", io.fds()[0])
     assert not dev.created
     assert dev.emit([(ui.EV_REL, ui.REL_X, 1)]) is False
@@ -379,7 +379,7 @@ def test_uinput_open_errors_explain_the_fix(monkeypatch):
     # logind's uaccess ACL on /dev/uinput only (like Steam's rule) -- never the 'input' group,
     # which can read every keyboard
     assert 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' in msg
-    assert "/etc/udev/rules.d/60-remotedroid-uinput.rules" in msg and "udevadm trigger" in msg
+    assert "/etc/udev/rules.d/60-remotedesk-uinput.rules" in msg and "udevadm trigger" in msg
     assert "usermod" not in msg and 'GROUP="input"' not in msg and "do not add your user to the 'input' group" in msg
     assert "sudo modprobe uinput" in msg and "setfacl -m u:$USER:rw /dev/uinput" in msg
     io = _PathIO({"/dev/uinput": errno.ENOENT, "/dev/input/uinput": errno.ENOENT})
@@ -735,8 +735,8 @@ def test_uinput_backend_with_fake_device_node(monkeypatch):
     b = linux.UinputBackend()
     kbd_fd, mouse_fd, abs_fd = io.fds()
     names = [_CUinputSetup.from_buffer_copy(arg).name for req, arg in io.ioctls() if req == ui.UI_DEV_SETUP]
-    assert names == [b"RemoteDroid virtual keyboard", b"RemoteDroid virtual mouse",
-                     b"RemoteDroid virtual pointer (absolute)"]
+    assert names == [b"RemoteDesk virtual keyboard", b"RemoteDesk virtual mouse",
+                     b"RemoteDesk virtual pointer (absolute)"]
     keybits = {arg for req, arg in io.ioctls(kbd_fd) if req == ui.UI_SET_KEYBIT}
     assert keybits == {d.evdev for d in KEYMAP.values() if d.evdev is not None}
     assert {1, 30, 31, 28, 42}.issubset(keybits)  # ESC..S present -> udev ID_INPUT_KEYBOARD

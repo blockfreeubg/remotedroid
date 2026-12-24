@@ -1,4 +1,4 @@
-"""RemoteDroid local server (SPEC.md sections 6 and 7).
+"""RemoteDesk local server (SPEC.md sections 6 and 7).
 
 Hand-written asyncio HTTP/1.1 + RFC 6455 WebSocket server, standard library only.
 
@@ -555,7 +555,7 @@ def bind_with_fallback(host: str, port: int, tries: int = PORT_FALLBACK_TRIES) -
 class HostConfig:
     norm: str
     token: str
-    host_name: str = "RemoteDroid host"
+    host_name: str = "RemoteDesk host"
     platform: str = "linux"
     version: str = rdproto.VERSION
     max_viewers: int = 3

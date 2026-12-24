@@ -1,4 +1,4 @@
-"""RemoteDroid protocol helpers shared by host.py (SPEC.md sections 3, 5, 6).
+"""RemoteDesk protocol helpers shared by host.py (SPEC.md sections 3, 5, 6).
 
 Pure Python, standard library only, Python 3.8+.
 
@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import math
+import os
 import re
 import secrets
 import unicodedata
@@ -37,6 +38,8 @@ CODE_MAX_LEN = 64
 CODE_MIN_DIGITS_ONLY_LEN = 10
 WEAK_CODE_LEN = 10
 
+# This project was called RemoteDroid until December 2026. The salt and the prefix keep that name: with other ones, pages
+# and host.py of different versions would not find each other any more.
 KDF_SALT = b"remotedroid.v1"
 KDF_ITERATIONS = 20000
 KDF_DKLEN = 32
@@ -395,3 +398,14 @@ def parse_capture(msg: Dict[str, Any]) -> Optional[Tuple[int, int, str]]:
 
 def is_monitor_id(v: Any) -> bool:
     return isinstance(v, str) and 0 < len(v) <= 256
+
+
+# ---------------------------------------------------------------------------
+# Our folder in the user's application data (SPEC section 16.1)
+# ---------------------------------------------------------------------------
+
+def own_folder(base: str, lower: bool = False) -> str:
+    """Path of our folder in `base`. One with the name this project had until December 2026 stays in use: it holds the
+    settings and permissions of our browser window, which may be open, and the tokens."""
+    new, old = (os.path.join(base, name.lower() if lower else name) for name in ("RemoteDesk", "RemoteDroid"))
+    return old if os.path.isdir(old) and not os.path.isdir(new) else new

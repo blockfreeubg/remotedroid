@@ -682,6 +682,9 @@ def test_discrete_scroll_reaches_apps_as_whole_lines(make_backend):
         import AppKit  # type: ignore
     except Exception:  # noqa: BLE001
         pytest.skip("pyobjc-framework-Cocoa not installed")
+    # NSEvent makes this process an app. Without this it sits in the Dock as a "Python" that does not answer, and whoever
+    # closes it there ends the tests.
+    AppKit.NSBundle.mainBundle().infoDictionary()["LSUIElement"] = "1"
     b = make_backend(10, 10)
     seen = []
     orig = b._describe

@@ -228,7 +228,7 @@ def test_viewer_waits_for_a_sleeping_computer(rd: Any) -> None:
     v.wait_state(lambda s: s["phase"] == "reconnecting" and s["waiting"] is False, "reconnecting", timeout=20)
     v.page.evaluate("() => window.__skip(121000)")
     v.wait_state(lambda s: s["phase"] == "reconnecting" and s["waiting"] is True, "still waiting after 2 minutes", timeout=40)
-    _overlay(rd, v, lambda o: "RemoteDroid was closed on the broadcaster's computer" in o["text"] and o["cancel"],
+    _overlay(rd, v, lambda o: "RemoteDesk was closed on the broadcaster's computer" in o["text"] and o["cancel"],
              "what is going on", 40)
 
     hp = rd.open_host_page(host)

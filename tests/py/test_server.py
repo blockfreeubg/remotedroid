@@ -38,7 +38,7 @@ NORM = "ABCDEFGHJKMN"
 TOKEN = "T0k3n_-abcdefghijklmnopqrstuvwxyz0123456789AB"
 V1 = "3c9e2f6a-8b1d-4e7f-a2c5-9d0b1e3f5a7c"
 V2 = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
-HTML = b"<!doctype html><title>host page</title><p>RemoteDroid test page</p>"
+HTML = b"<!doctype html><title>host page</title><p>RemoteDesk test page</p>"
 
 
 def run(coro):

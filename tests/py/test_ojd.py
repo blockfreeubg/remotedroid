@@ -143,7 +143,7 @@ class Conn:
         elif kind in app.mute:
             pass
         elif kind == "Hello":
-            if (line["tokenName"], line["proof"]) == ("remotedroid", PROOF):
+            if (line["tokenName"], line["proof"]) == ("remotedesk", PROOF):
                 self.send("Welcome", version="0.8.0", scopes=["Control"])
             else:
                 self.refuse("E1002", "The client has no grant.")
@@ -279,10 +279,10 @@ def test_axes_and_triggers():
 def test_every_supported_version(app, mgr, api):
     app.api = api
     conn = plug(mgr, app, state=B)
-    client = {} if api == V5 else {"client": {"name": "RemoteDroid", "version": rdproto.VERSION}}
+    client = {} if api == V5 else {"client": {"name": "RemoteDesk", "version": rdproto.VERSION}}
     pad_id = {} if api == V5 else {"id": "rd-0"}
     assert conn.lines[:3] == [
-        {"apiVersion": api, "kind": "Hello", "scopes": ["Control"], "tokenName": "remotedroid", "proof": PROOF, **client},
+        {"apiVersion": api, "kind": "Hello", "scopes": ["Control"], "tokenName": "remotedesk", "proof": PROOF, **client},
         {"apiVersion": api, "kind": "FeedRequest", "as": "SDLCompatible", **pad_id},
         {"apiVersion": api, "kind": "Frame", **B_FRAME},
     ]
@@ -703,9 +703,16 @@ def mode(path):
     return stat.S_IMODE(os.stat(path).st_mode)
 
 
+def test_token_in_a_folder_with_the_old_name(home):
+    old = os.path.join(home, "Library/Application Support/RemoteDroid")
+    os.makedirs(old)
+    ojd.save_token(TOKEN)
+    assert os.listdir(old) == ["openjoystickdriver-token"] and ojd.load_token() == TOKEN
+
+
 def test_token_file_is_private(home):
     path = ojd.token_path()
-    assert path == os.path.join(home, "Library/Application Support/RemoteDroid/openjoystickdriver-token")
+    assert path == os.path.join(home, "Library/Application Support/RemoteDesk/openjoystickdriver-token")
     assert ojd.load_token() == ""
     umask = os.umask(0)
     try:
@@ -738,7 +745,7 @@ def test_set_up_and_started_while_host_py_runs(home, monkeypatch):
     assert "--no-gamepad" in rdinput.create_gamepad_manager(enabled=False).status()["reason"]
     m = rdinput.create_gamepad_manager()
     assert m.name == "openjoystickdriver" and m.status() == {"ok": False, "reason": (
-        "macOS lets only approved apps create virtual controllers. RemoteDroid can use the free app OpenJoystickDriver, "
+        "macOS lets only approved apps create virtual controllers. RemoteDesk can use the free app OpenJoystickDriver, "
         'see "Controllers in games" in the README. Without it controllers move the mouse')}
     assert m.update("v:0", A) is False
     ojd.save_token(TOKEN)

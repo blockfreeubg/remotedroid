@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""RemoteDroid desktop-motion WebRTC benchmark (not part of tests/run_all.sh). See tests/perf/README.md.
+"""RemoteDesk desktop-motion WebRTC benchmark (not part of tests/run_all.sh). See tests/perf/README.md.
 
 Streams a synthetic desktop (a dense window dragged at 1500-3000 px/s) from one headless-Chrome page to another
-over plain RTCPeerConnections that copy RemoteDroid's sender/receiver settings, and measures glass-to-glass
+over plain RTCPeerConnections that copy RemoteDesk's sender/receiver settings, and measures glass-to-glass
 latency (timestamp barcode in every frame), rendered fps, freezes, resolution, QP, bitrate and the
 encoder's quality-limitation reasons per phase (static -> motion -> static -> motion).
 
@@ -452,7 +452,7 @@ def aggregate(analyses):
 
 
 def markdown(aggs, phases_spec, meta):
-    L = ["# RemoteDroid desktop-motion benchmark", "", "Phases: `%s` (static = barcode only; motion = window dragged at "
+    L = ["# RemoteDesk desktop-motion benchmark", "", "Phases: `%s` (static = barcode only; motion = window dragged at "
          "1500-3000 px/s). Medians over repetitions. Latency = receiver rVFC callback time - sender draw time "
          "(same clock). TTR = time to recover after motion starts (2 consecutive 1 s windows with fps >= 90%% "
          "target, height >= 90%% target, latency p95 < 150 ms; `-` = never within the phase)." % phases_spec, "",

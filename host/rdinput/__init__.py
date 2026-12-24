@@ -1,4 +1,4 @@
-"""RemoteDroid OS input injection (see SPEC.md section 8).
+"""RemoteDesk OS input injection (see SPEC.md section 8).
 
 Concrete classes (each module lazy-loads native libraries inside constructors so
 every module is importable on every OS):

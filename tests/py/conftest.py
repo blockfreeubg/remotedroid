@@ -1,4 +1,4 @@
-"""Shared pytest setup for RemoteDroid Python tests (owned by the server agent).
+"""Shared pytest setup for RemoteDesk Python tests (owned by the server agent).
 
 * Puts <project>/host on sys.path so tests can `import rdproto`, `import rdinput`, ...
 * Provides small generic fixtures (paths, free TCP ports).

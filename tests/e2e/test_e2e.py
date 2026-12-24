@@ -1,4 +1,4 @@
-"""RemoteDroid end-to-end tests.
+"""RemoteDesk end-to-end tests.
 
 Harness and fixtures: conftest.py (the `rd` fixture). Contracts used: SPEC.md
 sections 3 (protocol v2: DTLS-bound auth), 4-7 (flow, messages, WebSocket bridge,
