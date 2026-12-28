@@ -1,2 +1,5 @@
 # Website: without this title, GitHub Pages shows the name of the repository.
 title: RemoteDesk
+# The front page is index.html. This keeps the README on the website too, as README.html: docs/vs-warpdesk.md links to it.
+include:
+  - README.md

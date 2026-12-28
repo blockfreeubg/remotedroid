@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemoteDesk</title>
+<meta name="description" content="See and control your computer from any browser: another PC, a phone, a tablet or an Xbox. Free and open source.">
+<meta property="og:title" content="RemoteDesk">
+<meta property="og:description" content="See and control your computer from any browser: another PC, a phone, a tablet or an Xbox.">
+<meta property="og:image" content="https://blockfreeubg.github.io/remotedroid/docs/logo.png">
+<meta name="theme-color" content="#0a0e14">
+<link rel="icon" href="docs/logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0e14;
+    --panel: #192333;
+    --line: #27344a;
+    --text: #e9eff8;
+    --muted: #95a3b8;
+    --accent: #4d8dff;
+    --link: #6ea2ff;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--link); text-underline-offset: .2em; }
+  p a, .steps a:not(.button) { padding: 4px 0; }
+  a:hover { color: #a9c6ff; }
+  :focus-visible { outline: 3px solid #a9c6ff; outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3, h4 { line-height: 1.15; text-wrap: balance; }
+  code, kbd {
+    padding: .1em .35em;
+    border-radius: 5px;
+    background: var(--panel);
+    font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: nowrap;
+  }
+  .wrap { width: min(1160px, 100% - 48px); margin: 0 auto; }
+
+  /* Header */
+  header { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 28px; min-height: 76px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font-size: 20px; font-weight: 700; }
+  header a { padding: 10px 0; white-space: nowrap; color: var(--text); text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+
+  /* First screen */
+  .hero { --picture: clamp(660px, 61vw, 1000px); position: relative; overflow: hidden; margin-top: -76px; padding-top: 76px; }
+  .hero .wrap { display: flex; align-items: center; min-height: calc(var(--picture) * .8); }
+  .intro { position: relative; z-index: 1; width: 490px; padding-bottom: 40px; }
+  h1 { font-size: 52px; letter-spacing: -.025em; line-height: 1.06; }
+  .intro p { margin-top: 20px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 58px;
+    padding: 8px 24px;
+    text-align: center;
+    border: 1px solid #40547a;
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .button:hover { background: #22304a; color: #fff; }
+  .button.main { border-color: var(--accent); background: var(--accent); color: #fff; font-size: 20px; font-weight: 700; }
+  .button.main:hover { background: #3f7ff2; }
+  .intro .note { font-size: 15px; color: var(--muted); }
+
+  /* Picture: the pointer has the same coordinates on both screens. It glides once when the page opens. */
+  .picture { position: absolute; top: 74px; left: max(526px, 50% - 60px); width: var(--picture); overflow: visible; }
+  .pointer { transform: translate(530px, 550px); animation: glide 4.8s ease-in-out; }
+  @keyframes glide {
+    0%, 20% { transform: translate(390px, 392px); }
+    56%, 64% { transform: translate(690px, 140px); }
+  }
+
+  /* How to run it */
+  #run { padding: 72px 0 80px; border-top: 1px solid var(--line); }
+  h2 { font-size: 38px; letter-spacing: -.02em; }
+  h3 { font-size: 24px; letter-spacing: -.01em; }
+  .small { margin-top: 6px; color: var(--muted); }
+  .columns { display: grid; grid-template-columns: 1fr 420px; gap: 0 88px; margin-top: 40px; }
+  .steps { margin-top: 26px; padding: 0; list-style: none; counter-reset: step; font-size: 19px; line-height: 1.5; }
+  .steps > li { position: relative; padding: 0 0 22px 44px; counter-increment: step; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; font-size: 26px; font-weight: 700; line-height: 28px; color: var(--link); }
+  .steps .button { margin-top: 12px; min-height: 50px; }
+  .systems { margin-top: 10px; font-size: 17px; }
+  .systems div { display: grid; grid-template-columns: minmax(92px, max-content) 1fr; padding: 10px 0; border-top: 1px solid var(--line); }
+  .systems dt { padding-right: 10px; font-weight: 600; }
+  .done { font-size: 19px; font-weight: 600; }
+  .private { margin-top: 44px; padding-top: 36px; border-top: 1px solid var(--line); }
+  .private p { margin-top: 12px; }
+  .first { margin-top: 34px; padding-top: 36px; border-top: 1px solid var(--line); }
+  .first div { display: grid; grid-template-columns: 1fr 1.35fr .8fr; gap: 24px 48px; margin-top: 20px; }
+  .first p { margin-top: 6px; font-size: 16px; color: #b9c5d7; }
+
+  footer { border-top: 1px solid var(--line); }
+  footer ul { display: flex; flex-wrap: wrap; gap: 4px 32px; padding: 22px 0; list-style: none; }
+  footer a { display: inline-block; padding: 8px 0; font-size: 16px; }
+
+  @media (max-width: 1080px) {
+    .hero .wrap { display: block; min-height: 0; padding-top: 32px; }
+    .intro { width: auto; max-width: 620px; padding-bottom: 0; }
+    .picture { position: relative; top: 0; left: max(24px, 4vw); display: block; width: max(540px, 88vw); margin: 20px 0 0; }
+    .columns { grid-template-columns: 1fr; gap: 44px; }
+    .private { margin-top: 28px; }
+  }
+  @media (max-width: 700px) {
+    .wrap { width: calc(100% - 40px); }
+    header { gap: 18px; font-size: 16px; }
+    .brand { gap: 9px; font-size: 18px; }
+    .hero .wrap { padding-top: 14px; }
+    h1 { font-size: clamp(32px, 9.6vw, 44px); }
+    .intro p { margin-top: 14px; }
+    .buttons { margin-top: 22px; }
+    .button { width: 100%; }
+    #run { padding: 52px 0 56px; }
+    h2 { font-size: 32px; }
+    .steps > li { padding-left: 34px; }
+    .systems div { grid-template-columns: 1fr; }
+    .first div { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 380px) {
+    header { gap: 11px; font-size: 14px; }
+    .brand { gap: 6px; font-size: 15px; }
+    .brand img { width: 26px; height: 26px; }
+  }
+  @media (max-width: 1080px) and (max-height: 480px) {
+    .hero .wrap { padding-top: 0; }
+    .intro { max-width: 760px; }
+    h1 { max-width: 560px; font-size: 36px; }
+    .intro p { margin-top: 14px; }
+    .buttons { margin-top: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .pointer { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <span class="brand"><img src="docs/logo.svg" width="36" height="36" alt="">RemoteDesk</span>
+  <a href="#run">How to run it</a>
+  <a href="https://github.com/blockfreeubg/remotedroid">GitHub</a>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap">
+    <div class="intro">
+      <h1>See and control your computer from any browser</h1>
+      <p>Start RemoteDesk on your computer, open the viewer on another PC, a phone, a tablet or an Xbox, and type the code. It works on the same Wi-Fi and over the internet, and the viewer is just a web page: nothing to install.</p>
+      <div class="buttons">
+        <a class="button main" href="viewer.html">Open the viewer</a>
+        <a class="button" href="viewer.html" download="viewer.html">Download viewer.html</a>
+      </div>
+      <p class="note">The download is the same page as a file: double-click it on a computer. On a phone, tablet or Xbox, use <b>Open the viewer</b>.</p>
+    </div>
+  </div>
+
+  <svg class="picture" viewBox="0 0 1000 800" role="img" aria-label="A monitor and a phone show the same desktop, with the mouse pointer at the same place on both.">
+    <defs>
+      <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#3f86ff"/><stop offset="1" stop-color="#7c5cff"/></linearGradient>
+      <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#2a1f6b"/><stop offset=".6" stop-color="#a34f9e"/><stop offset="1" stop-color="#ff9a6b"/></linearGradient>
+      <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#0c121b"/><stop offset="1" stop-color="#2b3950"/></linearGradient>
+      <radialGradient id="wall"><stop stop-color="#4d6dff" stop-opacity=".34"/><stop offset=".6" stop-color="#4d6dff" stop-opacity=".1"/><stop offset="1" stop-color="#4d6dff" stop-opacity="0"/></radialGradient>
+      <radialGradient id="pool"><stop stop-color="#6f86ff" stop-opacity=".5"/><stop offset=".5" stop-color="#5a6cf0" stop-opacity=".2"/><stop offset="1" stop-color="#4d6dff" stop-opacity="0"/></radialGradient>
+      <clipPath id="desk"><rect x="-900" y="664" width="3200" height="500"/></clipPath>
+      <clipPath id="screen"><rect width="1600" height="900"/></clipPath>
+      <clipPath id="game"><path d="M0 48H700V426a18 18 0 0 1-18 18H18A18 18 0 0 1 0 426Z"/></clipPath>
+      <path id="folder" d="M0 12A12 12 0 0 1 12 0H40L52 14H98A12 12 0 0 1 110 26V74A12 12 0 0 1 98 86H12A12 12 0 0 1 0 74Z"/>
+      <path id="arrow" d="M0 0L182.4 67.4L103.9 103.9L67.4 182.4Z" transform="scale(.6)" fill="#fff" stroke-linejoin="round"/>
+
+      <g id="desktop" clip-path="url(#screen)">
+        <rect width="1600" height="900" fill="url(#sky)"/>
+        <circle cx="1330" cy="250" r="120" fill="#dfe8ff"/>
+        <path fill="#5a5df0" d="M0 560C300 380 560 640 900 520S1400 400 1600 480V900H0Z"/>
+        <path fill="#4338b8" d="M0 720C320 600 620 800 960 690S1420 600 1600 660V900H0Z"/>
+
+        <g transform="translate(90 90)">
+          <rect y="10" width="580" height="430" rx="18" fill="#140f4a" opacity=".3"/>
+          <rect width="580" height="430" rx="18" fill="#f1f5fd"/>
+          <path fill="#d5dff2" d="M0 48V18A18 18 0 0 1 18 0H562A18 18 0 0 1 580 18V48Z"/>
+          <g fill="#ffb36b"><use href="#folder" x="60" y="96"/><use href="#folder" x="235" y="96"/><use href="#folder" x="410" y="96"/></g>
+          <g fill="#4d8dff"><use href="#folder" x="60" y="254"/><use href="#folder" x="235" y="254"/><use href="#folder" x="410" y="254"/></g>
+        </g>
+
+        <g transform="translate(480 280)">
+          <rect y="14" width="700" height="444" rx="18" fill="#140f4a" opacity=".4"/>
+          <rect width="700" height="444" rx="18" fill="#161d33"/>
+          <g fill="#53628a"><circle cx="30" cy="24" r="8"/><circle cx="56" cy="24" r="8"/><circle cx="82" cy="24" r="8"/></g>
+          <g clip-path="url(#game)">
+            <rect y="48" width="700" height="200" fill="url(#dusk)"/>
+            <circle cx="350" cy="236" r="88" fill="#ffe0a3"/>
+            <rect y="244" width="700" height="200" fill="#241b5c"/>
+            <path fill="#3d3484" d="M318 244H382L640 444H60Z"/>
+            <path fill="#ffe0a3" d="M348 250H352L354 264H346ZM345 274H355L358 296H342Z"/>
+            <path fill="#eef3fb" d="M290 340L308 304H392L410 340Q428 344 428 362V398H272V362Q272 344 290 340Z"/>
+            <path fill="#241b5c" d="M304 338L317 314H383L396 338ZM284 398H318V416H284ZM382 398H416V416H382Z"/>
+            <path fill="#ff5d73" d="M284 358H316V372H284ZM384 358H416V372H384Z"/>
+          </g>
+        </g>
+
+        <rect x="600" y="796" width="400" height="80" rx="24" fill="#120e3d" opacity=".75"/>
+        <rect x="622" y="812" width="48" height="48" rx="13" fill="#6ea2ff"/><rect x="699" y="812" width="48" height="48" rx="13" fill="#ffb36b"/><rect x="776" y="812" width="48" height="48" rx="13" fill="#ff5d73"/><rect x="853" y="812" width="48" height="48" rx="13" fill="#5fd6b0"/><rect x="930" y="812" width="48" height="48" rx="13" fill="#e9eff8"/>
+      </g>
+      <g id="mouse"><use href="#arrow" stroke="#120e3d" stroke-width="52"/><use href="#arrow" stroke="#fff" stroke-width="22"/></g>
+    </defs>
+
+    <ellipse cx="640" cy="330" rx="860" ry="480" fill="url(#wall)"/>
+    <g clip-path="url(#desk)">
+      <rect x="-900" y="664" width="3200" height="500" fill="#0a0e14"/>
+      <ellipse cx="640" cy="670" rx="820" ry="130" fill="url(#pool)"/>
+    </g>
+
+    <path fill="url(#metal)" d="M560 610H720L728 696H552Z"/>
+    <rect x="480" y="692" width="320" height="14" rx="7" fill="#33435f"/>
+    <rect x="130" y="40" width="1000" height="575" rx="20" fill="#05070b" stroke="#33435f" stroke-width="2"/>
+    <g transform="translate(144 54) scale(.6075)">
+      <use href="#desktop"/>
+      <g class="pointer"><use href="#mouse"/></g>
+    </g>
+
+    <ellipse cx="205" cy="748" rx="250" ry="20" fill="#04060a" opacity=".8"/>
+    <rect x="0" y="545" width="410" height="199" rx="34" fill="#05070b" stroke="#6b80a8" stroke-width="3"/>
+    <circle cx="26" cy="644" r="6" fill="#1b2536"/>
+    <g transform="translate(43 553.4) scale(.2025)">
+      <use href="#desktop"/>
+      <g class="pointer"><use href="#mouse"/></g>
+    </g>
+  </svg>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <h2>How to run it</h2>
+    <div class="columns">
+      <div>
+        <h3>On the computer you want to control</h3>
+        <p class="small">Windows, Mac or Linux</p>
+        <ol class="steps">
+          <li>Install <a href="https://www.python.org/downloads/">Python</a> 3.8 or newer, and <a href="https://www.google.com/chrome/">Chrome</a> or Edge.</li>
+          <li>Download RemoteDesk and unpack the ZIP. You get a folder called <code>remotedroid-main</code>.<br>
+            <a class="button" href="https://github.com/blockfreeubg/remotedroid/archive/refs/heads/main.zip">Download RemoteDesk (ZIP)</a></li>
+          <li>Start it. The files are in the <code>host</code> folder in there:
+            <dl class="systems">
+              <div><dt>Windows</dt><dd>double-click <code>start-host.bat</code> (it may show up as <code>start-host</code>)</dd></div>
+              <div><dt>Mac</dt><dd>open Terminal, type <code>python3</code> and a space, drag <code>host.py</code> into the window, press <kbd>Enter</kbd></dd></div>
+              <div><dt>Linux</dt><dd>open a terminal in <code>remotedroid-main</code> and run <code>./host/start-host.sh</code></dd></div>
+            </dl></li>
+          <li>It suggests a code. Press <kbd>Enter</kbd> to take it.</li>
+          <li>A Chrome or Edge window opens. Click <b>Start sharing</b> and choose your entire screen. You can hide that window, but don’t close it.</li>
+        </ol>
+      </div>
+
+      <div>
+        <h3>On the device you control it from</h3>
+        <p class="small">PC, phone, tablet or Xbox</p>
+        <ol class="steps">
+          <li><a href="viewer.html">Open the viewer</a>, or double-click the <code>viewer.html</code> you downloaded.</li>
+          <li>Type the code and press <b>Connect</b>.</li>
+        </ol>
+        <p class="done">That’s it: your mouse, keyboard, touch screen or controller now works on that computer.</p>
+
+        <div class="private">
+          <h3>Keep the code private</h3>
+          <p>Anyone who has it can see the screen and use the computer. When you’re done, press <kbd>Ctrl+C</kbd> in the window where you started RemoteDesk: until then the computer stays awake and unlocked.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="first">
+      <h3>The first time</h3>
+      <div>
+        <section>
+          <h4>Windows</h4>
+          <p>“Windows protected your PC”? Click <b>More info</b>, then <b>Run anyway</b>.</p>
+          <p>“Smart App Control blocked a file”? Right-click <code>start-host.bat</code>, choose <b>Properties</b>, tick <b>Unblock</b>, click <b>OK</b> and start it again.</p>
+          <p>To send sound too, turn on <b>system audio</b> when you choose the screen.</p>
+        </section>
+        <section>
+          <h4>Mac</h4>
+          <p>In <b>System Settings &gt; Privacy &amp; Security</b>, allow Chrome under <b>Screen &amp; System Audio Recording</b>, and Terminal under <b>System &amp; App Protection Override</b> (choose <b>Bypass System Protections</b>). Before macOS 27.3 that was called <b>Device Control and Data Access</b>, before macOS 27 <b>Accessibility</b>.</p>
+          <p>Not in the list? Click <b>+</b>. Terminal is in Applications &gt; Utilities. Then quit Chrome and Terminal and start again.</p>
+          <p>The second one lets everything you run in Terminal control your Mac, so switch it off when you stop using RemoteDesk.</p>
+        </section>
+        <section>
+          <h4>Linux</h4>
+          <p>With Wayland, mouse and keyboard need a <a href="https://github.com/blockfreeubg/remotedroid#linux">one-time setup</a>.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <ul class="wrap">
+    <li><a href="https://github.com/blockfreeubg/remotedroid#readme">Full guide</a></li>
+    <li><a href="https://github.com/blockfreeubg/remotedroid#troubleshooting">Fix a problem</a></li>
+    <li><a href="https://github.com/blockfreeubg/remotedroid">Source code</a></li>
+    <li><a href="https://github.com/blockfreeubg/remotedroid/blob/main/LICENSE">GPL v3 license</a></li>
+  </ul>
+</footer>
+
+</body>
+</html>

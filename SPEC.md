@@ -64,6 +64,10 @@ A data folder with the old name stays in use (`rdproto.own_folder`, §16.1). The
 `remotedesk` (§8). The logo is drawn inline in both pages and is their icon, as a `data:` address, so neither page loads a file for
 it. No protocol version change.
 
+**Round 10 (front page):** `index.html` is the front page of the website, which used to be the README. It is one static file that
+loads nothing from other sites and also works from disk. The README moved to `README.html` there (`_config.yml`), because
+docs/vs-warpdesk.md links to its sections. The program itself did not change.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -81,6 +85,7 @@ Low-latency, browser-based remote desktop.
 ## 1. Files and ownership
 
 ```
+index.html                     round 10             (front page of the website: a short rundown, links to viewer.html)
 viewer.html                    viewer-core agent    (single file; inlines src/rdcommon.js AND src/viewer-input.js)
 src/viewer-input.js            viewer-input agent   (all viewer input handling; see §11a; inlined into viewer.html)
 host/host.html                 hostpage agent       (inlines src/rdcommon.js between markers)
@@ -99,7 +104,8 @@ host/rdmic.py                  round 8              (Linux: the virtual micropho
 host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
 docs/API.md                    round 8              (its documentation, and that of rdmic.py)
 docs/logo.svg, -wide.svg, .png round 9              (the logo; the pages have their own inline copy)
-_config.yml                    round 9              (website title; without it GitHub Pages shows the repository's name)
+_config.yml                    round 9              (website title; without it GitHub Pages shows the repository's name;
+                                round 10: keeps README.md on the website, as README.html)
 host/rdinput/__init__.py       PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/base.py           PRE-WRITTEN (do not change API; server agent may fix bugs)
 host/rdinput/keymap.py         keymap agent

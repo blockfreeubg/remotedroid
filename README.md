@@ -8,6 +8,9 @@ also with Bluetooth, [work on the PC too](#bluetooth-and-other-devices).
 * **Viewer:** one self-contained file, `viewer.html`, plus the code. Nothing to install.
 * **Broadcaster:** Python 3.8+ (standard library only) and Google Chrome or Microsoft Edge.
 
+**In a hurry?** The [front page](https://blockfreeubg.github.io/remotedroid/) has a short rundown,
+[the viewer](https://blockfreeubg.github.io/remotedroid/viewer.html) and `viewer.html` as a download.
+
 RemoteDesk was called RemoteDroid until December 2026. Viewers and broadcasters from before still work with the new ones, and
 your settings stay.
 
@@ -1144,6 +1147,7 @@ the code between the markers by hand.
 ## File layout
 
 ```
+index.html                   the front page of the website: a short rundown, the viewer and its download
 viewer.html                  the complete viewer (single self-contained file): host this on HTTPS
 host/
   host.py                    broadcaster entry point (Python 3.8+, standard library only)
@@ -1167,7 +1171,8 @@ tools/sync_common.py         re-inlines src/*.js into the HTML files (--check on
 tests/                       js/, py/ and e2e/ tests, vectors.json (cross-language test cases), run_all.sh and
                              run_parallel.py (runs them), perf/ (manual window-dragging video benchmark)
 docs/                        API.md (the API for other programs) and the logo: logo.svg, logo-wide.svg, logo.png
-_config.yml                  the title of the website, if you publish the whole repository with GitHub Pages
+_config.yml                  the website's title and this README as README.html, if you publish the whole repository
+                             with GitHub Pages
 SPEC.md                      the technical contract between the components
 ```
 
