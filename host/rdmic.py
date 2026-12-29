@@ -212,16 +212,22 @@ def main(args: List[str]) -> int:
 # For Python programs, and what host.py uses
 # ---------------------------------------------------------------------------
 
-PROGRAM = [sys.executable, "-I", os.path.abspath(__file__)]
+# The packaged program (tools/build_app.py) has no Python beside it: it starts itself.
+PROGRAM = [sys.executable, "--rdmic"] if getattr(sys, "frozen", False) else [sys.executable, "-I", os.path.abspath(__file__)]
 PROGRAM_TIMEOUT = 8.0  # s; it takes about 0.1 s
 PAGE_STOPS = 0.3       # s that the page gets to stop playing after it has lost host.py
 
 
 def _call(command: str) -> Dict[str, Any]:
+    env = None
+    if getattr(sys, "frozen", False):  # host.py took the packaged program's own libraries out of the environment
+        old = os.environ.get("LD_LIBRARY_PATH")
+        env = dict(os.environ, LD_LIBRARY_PATH=getattr(sys, "_MEIPASS", "") + (":" + old if old else ""))
     try:
         # A session of its own: Ctrl+C in the terminal is meant for the caller and must not stop this half-way.
         done = subprocess.run(PROGRAM + [command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, timeout=PROGRAM_TIMEOUT, start_new_session=True)
+                              stderr=subprocess.DEVNULL, timeout=PROGRAM_TIMEOUT, start_new_session=True,
+                              env=env)
         if not done.stdout:
             raise OSError("rdmic.py ended without an answer (exit status %d)" % done.returncode)
         answer = json.loads(done.stdout.decode("utf-8"))

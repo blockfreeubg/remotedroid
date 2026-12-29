@@ -14,7 +14,7 @@ time limits in its free plan. RemoteDesk is a free, open source program that you
 | Longest session | **No limit** | Basic 2 hours, Plus 10 hours, Pro no limit |
 | When you step away | **Stays connected** | Timeout: Basic 5 minutes, Plus 30 minutes, Pro 6 hours |
 | Account | **None**, you choose a code | Username, email address and password |
-| Source code | **Open** (MIT licence) | Closed |
+| Source code | **Open** (GPL v3) | Closed |
 | Phones and tablets | **Touch controls** for iPhone, iPad and Android | "Isn't designed for phone screens". An Android app is planned, an iOS app isn't. |
 | VPN | **Allowed**, but it adds delay | Not allowed |
 | Delay from screen to screen, with no network in between ([our test](#less-delay)) | **32 ms** | About 60 ms on Basic |
@@ -103,20 +103,23 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 * **Getting started:** it has an installer and a list of your computers. RemoteDesk needs Python and Chrome or Edge, and
   some one-time steps, for example for sound on macOS and Linux.
 * **Nobody at the computer:** you can reach WarpDesk whenever its app is running and the computer is awake. With RemoteDesk,
-  someone there has to click *Start sharing* each time it starts, and again after the computer was locked.
+  someone there has to click *Start sharing* each time it starts, unless you
+  [let it share by itself](../README.md#sharing-without-a-click). After a lock, someone has to unlock the computer.
 * **Strict networks:** every plan comes with a relay, for 25 to 150 GB a month. RemoteDesk falls back to PeerJS's public
   relays, which are limited and shared, or to [your own](../README.md#ice-servers-stun--turn).
 * **Consoles and cloud games:** Plus and Pro also stream PlayStation, Xbox, Xbox Cloud Gaming and GeForce NOW. RemoteDesk
-  only shares computers.
+  only shares computers; at most you can run the console's own remote play there
+  ([how](../README.md#play-your-playstation-or-xbox), not tested).
 * **Less data:** in our test its free plan needed about half as much data as RemoteDesk, for a slightly larger picture. For
   slow connections, RemoteDesk's viewer has the setting *Low bandwidth* (720p, up to 4 Mbps).
-* **Clipboard:** Pro can sync it (beta). RemoteDesk only sends text to the remote computer, with *Paste text*.
+* **Clipboard:** Pro can sync it (beta). RemoteDesk shares text in both directions, once you switch that
+  on ([how](../README.md#clipboard)), but no pictures or files.
 
 ## Which one is for you?
 
 * **RemoteDesk**, if you want to use your own computer from anywhere without paying, signing up or watching the clock, if
   you are on a phone or tablet, or if you want to know what the program does.
-* **WarpDesk**, if you want to stream a console, or need a computer where nobody can click *Start sharing*.
+* **WarpDesk**, if you want to stream a console, or want an installer and a list of your computers.
 
 ---
 

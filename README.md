@@ -24,6 +24,7 @@ your settings stay.
 * [Quick start: viewer](#quick-start-viewer)
 * [Several monitors](#several-monitors)
 * [Bluetooth and other devices](#bluetooth-and-other-devices)
+* [Clipboard](#clipboard)
 * [Controls](#controls)
 * [Gaming](#gaming)
 * [Device notes](#device-notes)
@@ -87,10 +88,12 @@ your settings stay.
 
    The start scripts look for Python 3.8+ and pass any options on to `host.py`, for example
    `host\start-host.bat --max-viewers 1`.
-4. **Choose the code.** When started from a terminal, `host.py` asks for a code and suggests a random 12-character
-   one. Press Enter to accept it, or type your own (see [Codes](#codes): 10+ characters recommended). You can also
-   pass `--code` or set the `RD_CODE` environment variable. When there is no terminal to ask in, a random code is
-   generated. The code is printed in groups of four, like `K7QM-2XRP-H9TW`, with a warning if it is weak.
+4. **Choose the code.** When started from a terminal (a double-click on a start script counts too), `host.py` asks for a
+   code. The first time it suggests a random 12-character one: press Enter to accept it, or type your own (see
+   [Codes](#codes): 10+ characters recommended). After that it offers the same code again: press Enter to keep it, or
+   type `new` for a new one (see [The saved code](#the-saved-code)). You can also pass `--code` or set the `RD_CODE`
+   environment variable. When there is no terminal to ask in, a random code is generated. The code is printed in groups
+   of four, like `K7QM-2XRP-H9TW`, with a warning if it is weak.
 5. **Chrome or Edge opens the broadcaster page** at `http://127.0.0.1:47800/…`, in a window of its own
    ([why](#the-low-delay-window)): without your bookmarks and sign-ins, and with a second browser icon in the Dock or
    taskbar. If neither browser is found, your default browser opens the page with a warning; install Chrome or Edge in
@@ -114,6 +117,52 @@ your settings stay.
 First run on macOS: Chrome/Edge needs *Screen Recording* to share the screen, and Terminal needs *Accessibility* for
 remote control; see [macOS](#macos). On Windows, see [Windows](#windows) for admin apps. On a Linux Wayland session,
 see [Linux](#linux).
+
+### The saved code
+
+`host.py` saves the code that you typed or accepted and offers it again at the next start. So you only have to enter it
+once on each viewer device:
+
+1. **On the broadcaster,** press Enter at the question to keep the code. Type `new` for a new random one, or type
+   another code. The new one then takes the place of the saved one.
+2. **On the viewer,** enter the code, tick **Remember the code on this device** and press **Connect**. Once the
+   connection works, the browser saves the code. Next time it is already filled in: just press **Connect**. After a new
+   code, enter that one once. Don't tick the box on a shared device.
+
+* **Where it is:** in a small text file named `code`. macOS: `~/Library/Application Support/RemoteDesk/code`, Windows:
+  `%LOCALAPPDATA%\RemoteDesk\code`, Linux: `~/.local/share/remotedesk/code` (or in `$XDG_DATA_HOME`, if that is set). A
+  folder with the old name `RemoteDroid` stays in use.
+* **It isn't encrypted.** Other normal users of the computer can't read it, but programs that run as you can. Delete the
+  file to forget the code.
+* **Not saved:** a code from `--code` or `RD_CODE`, and a random one that was made without a terminal to ask in.
+* **The same code stays valid** until you change it. If somebody has it who shouldn't, restart `host.py` and type `new`.
+
+### Sharing without a click
+
+`python3 host/host.py --auto-share` (Windows: `py -3 host\host.py --auto-share`) shares the screen by itself as soon as the broadcaster page is ready. Nobody has to
+click **Start sharing**. If a lock or a sleeping screen ended the sharing, it starts again once the computer is unlocked
+and its screen is on. Somebody still has to unlock it. After **Stop sharing** it stays off until you click
+**Start sharing**.
+
+* **Any page opened in that window could see your screen** without asking you. Use the window only for the broadcaster
+  page, never for browsing, and close it when you are done.
+* **Only in RemoteDesk's own window** (the [low-delay window](#the-low-delay-window)). It does nothing with
+  `--normal-browser` or `--no-browser`, or when that window can't be used, for example with a snap or Flatpak browser.
+* **Only the first screen.** To share others, start `host.py` without this option. If the number of monitors changes while it
+  runs, start `host.py` again.
+* **On a Mac, the browser has to speak English**, because it picks the screen by its English name. On Windows and Linux
+  `host.py` takes care of that.
+* **Linux with Wayland:** the desktop's own sharing dialog still appears, and somebody has to answer it.
+* **It tries once.** If the browser refuses, the log on the broadcaster page says so: click **Start sharing**. A Mac
+  still needs the *Screen Recording* permission first (see [macOS](#macos)).
+* **The question for the code still comes** in a terminal. Set `RD_CODE` if nobody is there to press Enter.
+* **Tested so far** only on a Mac with one screen. Windows, Linux, several monitors and the start after a real lock are not.
+
+### Without Python
+
+`python3 tools/build_app.py` (after `pip install pyinstaller`) turns RemoteDesk into one program in the folder `dist`, for the
+system you run it on. The computer that runs it needs no Python, only Chrome or Edge. It isn't signed, so Windows and macOS warn
+before the first start. The Windows program has no virtual controllers: for those, use `host.py` with Python.
 
 ## Quick start: viewer
 
@@ -303,6 +352,43 @@ missing.
   [docs/API.md](docs/API.md#the-virtual-microphone-linux) says how to use the microphone in your own scripts.
 * If BlackHole 2ch already carries the Mac's sound to the viewers (see [macOS](#macos)), it can't carry their voices as
   well: they would hear themselves. Install *BlackHole 16ch* too (`brew install --cask blackhole-16ch`); it is then used for the voices.
+
+## Clipboard
+
+Copy text on one computer and paste it on the other. This is off until you switch it on in the viewer:
+
+1. Click **Devices** in the toolbar, then **Share the clipboard**. If the browser asks whether the page may see the
+   clipboard, allow it.
+2. **From the remote computer to yours:** copy text there, then paste it here. If the browser doesn't take the text at once,
+   the next click or key press in the viewer does it.
+3. **From yours to the remote computer:** copy text here, go back to the viewer's window, then paste it there.
+
+The viewer remembers the setting. When you connect through a link with a code in it, it stays off until you switch it on
+again, unless this page remembers that code: anybody can send you a link, and should not get your clipboard with it.
+
+* **Text only.** Pictures, files and formatting are not sent.
+* **About 16 KB per copy.** That is up to 16,000 characters of plain English, and fewer with accents, emoji or other
+  scripts. Longer text is not cut off: it is not sent at all, and the viewer tells you.
+* **Only viewers who may control the computer can use it.** The broadcaster can turn it off for everyone with **Share the
+  clipboard with viewers who can control (text)**. `--no-clipboard` starts `host.py` without it, and so does `--view-only`.
+* **Some browsers do only one direction.** The viewer reads your clipboard only in browsers that ask once and remember the
+  answer, like Chrome and Edge. In others, or if you refuse, you still get what is copied on the remote computer. For the
+  other direction use **Paste text** in the special keys bar. The **Devices** menu says so when that is the case.
+* **On a plain-HTTP page (`--lan-viewer`) it doesn't work in either direction**, because browsers allow a page the
+  clipboard only on https. A viewer opened from an https address is the best choice.
+* **Only while a screen is shared.** *Stop sharing* stops the clipboard too.
+* **A Linux broadcaster needs a small program:** `xclip` on GNOME (Ubuntu's normal desktop) and on X11, `wl-clipboard` on
+  other Wayland desktops. Install it, then restart `host.py`. Windows and macOS need nothing.
+* **macOS may ask** whether the program that runs `host.py` (such as Terminal) may paste from other apps. Allow it, or
+  viewers don't get what you copy there.
+* The Windows and Linux parts have not been tried on real computers yet.
+
+**What is never sent from the broadcaster's computer:** what was copied before a viewer switched sharing on, what you
+copy on your iPhone or iPad, and anything that a password manager marked as secret. Not every password manager does that.
+
+**Your own side is different:** the viewer sends the text that is in your clipboard when you switch sharing on, and again
+whenever you come back to its window with something new. A web page can't see whether a text is a password. Switch sharing
+off before you copy one that the remote computer should not get.
 
 ## Controls
 
@@ -554,6 +640,35 @@ and on Ethernet it isn't needed.
   follows the documentation of version 0.8.0, but has not been tested with the real app.
 * Wired controllers respond faster than Bluetooth ones.
 
+### Play your PlayStation or Xbox
+
+**RemoteDesk itself does not stream consoles.** It shows and controls a computer. But PlayStation and Xbox have their own
+remote play, and you can run that on the broadcaster's computer and control it through RemoteDesk. **We have not tested
+this**, with either console.
+
+1. Turn on remote play in the console's settings.
+2. On the broadcaster's computer, open the console maker's own program or website and sign in there:
+   * **PlayStation:** Sony's *PS Remote Play* app for Windows or Mac, or [chiaki-ng](https://github.com/streetpea/chiaki-ng), an
+     open source program that also runs on Linux and says it supports Xbox controllers.
+   * **Xbox:** the *Xbox* app on Windows, or xbox.com/play in a browser.
+3. Check on that computer that the game runs, with picture, sound and controller, before you add RemoteDesk.
+4. Share the screen that shows the game, with sound (see [Broadcaster setup per OS](#broadcaster-setup-per-os)), and connect
+   with the viewer.
+5. For a controller on the viewer, use [passthrough](#game-controllers-passthrough-mode). In mouse mode it only moves the
+   pointer, clicks and presses keys.
+
+What to expect:
+
+* **The controller may not work, above all with PlayStation.** Passthrough always makes a virtual *Xbox 360* controller,
+  also when you hold a PlayStation one. Sony names DualSense and DUALSHOCK 4 controllers for PS Remote Play, so its app may
+  ignore it; chiaki-ng is the better try. An Xbox controller is the closer match for Xbox remote play, but that is not tested either.
+* **More delay than a game on the computer.** The picture is streamed twice: from the console to the computer, then from
+  the computer to you. Your input goes the same way back. If the device in your hand can run the console's own remote
+  play, use that directly.
+* **The picture could stay black** if the console's program doesn't allow its window to be captured. RemoteDesk can't
+  change that.
+* The console maker's rules, account and network requirements still apply.
+
 ### What delay to expect
 
 Every picture goes through the screen capture, the video encoder, the network, the viewer's jitter buffer, the decoder
@@ -680,6 +795,8 @@ when the computer locks, and only a person at the computer can start it again.
 | It is locked | Viewers read that it is locked. Someone there has to unlock it and click **Start sharing** again. |
 | It is asleep (lid closed, *Sleep* chosen, battery empty), switched off or offline | No viewer can wake it up. The viewer page keeps trying for up to 12 hours and reconnects by itself when the computer is back. The sharing has usually ended by then, so someone there has to unlock it and click **Start sharing**. |
 
+* **With [`--auto-share`](#sharing-without-a-click)** nobody has to click **Start sharing** after a lock. Somebody still
+  has to unlock the computer.
 * **The screen stays on and unlocked for as long as `host.py` runs**, also when nothing is shared. Anyone near the
   computer can see and use it. **Stop `host.py` (Ctrl+C) when you don't need it**: the computer then goes to sleep as
   usual again. *Stop sharing*, or closing the broadcaster tab, doesn't let it sleep.
@@ -988,8 +1105,9 @@ standard WebRTC `RTCIceServer` objects:
    guards against DNS rebinding. Its WebSocket needs a random 32-byte token that only the page `host.py` opened
    knows. It re-validates every input event, and releases all keys, buttons and virtual controllers whenever a viewer
    or the page goes away. The [API](#api-for-other-programs) is off unless you start it, and needs a token of its own.
-6. **Careful code handling.** The code is printed only on the local console. The viewer's *Remember the code on this device* is off by
-   default, and a `#code=` / `?code=` in the viewer's address is removed as soon as it has been read.
+6. **Careful code handling.** `host.py` prints the code on the local console and saves it in a file that is private to
+   your user account ([where](#the-saved-code)). The viewer's *Remember the code on this device* is off by default, and a
+   `#code=` / `?code=` in the viewer's address is removed as soon as it has been read.
 
 ### What you must do
 
@@ -998,7 +1116,10 @@ standard WebRTC `RTCIceServer` objects:
 * **Use long codes: 10+ characters.** The default random code (12 characters, about 59 bits) is plenty. The
   broadcaster's ID is derived from the code and is visible to the signaling server (and anyone it is leaked to). With
   a short code, someone holding that ID could try guesses offline at PBKDF2 speed, without ever hitting the lockout.
-* **A fresh random code per session** is the safest choice: old links and codes stop working automatically.
+* **A fresh random code per session** is the safest choice: old links and codes stop working automatically. `host.py`
+  offers the code of last time, so type `new` for that.
+* **The clipboard:** while a viewer with control shares it, that viewer gets the text you copy. Untick **Share the clipboard with
+  viewers who can control (text)** or start with `--no-clipboard` if you don't want that.
 * **Lockouts hit everyone.** If someone keeps guessing, legitimate viewers are locked out too. The viewer shows how
   long to wait; switch to a new code if it keeps happening.
 * **The signaling server still sees who connects.** The handshake is bound to WebRTC's DTLS certificates, so a
@@ -1014,7 +1135,8 @@ standard WebRTC `RTCIceServer` objects:
   untick **Allow viewers to control this computer** for presentations, turn control off per viewer, and kick anyone unexpected.
   Kicking is not a ban: anyone who still has the code can come back. The broadcaster page refuses the kicked viewer
   page for 10 minutes, and turning control off for a viewer stays in effect when that viewer page reconnects by
-  itself; but reloading the viewer page gets around both. To keep someone out for good, restart `host.py` with a new code.
+  itself; but reloading the viewer page gets around both. To keep someone out for good, restart `host.py` and
+  type `new` when it asks for the code.
 * **Mind the screen.** While `host.py` runs, the computer stays on and unlocked, also when nothing is shared, so anyone
   near it can use it. Stop `host.py` when you leave, or untick the keep-awake box (see [Sleep and wake](#sleep-and-wake)).
 * **Stop the host when you're done** (Ctrl+C in its terminal). Closing the broadcaster tab also ends every session,
@@ -1035,7 +1157,9 @@ standard WebRTC `RTCIceServer` objects:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--code CODE` | `RD_CODE` env var, else a prompt (in a terminal) suggesting a random code, else a random code | The access code (see [Codes](#codes)). Command-line arguments can be visible to other users of the same computer; on shared machines prefer the prompt or `RD_CODE`. |
+| `--code CODE` | `RD_CODE` env var, else a prompt (in a terminal) offering the [saved code](#the-saved-code) or a random one, else a random code | The access code (see [Codes](#codes)). Command-line arguments can be visible to other users of the same computer; on shared machines prefer the prompt or `RD_CODE`. |
+| `--auto-share` | off | Share the first screen without a click, at the start and again after a lock (see [Sharing without a click](#sharing-without-a-click)). Only in RemoteDesk's own window; any page opened there could see the screen. |
+| `--no-clipboard` | off | Never share this computer's clipboard with viewers (see [Clipboard](#clipboard)). |
 | `--port N` | `47800` | Local port for the broadcaster page. If it is busy, the next 20 ports are tried, then any free port. |
 | `--no-browser` | off | Don't open Chrome/Edge; open the printed `RD_HOST_URL` address yourself. |
 | `--normal-browser` | off | Open the broadcaster page as a tab of your usual browser window instead of the [low-delay window](#the-low-delay-window). The video then has more delay. |
@@ -1156,6 +1280,7 @@ host/
   rdworker.py                input worker thread: the one thread that injects input
   rdproto.py                 code helpers, input-event validation, constants
   rdpower.py                 keeps the computer and its screen awake while host.py runs, turns a sleeping screen on
+  rdclip.py                  the clipboard of this computer, shared with viewers
   rdmic.py                   the virtual microphone on Linux, also usable by itself
   rdapi.py                   the API for other programs on this computer (--api)
   rdinput/                   OS input injection: windows.py, macos.py, linux.py (X11),
@@ -1167,6 +1292,7 @@ host/
 src/
   rdcommon.js                shared JS (codes, key derivation, auth, SDP helpers), inlined into both pages
   viewer-input.js            viewer input handling (mouse, keyboard, touch, controllers), inlined into viewer.html
+tools/build_app.py           builds RemoteDesk as one program that needs no Python
 tools/sync_common.py         re-inlines src/*.js into the HTML files (--check only verifies)
 tests/                       js/, py/ and e2e/ tests, vectors.json (cross-language test cases), run_all.sh and
                              run_parallel.py (runs them), perf/ (manual window-dragging video benchmark)

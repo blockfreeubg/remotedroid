@@ -350,14 +350,15 @@ def test_options_and_console_line(monkeypatch):
     assert hostmod.parse_args([]).normal_browser is False
     seen = []
 
-    def fake_open(url, plat=None, own_window=True):
-        seen.append((url, plat, own_window))
+    def fake_open(url, plat=None, own_window=True, extra=()):
+        seen.append((url, plat, own_window) + extra)
         return "somehow"
 
     monkeypatch.setattr(hostmod, "open_browser", fake_open)
     for argv, calls, line in (
         ([], [(URL, "linux", True)], "  Browser:  somehow"),
         (["--normal-browser"], [(URL, "linux", False)], "  Browser:  somehow"),
+        (["--auto-share"], [(URL, "linux", True) + tuple(hostmod.auto_share_flags(1))], "  Browser:  somehow"),
         (["--no-browser", "--normal-browser"], [], "  Browser:  not opened (--no-browser)"),
     ):
         del seen[:]

@@ -1517,6 +1517,11 @@
     wake: function () {
       return { t: 'wake' };
     },
+    // The clipboard (SPEC section 20): on = tell me what is copied there / no longer; s = this was copied here.
+    clip: function (m) {
+      if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
+      return clipText(m.s) ? { t: 'clip', s: m.s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -1547,6 +1552,14 @@
       };
     }
   };
+
+  // Text for a clipboard message. Longer ones are never sent: PeerJS would drop the message.
+  function clipText(s) {
+    return typeof s === 'string' && s.length > 0 && s.length <= 16000 && s.indexOf('\u0000') < 0;
+  }
+  function clipFits(s) {
+    return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
+  }
 
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
@@ -1656,6 +1669,13 @@
     mic: function (m) {
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
+    // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
+    clip: function (m) {
+      var r = { t: 'clip', ok: m.ok === true };
+      if (r.ok && clipText(m.s)) r.s = m.s;
+      else if (r.ok && m.long === true) r.long = true;
+      return r;
     },
     sig: function (m) {
       return sigMessage(m, true);
@@ -2002,6 +2022,7 @@
     snapVideoScale: snapVideoScale,
     // messages
     jsonSize: jsonSize,
+    clipFits: clipFits,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,

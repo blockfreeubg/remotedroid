@@ -277,10 +277,11 @@ class WindowsPower(PowerBackend):
         super().__init__()
         if sys.platform != "win32":
             raise OSError("Windows power management only exists on Windows")
+        # 0x800: from the system folder only, never from the folder that the packaged program was downloaded to.
         self._k32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
         self._u32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
-        self._wts = ctypes.WinDLL("wtsapi32", use_last_error=True)  # type: ignore[attr-defined]
-        self._pwr = ctypes.WinDLL("powrprof", use_last_error=True)  # type: ignore[attr-defined]
+        self._wts = ctypes.WinDLL("wtsapi32", use_last_error=True, winmode=0x800)  # type: ignore[attr-defined]
+        self._pwr = ctypes.WinDLL("powrprof", use_last_error=True, winmode=0x800)  # type: ignore[attr-defined]
         self._setup(ctypes.WINFUNCTYPE)  # type: ignore[attr-defined]
 
     def _setup(self, functype: Any) -> None:

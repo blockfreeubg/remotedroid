@@ -41,6 +41,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import rdproto  # noqa: E402
+from rdclip import ClipboardSync, NoClipboard, create_clipboard  # noqa: E402
 from rdinput import (  # noqa: E402
     BACKEND_KINDS,
     create_backend,
@@ -65,7 +66,9 @@ log = logging.getLogger("rd")
 
 DEFAULT_PORT = 47800
 HOST_HTML = os.path.join(HERE, "host.html")
-VIEWER_HTML = os.path.join(os.path.dirname(HERE), "viewer.html")
+# The packaged program (tools/build_app.py) unpacks both pages into one folder.
+FROZEN = bool(getattr(sys, "frozen", False))
+VIEWER_HTML = os.path.join(HERE if FROZEN else os.path.dirname(HERE), "viewer.html")
 
 
 class UsageError(Exception):
@@ -95,6 +98,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="RemoteDesk broadcaster: serves the local broadcaster page and injects viewer input.",
     )
     p.add_argument("--code", help="connection code (else $RD_CODE, else prompt / generate)")
+    p.add_argument("--auto-share", action="store_true",
+                   help="share the (first) screen by itself, at the start and again after the computer was locked: "
+                        "nobody has to click \"Start sharing\". Other screens cannot be added then. The browser has to "
+                        "speak English on a Mac. Without a terminal, also give --code or RD_CODE")
+    p.add_argument("--no-clipboard", action="store_true", help="never share this computer's clipboard with viewers")
     p.add_argument("--port", type=_int_range(0, 65535), default=DEFAULT_PORT,
                    help="local port (default %(default)s; if busy the next 20 are tried, then any free port)")
     p.add_argument("--no-browser", action="store_true", help="do not open the broadcaster page in Chrome/Edge")
@@ -215,8 +223,10 @@ def resolve_code(
     stdin_isatty: Optional[bool] = None,
     input_fn: Callable[[str], str] = input,
     out: Optional[TextIO] = None,
+    saved: str = "",
 ) -> str:
-    """--code, else $RD_CODE, else interactive prompt (TTY) with a generated default, else generate.
+    """--code, else $RD_CODE, else interactive prompt (TTY) with `saved` (the code of last time) or a generated one as the
+    default, else generate.
     Returns the normalised code; raises UsageError for an invalid --code / RD_CODE."""
     environ = os.environ if environ is None else environ
     out = sys.stdout if out is None else out
@@ -240,6 +250,11 @@ def resolve_code(
     if not stdin_isatty:
         return default
     prompt = "Connection code (6-64 letters/digits) [press Enter for %s]: " % rdproto.format_code(default)
+    if saved:
+        fresh, default = default, saved
+        prompt = ("Connection code [press Enter for %s, the same as last time: whoever has it can connect again; type new "
+                  "for a new one]: "
+                  % rdproto.format_code(saved))
     while True:
         try:
             raw = input_fn(prompt)
@@ -247,10 +262,50 @@ def resolve_code(
             return default
         if not raw.strip():
             return default
+        if saved and raw.strip().lower() == "new":
+            return fresh
         norm, err = rdproto.parse_code(raw)
         if not err:
             return norm
         print("  %s Try again." % err, file=out, flush=True)
+
+
+def load_code(folder: str) -> str:
+    """The code that was used last time ('' if there is none). Never raises."""
+    try:
+        with open(os.path.join(folder, "code"), encoding="utf-8") as fh:
+            norm, err = rdproto.parse_code(fh.read(200))
+        return "" if err else norm
+    except (OSError, ValueError):
+        return ""
+
+
+def save_code(folder: str, norm: str) -> None:
+    """Keep the code, readable for this user only. Raises OSError."""
+    _make_private(folder)
+    fd, path = tempfile.mkstemp(prefix="code-", dir=folder)  # mode 0600
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(rdproto.format_code(norm) + "\n")
+        os.replace(path, os.path.join(folder, "code"))
+    except OSError:
+        os.unlink(path)
+        raise
+
+
+def choose_code(args: argparse.Namespace, plat: str) -> str:
+    """resolve_code(), and the code that somebody typed or took here is offered again next time: a viewer that remembers
+    it then never has to enter one."""
+    asked = args.code is None and not os.environ.get("RD_CODE", "").strip() and sys.stdin is not None and sys.stdin.isatty()
+    folder = _data_folder(plat) if asked else ""
+    saved = load_code(folder) if folder else ""
+    norm = resolve_code(args, saved=saved)
+    if folder and norm != saved:
+        try:
+            save_code(folder, norm)
+        except OSError as exc:
+            log.warning("cannot remember the code for next time: %s", exc)
+    return norm
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +480,7 @@ def write_launch_file(url: str, plat: Optional[str] = None) -> str:
     raise err if err is not None else OSError("no directory for the browser launch file")
 
 
-def _start_detached(args: List[str], wait: float = 0.0) -> Optional[int]:
+def _start_detached(args: List[str], wait: float = 0.0, env: Optional[Dict[str, str]] = None) -> Optional[int]:
     """Start a browser (or `open`) that outlives this terminal. Returns its exit status if it ends within `wait`
     seconds, else None. Raises OSError."""
     kwargs = {
@@ -433,6 +488,7 @@ def _start_detached(args: List[str], wait: float = 0.0) -> Optional[int]:
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "close_fds": True,
+        "env": env,
     }  # type: Dict[str, Any]
     if os.name == "nt":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | 0x00000008
@@ -456,6 +512,13 @@ OWN_WINDOW_FLAGS = (
     "--no-default-browser-check",
     "--force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/",
 )
+
+
+# --auto-share: our own window takes this screen without its share dialog. Chrome compares the name that the dialog would
+# show, so the window has to speak English: --lang does that on Windows, LANGUAGE on Linux; a Mac always uses the user's
+# language. Any page in that window could then see the screen, which is why this is only done on request.
+def auto_share_flags(screens: int) -> List[str]:
+    return ["--auto-select-desktop-capture-source=" + ("Screen 1" if screens > 1 else "Entire screen"), "--lang=en-US"]
 
 
 def _browser_name(cmd: List[str], plat: str) -> str:
@@ -500,10 +563,19 @@ def _data_folder(plat: str) -> str:
     return rdproto.own_folder(base, lower=plat == "linux")
 
 
-def _own_profile(cmd: List[str], plat: str) -> str:
-    """Path of our own instance's profile folder ('' if there is no place for it)."""
+def _own_profile(cmd: List[str], plat: str, extra: Tuple[str, ...] = ()) -> str:
+    """Path of our own instance's profile folder ('' if there is no place for it). A running instance keeps the flags it
+    was started with, so --auto-share has one of its own, for one screen and for several."""
     folder = _data_folder(plat)
-    return folder and os.path.join(folder, _browser_name(cmd, plat))
+    return folder and os.path.join(folder, _browser_name(cmd, plat) + AUTO_SHARE_FOLDERS[_auto_share_kind(extra)])
+
+
+# 0: not by itself, 1: this computer has one screen, 2: several (the page's share=...)
+AUTO_SHARE_FOLDERS = ("", " auto-share", " auto-share 2")
+
+
+def _auto_share_kind(extra: Tuple[str, ...]) -> int:
+    return 0 if not extra else 2 if tuple(extra) == tuple(auto_share_flags(2)) else 1
 
 
 def _make_own_profile(folder: str) -> None:
@@ -541,12 +613,12 @@ def _own_window_runs(folder: str) -> bool:
     return True
 
 
-def _open_own_window(url: str, cmd: List[str], plat: str) -> str:
+def _open_own_window(url: str, cmd: List[str], plat: str, extra: Tuple[str, ...] = ()) -> str:
     """Open the page in our own low-delay instance of the browser `cmd`; returns the text for the console. Raises if
     that did not work; then no page of it can turn up later, and the caller opens a normal tab."""
     if plat == "linux" and _in_sandbox(cmd[-1]):
         raise OSError("a snap or flatpak browser cannot have one")
-    folder = _own_profile(cmd, plat)
+    folder = _own_profile(cmd, plat, extra)
     if not folder:
         raise OSError("no folder for application data")
     _make_own_profile(folder)
@@ -557,11 +629,12 @@ def _open_own_window(url: str, cmd: List[str], plat: str) -> str:
     # -n = a new instance, although the user's own one is running.
     start = ["open", "-n", "-a", cmd[-1], "--args"] if plat == "macos" else list(cmd)
     path = write_launch_file(url + "&fast=1", plat)  # tells the page that it runs in this window
-    start += ["--user-data-dir=" + folder] + list(OWN_WINDOW_FLAGS) + [pathlib.Path(path).as_uri()]
+    start += ["--user-data-dir=" + folder] + list(OWN_WINDOW_FLAGS) + list(extra) + [pathlib.Path(path).as_uri()]
     try:
         # `open` ends as soon as the app has started (about 0.05 s). Elsewhere this is the browser itself: it stays,
         # or it ends at once, with 0 after handing the page to our instance of an earlier run, else because it failed.
-        status = _start_detached(start, 15.0 if plat == "macos" else 2.0)
+        status = _start_detached(start, 15.0 if plat == "macos" else 2.0,
+                                 **({"env": dict(os.environ, LANGUAGE="en_US")} if extra and plat == "linux" else {}))
         if status:
             raise OSError("exit status %d" % status)
         old_window = old_window or (plat != "macos" and status == 0)
@@ -572,7 +645,7 @@ def _open_own_window(url: str, cmd: List[str], plat: str) -> str:
     return "opened %s its own %s window (lowest delay)" % (where, _browser_name(cmd, plat))
 
 
-def open_browser(url: str, plat: Optional[str] = None, own_window: bool = True) -> str:
+def open_browser(url: str, plat: Optional[str] = None, own_window: bool = True, extra: Tuple[str, ...] = ()) -> str:
     """Open the broadcaster page `url` WITHOUT putting it on any command line: in our own low-delay Chrome/Edge window,
     else as a tab of the user's Chrome/Edge (else of the default browser). Never raises; returns a short description
     for the console. It can wait for the browser for seconds: keep it off the event loop's thread."""
@@ -583,7 +656,7 @@ def open_browser(url: str, plat: Optional[str] = None, own_window: bool = True) 
     note = ""
     if cmd and own_window:
         try:
-            return _open_own_window(url, cmd, plat)
+            return _open_own_window(url + "&share=%d" % _auto_share_kind(extra) if extra else url, cmd, plat, extra)
         except Exception as exc:  # noqa: BLE001 - whatever it was, a normal tab works as well
             log.debug("no browser window of our own: %s", exc)
             note = ", not in its own low-delay window (%s)" % (str(exc) or type(exc).__name__)
@@ -595,7 +668,8 @@ def open_browser(url: str, plat: Optional[str] = None, own_window: bool = True) 
     target = pathlib.Path(path).as_uri()  # file:///... (no token in it)
     if cmd:
         start = list(cmd)
-        if plat == "macos" and _own_window_runs(_own_profile(cmd, plat)):
+        ours = _own_profile(cmd, plat)
+        if plat == "macos" and any(_own_window_runs(ours + end) for end in AUTO_SHARE_FOLDERS):
             # macOS gives a document to the instance that was started first, and that can be ours from an earlier run.
             # A new start without our profile folder always gets it to the user's own instance.
             start = ["open", "-n", "-a", cmd[-1], "--args"]
@@ -612,12 +686,13 @@ def open_browser(url: str, plat: Optional[str] = None, own_window: bool = True) 
     return "could not open a browser: open the RD_HOST_URL address above in Chrome or Edge"
 
 
-def report_browser(args: argparse.Namespace, url: str, plat: str) -> None:
+def report_browser(args: argparse.Namespace, url: str, plat: str, screens: int = 1) -> None:
     """Open the page as the options say and print the last lines of the start."""
     if args.no_browser:
         say("  Browser:  not opened (--no-browser)")
     else:
-        say("  Browser:  %s" % open_browser(url, plat, own_window=not args.normal_browser))
+        say("  Browser:  %s" % open_browser(url, plat, own_window=not args.normal_browser,
+                                              extra=tuple(auto_share_flags(screens)) if args.auto_share else ()))
     say("            If the page does not open, open the RD_HOST_URL address above")
     say("            (everything after 'RD_HOST_URL=') in Chrome or Edge.")
     say("  Press Ctrl+C to stop.")
@@ -931,7 +1006,7 @@ def _main(argv: Optional[List[str]]) -> int:
         return ask_controller_token(plat)
     try:
         api = api_token(plat) if args.api else None
-        norm = resolve_code(args)
+        norm = choose_code(args, plat)
         peer_server = parse_peer_server(args.peer_server, args.peer_key) if args.peer_server else None
         ice_servers = load_ice_servers(args.ice_servers) if args.ice_servers else None
         viewer_url = check_viewer_url(args.viewer_url) if args.viewer_url else None
@@ -941,6 +1016,8 @@ def _main(argv: Optional[List[str]]) -> int:
     except KeyboardInterrupt:
         say("", sys.stderr)
         return 130
+    if args.auto_share and (args.no_browser or args.normal_browser):
+        say("note: --auto-share only works in the window that host.py opens by itself", sys.stderr)
     if args.record_file and args.backend != "recording":
         say("note: --record-file is only used with --backend recording", sys.stderr)
     if args.peer_key != "peerjs" and not args.peer_server:
@@ -991,6 +1068,12 @@ def _main(argv: Optional[List[str]]) -> int:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     app = HostApp(cfg, worker, info, power)
+    if not args.no_clipboard and not args.view_only:
+        try:
+            app.use_clipboard(ClipboardSync(create_clipboard(backend_kind, plat, args.record_file)))
+        except NoClipboard as exc:
+            log.log(logging.DEBUG if backend_kind in ("recording", "null") else logging.INFO,
+                    "viewers cannot share the clipboard: %s", exc)
     if api is not None:
         app.api = Api(app, api[0])
     app.on_page_connected = remove_launch_files  # the token is in use: drop the redirect file
@@ -1035,7 +1118,7 @@ def _main(argv: Optional[List[str]]) -> int:
             if args.no_browser:
                 report_browser(args, app.url, plat)
             else:  # on its own thread: it waits for the browser, and the browser waits for the page from this loop
-                threading.Thread(target=report_browser, args=(args, app.url, plat), name="rd-browser",
+                threading.Thread(target=report_browser, args=(args, app.url, plat, len(info["monitors"])), name="rd-browser",
                                  daemon=True).start()
             loop.run_until_complete(app.wait_stopped())
     except KeyboardInterrupt:
@@ -1073,5 +1156,26 @@ def _main(argv: Optional[List[str]]) -> int:
     return exit_code
 
 
+def packaged_main(argv: List[str]) -> int:
+    """The packaged program: rdmic.py starts it as its helper, and a double-click must not close the window on an error."""
+    if argv[:1] == ["--rdmic"]:
+        import rdmic
+
+        return rdmic.main(argv[1:])
+    if sys.platform.startswith("linux"):
+        # PyInstaller points this at its own libraries; the browser and the system's programs need the system's.
+        before = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if before is not None:
+            os.environ["LD_LIBRARY_PATH"] = before
+    status = main(argv)
+    if status not in (0, 130) and sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("Press Enter to close this window...")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return status
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(packaged_main(sys.argv[1:]) if FROZEN else main())

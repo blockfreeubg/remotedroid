@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RemoteDesk compared</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  body { padding: 48px 40px; background: #0a0e14; color: #e9eff8; font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; }
+  h1 { font-size: 46px; line-height: 1.1; letter-spacing: -.025em; }
+  .delay { margin: 14px 0 30px; font-size: 20px; color: #b9c5d7; }
+  .delay b { color: #fff; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; }
+  th, td { padding: 13px 12px; border-top: 1px solid #27344a; text-align: center; }
+  tbody th { padding-left: 0; text-align: left; font-weight: 500; }
+  thead th { border: 0; font-size: 21px; font-weight: 600; }
+  th:nth-child(2), td:nth-child(2) { background: #17305c; border-color: #2c4c84; color: #fff; }
+  thead th:nth-child(2) { border-radius: 14px 14px 0 0; font-weight: 700; }
+  tbody tr:last-child td:nth-child(2) { border-radius: 0 0 14px 14px; }
+  thead img { vertical-align: -7px; margin-right: 9px; }
+  i { font-style: normal; }
+  .y { color: #6fe3a5; font-size: 23px; font-weight: 700; line-height: 1; }
+  .n { color: #ff8a94; font-size: 21px; font-weight: 700; line-height: 1; }
+  sup { font-size: 12px; line-height: 0; }
+  .notes { margin-top: 26px; font-size: 15px; color: #95a3b8; }
+  .notes p { margin-top: 5px; }
+  a { color: #6ea2ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RemoteDesk compared</h1>
+  <p class="delay">About half the delay of WarpDesk in our test: <b>32 ms</b> against about 60 ms, on one Mac with no network in between.</p>
+  <div class="scroll"><table>
+    <thead><tr><td style="border:0"></td><th scope="col"><img src="logo.svg" width="30" height="30" alt="">RemoteDesk</th><th scope="col">WarpDesk</th><th scope="col">Parsec</th><th scope="col">AnyDesk</th><th scope="col">RustDesk</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Highest frame rate</th><td>120 fps</td><td>60 fps<sup>1</sup></td><td><b>240 fps</b></td><td>60 fps</td><td>120 fps</td></tr>
+    <tr><th scope="row">Free version</th><td><b>Everything</b></td><td>Ads, 2-hour sessions</td><td>Personal use, one monitor</td><td>Session timeouts</td><td><b>Whole app</b></td></tr>
+    <tr><th scope="row">Open source</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">No account needed</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control from a web browser</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control from a phone or tablet</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td>Android</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Several monitors</th><td><i class="y" role="img" aria-label="Yes">✓</i> up to 8</td><td><i class="n" role="img" aria-label="No">✕</i></td><td>Paid plans</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Mouse lock for games</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td>Beta</td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Game controllers</th><td><i class="y" role="img" aria-label="Yes">✓</i><sup>2</sup></td><td>Beta</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    <tr><th scope="row">Control a Windows PC</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control a Mac</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td>Apple Silicon only</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control a Linux PC</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i><sup>3</sup></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">No code or ID to enter</th><td>Once per device</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    <tr><th scope="row">No extra software on the host</th><td>Needs Python</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Stream a PlayStation or Xbox</th><td><i class="n" role="img" aria-label="No">✕</i></td><td>Paid plans</td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    </tbody>
+  </table></div>
+  <div class="notes">
+    <p>1 Stated for the free plan; no number given for paid plans. &nbsp; 2 In games after a one-time setup, or as a mouse. &nbsp; 3 Needs Xorg, not Wayland.</p>
+    <p>✕ means no, or that we found no mention of it in the sources we checked. Delay was only measured against WarpDesk’s free plan (<a href="https://github.com/blockfreeubg/remotedroid/blob/main/docs/vs-warpdesk.md#less-delay">how we tested</a>).</p>
+    <p>Checked on December 29, 2026: <a href="https://warpdesk.app/pricing">WarpDesk</a>, <a href="https://parsec.app/pricing">Parsec</a>, <a href="https://support.anydesk.com/docs/supported-operating-systems">AnyDesk</a>, <a href="https://github.com/rustdesk/rustdesk">RustDesk</a>. Features and prices can change.</p>
+  </div>
+</main>
+</body>
+</html>

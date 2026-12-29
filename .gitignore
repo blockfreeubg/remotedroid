@@ -8,3 +8,6 @@ tests/.env/
 tests/.e2e-times.json
 
 .DS_Store
+
+# Written by tools/build_app.py
+dist/

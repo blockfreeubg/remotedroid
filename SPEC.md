@@ -68,6 +68,10 @@ it. No protocol version change.
 loads nothing from other sites and also works from disk. The README moved to `README.html` there (`_config.yml`), because
 docs/vs-warpdesk.md links to its sections. The program itself did not change. "How to run it" gets people connected, "How to use it"
 explains the broadcaster page and the viewer after that. Both name buttons by their labels: when a label changes, change it there too.
+"How it compares" is the same table as docs/comparison.html (docs/comparison.png is a picture of it): change all three together.
+
+**Round 11 (what others had and we did not):** a shared clipboard for text (§20) · the code of last time is offered again (§7) ·
+`--auto-share` (§16.1) · RemoteDesk as one program without Python (§7). No protocol version change.
 
 ## 0. Product
 
@@ -96,12 +100,14 @@ tools/sync_common.py           common agent         (inlines sources into HTML b
                                   /*RD-VIEWER-INPUT-BEGIN*/ … /*RD-VIEWER-INPUT-END*/  ← src/viewer-input.js → viewer.html
                                 (each marker pair sits inside its own <script> element; everything between the
                                  markers is replaced verbatim; NEVER hand-edit between markers — edit the source)
+tools/build_app.py             round 11             (one program without Python, see §7; .github/workflows/release.yml runs it)
 tests/js/rdcommon.test.mjs     common agent
 tests/vectors.json             common agent         (cross-language test cases)
 host/host.py                   server agent         (entry point; may split into host/rdserver.py, host/rdworker.py)
 host/rdproto.py                server agent         (code helpers, input-event validation, constants)
 host/rdpower.py                server agent         (keeps the computer awake, turns its screen on; see §15)
 host/rdmic.py                  round 8              (Linux: the virtual microphone; also a command of its own, see §18.2)
+host/rdclip.py                 round 11             (the clipboard of this computer, see §20)
 host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
 docs/API.md                    round 8              (its documentation, and that of rdmic.py)
 docs/logo.svg, -wide.svg, .png round 9              (the logo; the pages have their own inline copy)
@@ -117,7 +123,8 @@ host/rdinput/uinput.py         linux agent  (ctypes/ioctl uinput helpers: keyboa
 host/rdinput/gamepad.py        linux agent  (GamepadManager impls: Windows vgamepad, Linux uinput)
 host/rdinput/ojd.py            round 8      (GamepadManager impl: macOS, through the app OpenJoystickDriver)
 tests/py/test_*.py             each agent its own (test_server.py, test_rdproto.py, test_keymap.py, test_windows.py,
-                                test_macos.py, test_linux.py, test_gamepad.py, test_ojd.py, test_rdmic.py, test_api.py);
+                                test_macos.py, test_linux.py, test_gamepad.py, test_ojd.py, test_rdmic.py, test_api.py,
+                                test_rdclip.py);
                                 tests/py/conftest.py = server agent
 tests/e2e/*                    e2e agent
 tests/run_all.sh, run_parallel.py  lead            (every suite; the independent ones at the same time)
@@ -313,6 +320,8 @@ ctl (reliable, ordered):
 | H→V | `{t:'screens', list:[{id, name, w, h}], cur, more}` optional (round 7): the screens this viewer can choose from, in the order they were shared (at most 8; `id` = integer ≥ 1, never used twice by one page; `name` ≤ 64 characters), the one it gets (`cur`, 0 = none) and how many monitors of that computer are not shared (`more`). Sent after `state` once there is something to choose or to say, then on every change (§17.2) |
 | V→H | `{t:'screen', id, sc?}` optional (round 7): show me this screen from now on. `sc` as in `vq`, for the new screen, so that the encoder changes its size only once |
 | H→V | `{t:'mic', ok, why, name}` optional (round 8): may this viewer send its microphone now? `ok` boolean; `why` = `''`, `'off'` (the broadcaster doesn't allow it) or `'device'` (there is nothing to play it into); `name` (≤ 100 characters) = what the programs on the broadcaster's computer call that microphone, `''` = it is played on an ordinary output there. Sent after `state` to every viewer, then on every change (§18.1). Never received = an older host: the viewer says that it cannot take a microphone |
+| V→H | `{t:'clip', on}` or `{t:'clip', s}` optional (round 11): `on` (boolean) = tell me what is copied on your computer from now on / no longer; `s` = this text was copied here (1..16000 UTF-16 units, no NUL). With a boolean `on`, `s` is ignored. Authenticated `ctl` only. `s` counts only while this viewer's last `on` was `true`, and needs the same permission as input (§20) |
+| H→V | `{t:'clip', ok, s?, long?}` optional (round 11): `ok` = may THIS viewer share the clipboard now? `s` = this text was copied on the broadcaster's computer (limits as above); `long:true` = something was copied there, but it is too long to be sent. `s` and `long` count only with `ok:true`. `ok` alone is sent after `state`, then on every change; false while nothing is shared; never by a host that cannot share its clipboard. Never received = the viewer says so in its menu (§20) |
 | H→V | `{t:'bye', reason}` `'closing'` (page unload/reload — viewer auto-reconnects, §4.8), `'kicked'` (terminal), `'stopped'` (broadcaster turned off broadcasting — terminal) |
 
 rt (unordered, still reliable):
@@ -332,7 +341,8 @@ Python → page:
               for a list the system did not give, or not completely)
    settings:{maxViewers, viewOnly, allowGamepad, keepAwake}, power: null | {…} (the fields of `power` below),
    peerServer: null | {host, port, path, secure, key}, iceServers: null | [...],
-   testMode: bool, viewerUrl: null | string}` — sent immediately after connect.
+   testMode: bool, viewerUrl: null | string, clipboard: bool}` — sent immediately after connect. `clipboard` (round 11) = host.py can
+   share this computer's clipboard (§20).
 * `{t:'monitor', id, auto}` selected control monitor (after `capture` auto-match or a `monitor` request).
 * `{t:'monitors', monitors:[…], monitor:<id>, auto}` (round 7): the computer's monitors changed (plugged in or out, moved, another
   resolution). The fields are those of `config` and `monitor`. Looked at every 5 s, at every `capture`, and when the page asks.
@@ -346,6 +356,8 @@ Python → page:
    resumes:<int>, slept:<seconds>}` on every change (§15). `resumes` counts how often the computer came back from a sleep,
   `slept` is the length of the last one: a state, not an event, because the page often loses its WebSocket at that moment.
   Since round 5 host.py reports `awake` `'display'` or `'none'` only; `'system'` stays valid (the page has a text for it).
+* `{t:'clip', s, long}` (round 11): somebody copied this text on this computer. `long:true` = it is too long, and `s` is `''`. Sent only
+  while `clip{on:true}` is in effect (§20).
 
 Page → Python:
 * `{t:'in', v:<viewerPeerId>, e:<input message from §5 (mm mr mb k txt ws rel gp gpd)>, m?}` — `m` (round 7) = id of the monitor
@@ -365,6 +377,10 @@ Page → Python:
 * `{t:'sharing', on}` — the page has a live capture or not; sent after `config` and on every change. Round 5: Python
   still validates and accepts it (it is not an unknown message), but what is held no longer depends on it (§15).
 * `{t:'wake', v}` — viewer `v` asks to turn the screen on. Python checks the same permission as for `in` (§15).
+* `{t:'clip', on}` (round 11): watch this computer's clipboard or stop. Sent when the first viewer may have it and wants it, and when
+  the last one no longer does. Control off, and the end of the WebSocket, stop it too; the page then asks again when it is wanted.
+* `{t:'clip', v, s}` (round 11): viewer `v` copied this text; put it on this computer's clipboard. Python checks the same permission
+  as for `in` (§20).
 * `{t:'api', id, error, status}` (round 8): the answer to the `api` message with this `id` (§19). Others are ignored.
 
 Python validates everything again (rdproto.validate_input_event) and never trusts the page blindly.
@@ -373,8 +389,10 @@ If the WS closes, Python releases everything and unplugs all pads. A new authent
 
 ## 7. host.py behaviour
 
-* CLI: `--code CODE` (else env `RD_CODE`, else interactive prompt if stdin is a TTY with a generated default, else
-  generate), `--port N` (default 47800; if busy try the next 20, then an OS-assigned port), `--no-browser`,
+* CLI: `--code CODE` (else env `RD_CODE`, else interactive prompt if stdin is a TTY, with the code of last time or else a generated
+  one as the default, else generate), `--auto-share` (round 11: share the first screen without a click, §16.1),
+  `--no-clipboard` (round 11: never share this computer's clipboard, §20),
+  `--port N` (default 47800; if busy try the next 20, then an OS-assigned port), `--no-browser`,
   `--normal-browser` (round 6: open the page as a tab of the user's own browser, §16.1),
   `--max-viewers N` (default 3, 1..10), `--view-only`, `--no-gamepad`, `--controller-token` (round 8, macOS: ask for the token
   of §8's `ojd.py` without showing it, save it, exit), `--no-virtual-mic` (round 8, Linux, §18.2), `--api` (round 8, §19),
@@ -411,6 +429,19 @@ If the WS closes, Python releases everything and unplugs all pads. A new authent
 * Absolute mapping: `x = mon.x + min(max(nx,0),1) * mon.w`, clamp to `[mon.x, mon.x + mon.w - ε]`
   (ε = 1 for integer-pixel backends), same for y; selected monitor from §6.
 * Graceful shutdown on Ctrl+C: release all, close backend, let the computer sleep again (§15), close sockets.
+
+* The saved code (round 11): a code that was typed or accepted at the prompt is kept in the file `code` in our folder of the user's
+  application data (§16.1), mode 0600, and offered again at the next start. Enter takes it, `new` makes a new one, anything else is
+  read as a code. `--code`, `RD_CODE` and a start without a TTY neither read nor write the file. A file without a valid code counts as
+  none. If it can't be written, that is a warning and host.py goes on.
+* The packaged program (round 11): `tools/build_app.py` makes one file of host.py, both pages and all of `rdinput` with PyInstaller, for
+  the system it runs on. It needs no Python, but still Chrome or Edge. `.github/workflows/release.yml` builds it for Windows, macOS and
+  Linux and tries `--help`; a tag `v*` makes a release with the three ZIP files, a start by hand only keeps them with the run.
+  - Both pages are unpacked into one folder, so `viewer.html` is beside `host.html` there and not one folder up (`FROZEN`).
+  - There is no Python to run `rdmic.py` with (§18.2): the program starts itself with `--rdmic` as its first argument.
+  - If it ends with an error in a terminal, it waits for Enter, so that the window of a double-click stays readable.
+  - Packages of `requirements-optional.txt` are only in it if they were installed where it was built. The workflow installs none, so
+    its Windows program has no virtual controllers (`vgamepad`).
 
 ## 8. Python input API (host/rdinput — base.py and __init__.py are pre-written; read them)
 
@@ -925,7 +956,7 @@ wants it, `open` = this page has it open, `live` = it arrives, `host` = the last
 use, `''` = the default, `named` = the browser tells names, `pad` = the user's choice). host.html `#allow-mic`, `#mic-out` (`''` = automatic, else a
 deviceId), `#mic-names` (let the browser ask; hidden once names are known, and while there is no microphone at all), `#mic-info` (what to do
 next, or what is wrong); `__rdHost.state().micOut` = `{id, name, mic}` or null, and `mic` (true = it is heard)
-on each viewer.
+on each viewer. Round 11: `[data-dev=clip]` in the same menu, `devices().clip` = `{on, live, host}`; host.html `#allow-clip`.
 
 RecordingBackend JSONL ops (pre-written in base.py): `move_abs{x,y}`, `move_rel{dx,dy}`, `button{button,down}`,
 `scroll{dx,dy,discrete}`, `key{code,down,repeat}`, `text{text}`, `gamepad{slot,state}`, `gamepad_remove{slot}`; its single fake
@@ -963,6 +994,12 @@ Labels of devices are shown via textContent only and never sent, except the name
 The API (§19) is off by default. Its token is another one than the page's, 32 random bytes in a private file (or the user's own in
 `RD_API_TOKEN`), compared in constant time before anything else is looked at, and neither printed nor logged. It can do
 nothing that the broadcaster page has no button for, never tells the code, and web pages cannot use it (`Host` check, no CORS headers).
+Round 11: the clipboard needs the same permission as input, checked by the page and again by Python, plus `#allow-clip` on the
+broadcaster page and the viewer's own switch, which is off until its user turns it on. A saved switch does not count for a code from a
+link, unless it is the remembered one. host.py never sends what was on the clipboard before somebody watched, nor what is marked as
+secret (§20). Texts are checked for type, length and NUL on both sides, limited in rate by Python, never shown and never logged.
+The connection code is now also in a file, readable for this user only (§7). `--auto-share` is off by default, because any page in
+that browser window could then see the screen without a question (§16.1).
 
 ## 14. Environment for agents
 
@@ -1080,7 +1117,7 @@ to 0/0. A page can't set that (`jitterBufferTarget = 0`, §11, only lowers the t
 started with `--force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/`. It works for every viewer whose browser knows
 the extension, without a change there. A running browser ignores the flags of a second start, so host.py starts its own instance:
 
-* Flags: `--user-data-dir=DIR --no-first-run --no-default-browser-check` and the one above, nothing else. In particular no flag
+* Flags: `--user-data-dir=DIR --no-first-run --no-default-browser-check` and the one above, nothing else without `--auto-share` (below). In particular no flag
   that weakens the browser or makes it show a warning bar.
 * `DIR`: one per browser app, `0700`, in the user's application data: macOS `~/Library/Application Support/RemoteDesk/`, Windows
   `%LOCALAPPDATA%\RemoteDesk\`, Linux `${XDG_DATA_HOME:-~/.local/share}/remotedesk/`. Where there is only one with the old name
@@ -1101,6 +1138,19 @@ the extension, without a change there. A running browser ignores the flags of a 
 * macOS gives documents, links and a click on the Dock icon to the instance that was started first, which can be ours. So a normal tab
   is opened with `open -n -a APP --args FILE_URL` while ours runs (else with `open -a APP FILE_URL`, as before).
 * The page logs once whether it runs in this window (`fast=1`); in a normal tab it says that the video has more delay there.
+* `--auto-share` (round 11) adds two flags: `--auto-select-desktop-capture-source=NAME` takes the screen without the share dialog, and
+  `--lang=en-US` makes the browser use the English names that NAME is compared with (Windows; on Linux `LANGUAGE=en_US` does it;
+  Chrome on a Mac follows the user's language, and `-AppleLanguages` is no way out: it opens a second tab, which takes the page its focus). NAME is `Entire screen` with one monitor, else
+  `Screen 1`. The address in the redirect file also gets `&share=1` (several monitors: `2`), and the page then starts the share by itself.
+  - When: once per load of the page, as soon as host.py is connected and the screen is neither locked nor off. Again after a lock or a
+    sleeping screen that ended the sharing (within 1.5 s of that), once that is over. Not after somebody stopped it on the
+    page. One try each time: a refusal is not repeated.
+  - Only in this window. With `--no-browser` or `--normal-browser` host.py prints a note, and in a normal tab nothing starts by itself.
+  - The flags count only when a browser starts, so there is a `DIR` of its own for one screen (`… auto-share`) and for several
+    (`… auto-share 2`): no left-over window has the wrong ones. If the number of monitors changed, the page does not ask, but says so.
+  - The page cannot add or change screens then: the browser would answer with the first one again.
+  - "Somebody stopped it" is kept in `sessionStorage` (`rd-stopped`), so that a reload does not start it again.
+  - Measured on a Mac (Chrome, December 2026): `getDisplayMedia` needs no click with this flag.
 
 Measured (default settings, drawn → on screen, ms; a 59.7 Hz source on a 60 Hz display, so that each run covers every phase between
 the two; mean of 2 × 7 s; "Wi-Fi-like" = 80 Mbit/s, 0.1 % loss, the link stalls for 4-20 ms about every 80 ms and for 30-60 ms about
@@ -1404,3 +1454,49 @@ possible and impossible at any time (`gamepad`, §6; on a Mac with the app of §
   `'view-only'`, `'controllers'` → 409) and the status afterwards. No answer in 5 s: 504. The page's WebSocket closed: 503. host.py adds
   `version`, `computer`, `platform`, `page` and `controller`.
 * Without a page `status` still works (`page:false`, everything else off or empty); all others give 503.
+
+## 20. Clipboard (round 11: host/rdclip.py, message `clip`)
+
+Text that is copied on one computer can be pasted on the other. Text only: no pictures, no files. No protocol version change.
+
+* Who may: `clip.ok` needs `config.clipboard`, `#allow-clip` (on at each start of the page) and the permission for input
+  (`#allow-control`, this viewer's own switch, not view-only, host.py connected). Also a screen has to be shared.
+  `config.clipboard` is false with `--no-clipboard`, with `--view-only`, and where the system's clipboard can't be used.
+* Who wants: the viewer's user switches it on (`clip` in the menu of `#tb-devices`, §18). That is saved, but for a code from a link it
+  counts only if that code is the remembered one, or if the user switched it on since pressing Connect. The viewer sends
+  `clip{on:true}` when both sides agree, and `clip{on:false}` when that ends during the session.
+* Length: at most 16000 UTF-16 units, and the whole message at most 16299 bytes (PeerJS drops more), so text with many characters outside ASCII reaches the
+  limit earlier (`RD.clipFits`). Longer text is not cut and not sent; the viewer's user is told, in both directions.
+
+### 20.1 The broadcaster's computer (`rdclip.py`)
+
+* `ClipboardSync` owns one thread, and every call into the system happens there: another program can hold the clipboard for as long as
+  it likes. While somebody watches, it looks every 0.7 s whether something changed. Otherwise it only waits for orders.
+* What was there when the watching began is never sent. What a viewer put there is not sent back, to no viewer. A failed look or
+  read is a debug line, and the next look tries again. A change without text is read once more (some programs clear first and fill later).
+  The same text again within 2 s is not sent: a viewer on this same computer would else keep it going round for ever.
+* A viewer's text that is not written yet is dropped when that viewer leaves, or when nobody may share any more.
+* | System | Through | Not sent, because it is marked as secret |
+  |---|---|---|
+  | macOS | `NSPasteboard` (ctypes) | `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`; also `com.apple.is-remote-clipboard` (copied on an iPhone or iPad) |
+  | Windows | user32 (ctypes) | `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` or `CanUploadToCloudClipboard` with 0 |
+  | Linux | `wl-paste` and `wl-copy` on Wayland, else `xclip` (also on GNOME, where `wl-paste` would take the keyboard focus); one of them must be installed | `x-kde-passwordManagerHint` |
+* macOS and Windows count the changes of the clipboard. Linux programs don't, so the text itself is compared there: the same text
+  copied twice counts once. A Linux clipboard program gets 3 s at most.
+* Line ends are `\n` in the messages; Windows gets `\r\n`.
+* A text from a viewer is taken only from one that has joined and not left (§6). It shares the limit of `txt`: 20 per second (§7).
+* `--backend recording` uses the file `<record-file>.clipboard` in place of the clipboard, and `null` has none: tests never touch the
+  real one.
+
+### 20.2 The viewer
+
+* Reading: when sharing starts (also after a reconnect), when the window gets the focus, and after a `copy` on the page. So the text
+  that is on the viewer's clipboard at the start IS sent, unlike on the other side. The page remembers what is known to
+  be on this device's clipboard (`clip.here`) and sends only something else, or what a `copy` on the page just put there.
+* It reads only while the page has the focus and the browser's permission `clipboard-read` is `granted`. The browser asks when the user
+  switches the clipboard on. Where a browser doesn't know that permission, or the user refuses, only the other direction works: the
+  menu says so and names "Paste text" for this one.
+* Writing: at once, if the browser allows it, else with the next click or key press. Only the newest text waits,
+  and it gives way to something newer that was copied here (where the page cannot read, it waits 60 s at most).
+* Known limit: a web page can't see that a password manager marked a text as secret. What is copied on the viewer's device while
+  the clipboard is shared goes to the broadcaster's computer the next time the page reads it.

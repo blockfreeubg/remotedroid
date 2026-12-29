@@ -3225,6 +3225,20 @@ test('validateViewerMessage: statreq (ctl only, after auth, boolean on)', () => 
   assert.equal(RD.validateHostMessage({ t: 'statreq', on: true }), null);
 });
 
+// ----- clip: the shared clipboard (SPEC section 20) -----
+test('clip: text of a sane length only, and only what fits into one message', () => {
+  const H = (m) => RD.validateHostMessage(m);
+  assert.equal(V({ t: 'clip', on: true }, 'ctl', false), null);
+  assert.deepEqual({ ...V({ t: 'clip', on: true, s: 'x' }) }, { t: 'clip', on: true });
+  assert.deepEqual({ ...V({ t: 'clip', s: 'a\nb' }) }, { t: 'clip', s: 'a\nb' });
+  for (const s of ['', 5, null, 'a\u0000b', 'x'.repeat(16001)]) assert.equal(V({ t: 'clip', s }), null);
+  assert.deepEqual({ ...H({ t: 'clip', ok: false, s: 'x', long: true }) }, { t: 'clip', ok: false });
+  assert.deepEqual({ ...H({ t: 'clip', ok: true, s: 'x' }) }, { t: 'clip', ok: true, s: 'x' });
+  assert.equal(RD.clipFits('x'.repeat(16000)), true);
+  assert.equal(RD.clipFits('\u20ac'.repeat(5000)), true);
+  assert.equal(RD.clipFits('\u20ac'.repeat(5430)), false); // PeerJS drops messages of 16300 bytes and more
+});
+
 // ----- mic: a viewer's microphone (SPEC section 18) -----
 test('mic: always a complete object; a reason only while the microphone is not taken', () => {
   const M = (m) => RD.validateHostMessage({ t: 'mic', ...m });

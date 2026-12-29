@@ -573,7 +573,8 @@ def test_config_message(tmp_path):
             assert cfg["testMode"] is True and cfg["viewerUrl"] == "https://x.example/viewer.html"
             assert set(cfg) == {"t", "v", "code", "norm", "peerId", "hostName", "platform", "version", "input", "gamepad",
                                 "monitors", "monitor", "settings", "power", "peerServer", "iceServers", "testMode",
-                                "viewerUrl"}
+                                "viewerUrl", "clipboard"}
+            assert cfg["clipboard"] is False  # no ClipboardSync in this harness (see test_rdclip.py)
             await ws.close()
 
     run(body())
@@ -1223,6 +1224,44 @@ def test_viewer_leave_cancels_only_that_viewers_queued_input(tmp_path):
             await h.send_in(ws, {"t": "k", "c": "KeyQ", "d": 1}, v=V1)
             await h.barrier(ws)
             assert h.events[-1] == {"op": "key", "code": "KeyQ", "down": True, "repeat": False}
+            await ws.close()
+
+    run(body())
+
+
+def test_clipboard_needs_control_and_sane_text(tmp_path):
+    class Clip:
+        def __init__(self):
+            self.calls, self.on_text = [], None
+
+        def __getattr__(self, name):
+            return lambda *a: self.calls.append((name,) + a)
+
+    async def body():
+        async with Harness(tmp_path) as h:
+            clip = Clip()
+            h.app.use_clipboard(clip)
+            ws = await h.connect()
+
+            async def send(**m):
+                del clip.calls[:]
+                await ws.send_json(dict(m, t="clip"))
+                await h.barrier(ws)
+                return [c for c in clip.calls if c[0] in ("set", "watch")]
+
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "join"})
+            assert await send(v=V1, s="a\r\nb") == [("set", "a\nb", V1)]
+            for bad in ("", "a\0b", "x" * 16001, 5, None):
+                assert await send(v=V1, s=bad) == []
+            assert await send(v="nobody", s="x") == [] and await send(v=V2, s="x") == []
+            assert await send(on=True) == [("watch", True)]
+            assert len([1 for i in range(60) if await send(v=V1, s="n%d" % i)]) < 60  # limited like typed text
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "leave"})
+            assert await send(v=V1, s="x") == []
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "join"})
+            await ws.send_json({"t": "control", "on": False})  # this alone ends the watching, too
+            await h.barrier(ws)
+            assert await send(v=V1, s="x") == [] and await send(on=True) == [("watch", False)]
             await ws.close()
 
     run(body())

@@ -1855,6 +1855,11 @@ details[open] summary::before { transform: rotate(90deg); }
     wake: function () {
       return { t: 'wake' };
     },
+    // The clipboard (SPEC section 20): on = tell me what is copied there / no longer; s = this was copied here.
+    clip: function (m) {
+      if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
+      return clipText(m.s) ? { t: 'clip', s: m.s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -1885,6 +1890,14 @@ details[open] summary::before { transform: rotate(90deg); }
       };
     }
   };
+
+  // Text for a clipboard message. Longer ones are never sent: PeerJS would drop the message.
+  function clipText(s) {
+    return typeof s === 'string' && s.length > 0 && s.length <= 16000 && s.indexOf('\u0000') < 0;
+  }
+  function clipFits(s) {
+    return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
+  }
 
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
@@ -1994,6 +2007,13 @@ details[open] summary::before { transform: rotate(90deg); }
     mic: function (m) {
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
+    // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
+    clip: function (m) {
+      var r = { t: 'clip', ok: m.ok === true };
+      if (r.ok && clipText(m.s)) r.s = m.s;
+      else if (r.ok && m.long === true) r.long = true;
+      return r;
     },
     sig: function (m) {
       return sigMessage(m, true);
@@ -2340,6 +2360,7 @@ details[open] summary::before { transform: rotate(90deg); }
     snapVideoScale: snapVideoScale,
     // messages
     jsonSize: jsonSize,
+    clipFits: clipFits,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
@@ -5900,6 +5921,7 @@ details[open] summary::before { transform: rotate(90deg); }
       // Devices (SPEC 18). micAuto: the microphone is switched on by itself; micHinted: this browser has said once that it can
       // be used; mic / out: the chosen ones {id, name}, null = the system's default; pad: the controller mode the user chose,
       // '' = automatic.
+      clip: o.clip === true, // the clipboard is shared (SPEC 20)
       micAuto: o.micAuto === true, micHinted: o.micHinted === true, mic: savedDevice(o.mic), out: savedDevice(o.out), pad: o.pad === 'pad' || o.pad === 'mouse' ? o.pad : ''
     };
   }
@@ -5919,6 +5941,7 @@ details[open] summary::before { transform: rotate(90deg); }
     directSig: false,             // this session's connections are set up over its ctl channel (SPEC 16.2)
     power: null,                  // last power message of this session {display, locked, wake}, null = none (SPEC 15)
     screens: null,                // last screens message of this session {list, cur, more}, null = none (SPEC 17)
+    clip: null,                   // may this viewer share the clipboard now? null = the broadcaster never said so (SPEC 20)
     mic: null                     // last mic message of this session {ok, why, name}, null = none (SPEC 18)
   };
   // ONE DTLS certificate for every RTCPeerConnection of this page (SPEC 3), made at page load. Renewed only when
@@ -5988,7 +6011,7 @@ details[open] summary::before { transform: rotate(90deg); }
       return {
         mic: { on: mic.on, open: !!mic.track, live: micLive(), label: mic.track ? mic.track.label : '', host: S.mic ? JSON.parse(JSON.stringify(S.mic)) : null },
         sink: el.audio.sinkId || '', named: devices.named, inputs: devices.inputs.length, outputs: devices.outputs.length,
-        pads: connectedPads(), pad: settings.pad
+        pads: connectedPads(), pad: settings.pad, clip: { on: clipWanted(), live: clipLive(), host: S.clip }
       };
     },
     // Stats overlay diagnostics: statReq = last statreq{on} sent this session (null = none), hstats = the last
@@ -6401,6 +6424,8 @@ details[open] summary::before { transform: rotate(90deg); }
     if (po.error) { fail(po.error); try { el.advanced.open = true; } catch (e) { /* ignore */ } return; }
     target = { norm: n.norm, peerOptions: po.opts, sig: po.sig, name: sanitizeName(el.name.value), mixed: po.mixed,
       fromLink: linkCodeNorm !== null && n.norm === linkCodeNorm };
+    clip.chosen = false;
+    clip.here = clip.wait = null;
     mic.on = settings.micAuto && micSupported() && ownCode(); // by itself: only here, never in the middle of a session
     settings.name = el.name.value.slice(0, NAME_MAX);
     saveSettings();
@@ -6664,6 +6689,7 @@ details[open] summary::before { transform: rotate(90deg); }
     else if (msg.t === 'power') onPower(s, msg);
     else if (msg.t === 'screens') onScreens(s, msg);
     else if (msg.t === 'mic') onMicMsg(s, msg);
+    else if (msg.t === 'clip') onClip(s, msg);
     else if (msg.t === 'sig') { if (s.sig && s.sigRate(now())) s.direct.receive(s.keys.peerId, msg); } // too many: dropped
     // unknown types are ignored
   }
@@ -7133,6 +7159,7 @@ details[open] summary::before { transform: rotate(90deg); }
   function teardownSession() {
     var s = sess;
     if (!s) return;
+    if (Date.now() - clip.sentAt < 15000) clip.here = null; // it may not have arrived: send it again after a reconnect
     destroyController();          // releases held input while channels are still open
     sess = null;
     s.closed = true;
@@ -7159,7 +7186,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.authed = false; S.control = false; S.streaming = false; S.audioOn = false; S.viewerId = null;
     S.inputRtt = null; S.hostW = 0; S.hostH = 0;
     S.peerFp = null; S.localFp = null; S.directSig = false;
-    S.power = null; S.screens = null; S.mic = null;
+    S.power = null; S.screens = null; S.mic = null; S.clip = null;
   }
 
   function safeClose(c) {
@@ -7877,6 +7904,102 @@ details[open] summary::before { transform: rotate(90deg); }
     setTimeout(function () { syncPadMode(); devicesChanged(); }, 0);
   }
 
+  // ----- the clipboard (SPEC 20) -----
+  // clip.here: the text that is known to be on THIS device's clipboard, so only something new is sent; clip.wait: a text
+  // from there that the browser takes only after a click or a key; clip.chosen: switched on by the user on this page, not
+  // only saved; clip.told: the browser lets this page read the clipboard.
+  var clip = { here: null, wait: null, waitAt: 0, sentAt: 0, chosen: false, told: false };
+  var CLIP_WAIT_MS = 60000; // where the page can't see what was copied here since
+  function clipSupported() { return !!(N.clipboard && typeof N.clipboard.writeText === 'function'); } // https only
+  // A link can carry the code of a stranger's computer: like the microphone, the clipboard is then not shared by itself.
+  function clipWanted() { return settings.clip && clipSupported() && (clip.chosen || ownCode()); }
+  function clipLive() { return clipWanted() && S.phase === 'connected' && S.clip === true; }
+  // Only where the browser asks once and then remembers it. Elsewhere every reading would bring up a "Paste" button.
+  function clipPermission() {
+    if (!N.clipboard || typeof N.clipboard.readText !== 'function' || !N.permissions || W.isSecureContext === false) return Promise.resolve('');
+    try { return N.permissions.query({ name: 'clipboard-read' }).then(function (p) { return p.state; }, function () { return ''; }); } catch (e) { return Promise.resolve(''); }
+  }
+  function syncClip() {
+    var s = sess, on = clipLive();
+    if (!s || !s.authed || on === !!s.clipSent) return;
+    if (!sendMsg({ t: 'clip', on: on }, 'ctl')) return;
+    s.clipSent = on;
+    if (on) readClip();
+  }
+  // copied: the user has just copied something on this page. It is sent even if it is the same text again.
+  function readClip(copied) {
+    if (!clipLive()) return;
+    clipPermission().then(function (state) {
+      if (clip.told !== (state === 'granted')) { clip.told = !clip.told; devicesChanged(); }
+      if (!clip.told || !D.hasFocus()) return;
+      N.clipboard.readText().then(function (t) {
+        t = String(t || '').replace(/\r\n/g, '\n');
+        if (!clipLive()) return;
+        var first = clip.here === null, old = t === clip.here;
+        clip.here = t;
+        if (clip.wait === t) { clip.wait = null; return; }
+        if (clip.wait !== null && !copied && (first || old || !t)) { writeClip(); return; } // nothing newer here
+        clip.wait = null;
+        if (!t || (old && !copied)) return;
+        clip.sentAt = Date.now();
+        if (!RDC.clipFits(t)) toast('What you copied is too long for the remote clipboard.');
+        else sendMsg({ t: 'clip', s: t }, 'ctl');
+      }, function () { /* not now */ });
+    });
+  }
+  function onClip(s, msg) {
+    if (S.clip !== msg.ok) { S.clip = msg.ok; syncClip(); devicesChanged(); }
+    if (!clipLive()) { clip.wait = null; return; }
+    if (msg.long) toast('What was copied on the remote computer is too long to share.');
+    if (!msg.s) return;
+    clip.wait = msg.s;
+    clip.waitAt = Date.now();
+    clip.sentAt = 0;
+    writeClip();
+  }
+  function writeClip() {
+    var t = clip.wait;
+    if (t === null || !clipLive()) return;
+    N.clipboard.writeText(t).then(function () {
+      clip.here = t;
+      if (clip.wait === t) clip.wait = null;
+    }, function () { /* the next click or key tries again */ });
+  }
+  function setClip(on) {
+    settings.clip = on;
+    clip.chosen = on;
+    if (!on) { clip.wait = null; clip.here = null; }
+    saveSettings();
+    if (on) {
+      clipPermission().then(function (state) { // the browser asks now, while the user knows why
+        if (state === 'prompt') return N.clipboard.readText().then(null, function () { /* refused: one direction only */ });
+      }).then(function () { syncClip(); readClip(); devicesChanged(); });
+    }
+    syncClip();
+    devicesChanged();
+  }
+  function clipNote() {
+    if (S.phase !== 'connected') return 'The connection is interrupted.';
+    if (S.clip === null) return 'The RemoteDesk on the remote computer cannot share its clipboard.';
+    if (!S.clip) return 'The broadcaster does not allow it at the moment.';
+    var both = 'Text you copy on one computer can be pasted on the other, also what you copied here last.';
+    if (!clipLive()) return both;
+    return clip.told ? both
+      : 'Text you copy there can be pasted here. This browser does not let the page read what you copy here: use \u201cPaste text\u201d for that.';
+  }
+  function bindClip() {
+    W.addEventListener('focus', function () { readClip(false); });
+    D.addEventListener('copy', function () { clip.wait = null; setTimeout(function () { readClip(true); }, 0); });
+    ['pointerup', 'keydown'].forEach(function (type) {
+      W.addEventListener(type, function () {
+        if (clip.wait === null) return;
+        if (clip.told) readClip(false); // something newer may have been copied here
+        else if (Date.now() - clip.waitAt < CLIP_WAIT_MS) writeClip();
+        else clip.wait = null;
+      }, true);
+    });
+  }
+
   // ----- the menu -----
   function buildDevicesMenu() {
     var menu = el['devices-menu'];
@@ -7943,6 +8066,16 @@ details[open] summary::before { transform: rotate(90deg); }
         devicesChanged();
       });
     }
+    head('Clipboard');
+    if (!clipSupported()) {
+      note(W.isSecureContext === false ? 'Browsers allow this only on https pages. Open the https address of this viewer, or the file viewer.html itself.'
+        : 'This browser cannot share the clipboard.');
+    } else option('clip', 'Share the clipboard', clipWanted() || !settings.clip ? '' : 'off for now: this code came from a link', clipWanted(), false, function () { setClip(!clipWanted()); });
+    if (clipSupported()) note(clipNote());
+    clipPermission().then(function (state) {
+      var told = state === 'granted';
+      if (told !== clip.told) { clip.told = told; devicesChanged(); }
+    });
     head('Sound of the remote computer');
     if (!sinkSupported()) note('It plays on the headphones or speakers that this device uses, also over Bluetooth.');
     else if (devices.named) {
@@ -8869,6 +9002,7 @@ details[open] summary::before { transform: rotate(90deg); }
     render();
     setTimeout(measureRefresh, REFRESH_DELAY_MS); // this screen's refresh rate, for the Gaming preset (0.4-0.8 s of frames)
     if (!capProblem && !isTouch) { try { el.code.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    bindClip();
     el.code.addEventListener('focus', function () { prewarm(false); }); // the user's own focus, not the one above
     if (el.code.value) prewarm(false);
     // autoconnect only with a code from this same URL: never the remembered code (with link-supplied settings it

@@ -112,6 +112,26 @@
   .uses dd { margin-top: 4px; color: #b9c5d7; }
   .uses b { color: var(--text); }
 
+  /* Comparison: the same table as docs/comparison.html */
+  #compare { padding: 72px 0 80px; border-top: 1px solid var(--line); }
+  .delay { margin-top: 12px; font-size: 19px; color: #b9c5d7; }
+  .delay b { color: var(--text); }
+  .scroll { margin-top: 30px; overflow-x: auto; }
+  table { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; line-height: 1.4; }
+  th, td { padding: 12px 10px; border-top: 1px solid var(--line); text-align: center; }
+  tbody th { padding-left: 0; text-align: left; font-weight: 500; }
+  thead th, thead td { border: 0; font-size: 19px; font-weight: 600; }
+  th:nth-child(2), td:nth-child(2) { background: #17305c; border-color: #2c4c84; color: #fff; }
+  thead th:nth-child(2) { border-radius: 14px 14px 0 0; font-weight: 700; white-space: nowrap; }
+  tbody tr:last-child td:nth-child(2) { border-radius: 0 0 14px 14px; }
+  thead img { width: 28px; height: 28px; margin-right: 8px; vertical-align: -7px; }
+  td i { font-style: normal; font-weight: 700; font-size: 21px; line-height: 1; }
+  .y { color: #6fe3a5; }
+  .n { color: #ff8a94; }
+  sup { font-size: 12px; line-height: 0; }
+  .notes { margin-top: 24px; font-size: 15px; color: var(--muted); }
+  .notes p { margin-top: 6px; }
+
   footer { border-top: 1px solid var(--line); }
   footer ul { display: flex; flex-wrap: wrap; gap: 4px 32px; padding: 22px 0; list-style: none; }
   footer a { display: inline-block; padding: 8px 0; font-size: 16px; }
@@ -132,8 +152,10 @@
     .intro p { margin-top: 14px; }
     .buttons { margin-top: 22px; }
     .button { width: 100%; }
-    #run, #use { padding: 52px 0 56px; }
-    header a[href="#use"] { display: none; }
+    #run, #use, #compare { padding: 52px 0 56px; }
+    header a[href="#use"], header a[href="#compare"] { display: none; }
+    table { min-width: 900px; font-size: 16px; }
+    tbody th, thead td { position: sticky; left: 0; z-index: 1; width: 124px; min-width: 124px; background: var(--bg); }
     h2 { font-size: 32px; }
     .steps > li { padding-left: 34px; }
     .systems div { grid-template-columns: 1fr; }
@@ -163,6 +185,7 @@
   <span class="brand"><img src="docs/logo.svg" width="36" height="36" alt="">RemoteDesk</span>
   <a href="#run">How to run it</a>
   <a href="#use">How to use it</a>
+  <a href="#compare">Compare</a>
   <a href="https://github.com/blockfreeubg/remotedroid">GitHub</a>
 </header>
 
@@ -270,7 +293,7 @@
               <div><dt>Mac</dt><dd>open Terminal, type <code>python3</code> and a space, drag <code>host.py</code> into the window, press <kbd>Enter</kbd></dd></div>
               <div><dt>Linux</dt><dd>open a terminal in <code>remotedroid-main</code> and run <code>./host/start-host.sh</code></dd></div>
             </dl></li>
-          <li>It suggests a code. Press <kbd>Enter</kbd> to take it.</li>
+          <li>It suggests a code, later the same one as last time. Press <kbd>Enter</kbd> to take it, or type <kbd>new</kbd> for a new one.</li>
           <li>A Chrome or Edge window opens. Click <b>Start sharing</b> and choose your entire screen. You can hide that window, but don’t close it.</li>
         </ol>
       </div>
@@ -280,7 +303,7 @@
         <p class="small">PC, phone, tablet or Xbox</p>
         <ol class="steps">
           <li><a href="viewer.html">Open the viewer</a>, or double-click the <code>viewer.html</code> you downloaded.</li>
-          <li>Type the code and press <b>Connect</b>.</li>
+          <li>Type the code and press <b>Connect</b>. On your own device, tick <b>Remember the code on this device</b> first: then you only type it once.</li>
         </ol>
         <p class="done">That’s it: your mouse, keyboard, touch screen or controller now works on that computer. Next: <a href="#use">how to use it</a>.</p>
 
@@ -326,9 +349,10 @@
           <div><dt>Give someone the code</dt><dd>Click <b>Copy code</b> and send it privately. Up to 3 viewers can connect at once.</dd></div>
           <div><dt>Share more than one monitor</dt><dd>Click <b>Add another monitor</b> and choose the next screen. Each viewer then picks the one they want to see.</dd></div>
           <div><dt>Let people watch, but not control</dt><dd>Untick <b>Allow viewers to control this computer</b>. For one person only, untick <b>Control</b> next to them under <b>Viewers</b>.</dd></div>
-          <div><dt>Remove someone</dt><dd>Click <b>Kick</b> next to them. They can’t come back from that page for 10 minutes, but the code still works elsewhere. To keep them out, stop RemoteDesk and start it with a new code.</dd></div>
+          <div><dt>Remove someone</dt><dd>Click <b>Kick</b> next to them. They can’t come back from that page for 10 minutes, but the code still works elsewhere. To keep them out, stop RemoteDesk, start it again and type <kbd>new</kbd> when it asks for the code.</dd></div>
           <div><dt>Fix a slow picture</dt><dd>Under <b>Quality</b>, choose a lower <b>Resolution</b> or <b>Max bitrate</b>. It changes right away.</dd></div>
-          <div><dt>Leave it running while you’re away</dt><dd>Plug it in, keep a laptop’s lid open and don’t lock it. If it locks or sleeps, someone there has to unlock it and click <b>Start sharing</b> again.</dd></div>
+          <div><dt>Leave it running while you’re away</dt><dd>Plug it in, keep a laptop’s lid open and don’t lock it. If it locks or sleeps, someone there has to unlock it and click <b>Start sharing</b> again. You can also let it <a href="https://github.com/blockfreeubg/remotedroid#sharing-without-a-click">share without a click</a>.</dd></div>
+          <div><dt>Keep your clipboard to yourself</dt><dd>Untick <b>Share the clipboard with viewers who can control (text)</b>. Otherwise they can get the text you copy while they are connected.</dd></div>
           <div><dt>Take a break or stop</dt><dd><b>Stop sharing</b> hides the screen, but viewers stay connected. To end everything, press <kbd>Ctrl+C</kbd> in the window where you started RemoteDesk.</dd></div>
         </dl>
       </div>
@@ -341,6 +365,7 @@
           <div><dt>Mouse and keyboard</dt><dd>Point, click, scroll and type as usual. In <b>Fullscreen</b>, Chrome and Edge on a computer also send shortcuts like <kbd>Alt+Tab</kbd>. Hold <kbd>Esc</kbd> to leave.</dd></div>
           <div><dt>Phone or tablet</dt><dd>Tap to click. Drag with two fingers to scroll, pinch to zoom. The <b>Trackpad</b> / <b>Direct</b> button switches how touch works: to right-click, tap with two fingers in Trackpad, or press and hold in Direct.</dd></div>
           <div><dt>Type on a touch screen</dt><dd><b>Keyboard</b> opens the on-screen keyboard. <b>Keys</b> has Esc, Ctrl, the arrow keys, copy and paste, and <b>Paste text</b>.</dd></div>
+          <div><dt>Copy and paste between the computers</dt><dd>In <b>Devices</b>, choose <b>Share the clipboard</b>. Text you copy on one computer can then be pasted on the other. If your browser doesn’t allow that, use <b>Paste text</b> under <b>Keys</b>.</dd></div>
           <div><dt>Controller or Xbox</dt><dd>Press any button to wake it up. As a mouse, the left stick moves the pointer, <b>A</b> clicks, <b>B</b> right-clicks and <b>Y</b> opens the keyboard. Hold both sticks in for 1 second for the menu. To use it as a controller in games, the other computer needs a <a href="https://github.com/blockfreeubg/remotedroid#game-controllers-passthrough-mode">one-time setup</a>.</dd></div>
           <div><dt>Play games</dt><dd>Click <b>Game mode</b>: fullscreen, captured mouse and a faster picture. Hold <kbd>Esc</kbd> to leave.</dd></div>
           <div><dt>Monitors, picture, sound and microphone</dt><dd><b>Monitors</b> switches screens. <b>Quality</b> changes the picture: try <b>Low bandwidth</b> if it stutters. <b>Sound</b> mutes. <b>Devices</b> has your headphones and microphone; the microphone may need a <a href="https://github.com/blockfreeubg/remotedroid#microphone-setup-on-the-broadcasters-computer">one-time setup</a> on the other computer.</dd></div>
@@ -348,6 +373,38 @@
         </dl>
       </div>
     </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>How it compares</h2>
+    <p class="delay">About half the delay of WarpDesk in our test: <b>32 ms</b> against about 60 ms, on one Mac with no network in between.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison table"><table>
+    <thead><tr><td></td><th scope="col"><img src="docs/logo.svg" width="30" height="30" alt="">RemoteDesk</th><th scope="col">WarpDesk</th><th scope="col">Parsec</th><th scope="col">AnyDesk</th><th scope="col">RustDesk</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Highest frame rate</th><td>120 fps</td><td>60 fps<sup>1</sup></td><td><b>240 fps</b></td><td>60 fps</td><td>120 fps</td></tr>
+    <tr><th scope="row">Free version</th><td><b>Everything</b></td><td>Ads, 2-hour sessions</td><td>Personal use, one monitor</td><td>Session timeouts</td><td><b>Whole app</b></td></tr>
+    <tr><th scope="row">Open source</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">No account needed</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control from a web browser</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control from a phone or tablet</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td>Android</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Several monitors</th><td><i class="y" role="img" aria-label="Yes">✓</i> up to 8</td><td><i class="n" role="img" aria-label="No">✕</i></td><td>Paid plans</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Mouse lock for games</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td>Beta</td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Game controllers</th><td><i class="y" role="img" aria-label="Yes">✓</i><sup>2</sup></td><td>Beta</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    <tr><th scope="row">Control a Windows PC</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control a Mac</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td>Apple Silicon only</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Control a Linux PC</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i><sup>3</sup></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">No code or ID to enter</th><td>Once per device</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    <tr><th scope="row">No extra software on the host</th><td>Needs Python</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">Stream a PlayStation or Xbox</th><td><i class="n" role="img" aria-label="No">✕</i></td><td>Paid plans</td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
+    </tbody>
+  </table></div>
+    <div class="notes">
+    <p>1 Stated for the free plan; no number given for paid plans. &nbsp; 2 In games after a one-time setup, or as a mouse. &nbsp; 3 Needs Xorg, not Wayland.</p>
+    <p>✕ means no, or that we found no mention of it in the sources we checked. Delay was only measured against WarpDesk’s free plan (<a href="https://github.com/blockfreeubg/remotedroid/blob/main/docs/vs-warpdesk.md#less-delay">how we tested</a>).</p>
+    <p>Checked on December 29, 2026: <a href="https://warpdesk.app/pricing">WarpDesk</a>, <a href="https://parsec.app/pricing">Parsec</a>, <a href="https://support.anydesk.com/docs/supported-operating-systems">AnyDesk</a>, <a href="https://github.com/rustdesk/rustdesk">RustDesk</a>. Features and prices can change.</p>
+  </div>
   </div>
 </section>
 </main>

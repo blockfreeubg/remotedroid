@@ -220,6 +220,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <label class="check" id="allow-control-label"><input type="checkbox" id="allow-control" checked> Allow viewers to control this computer</label>
       <label class="check" id="allow-gamepad-label"><input type="checkbox" id="allow-gamepad"> Allow gamepads (virtual Xbox controller)</label>
       <label class="check" id="allow-mic-label"><input type="checkbox" id="allow-mic" checked> Allow microphones of viewers</label>
+      <label class="check" id="allow-clip-label"><input type="checkbox" id="allow-clip" checked> Share the clipboard with viewers who can control (text)</label>
       <div id="input-info" class="muted small" style="margin-top:8px"></div>
       <div id="gamepad-info" class="muted small" style="margin-top:4px"></div>
       <label class="field" id="mic-field"><span>Microphones go to</span>
@@ -1764,6 +1765,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     wake: function () {
       return { t: 'wake' };
     },
+    // The clipboard (SPEC section 20): on = tell me what is copied there / no longer; s = this was copied here.
+    clip: function (m) {
+      if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
+      return clipText(m.s) ? { t: 'clip', s: m.s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -1794,6 +1800,14 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       };
     }
   };
+
+  // Text for a clipboard message. Longer ones are never sent: PeerJS would drop the message.
+  function clipText(s) {
+    return typeof s === 'string' && s.length > 0 && s.length <= 16000 && s.indexOf('\u0000') < 0;
+  }
+  function clipFits(s) {
+    return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
+  }
 
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
@@ -1903,6 +1917,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     mic: function (m) {
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
+    },
+    // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
+    clip: function (m) {
+      var r = { t: 'clip', ok: m.ok === true };
+      if (r.ok && clipText(m.s)) r.s = m.s;
+      else if (r.ok && m.long === true) r.long = true;
+      return r;
     },
     sig: function (m) {
       return sigMessage(m, true);
@@ -2249,6 +2270,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     snapVideoScale: snapVideoScale,
     // messages
     jsonSize: jsonSize,
+    clipFits: clipFits,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
@@ -2438,6 +2460,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   const S = {
     token: hashParams.get('token') || '',
     testCaptureRequested: hashParams.get('testCapture') === '1',
+    // host.py --auto-share: this window shares the screen without asking. 1: started with one monitor, 2: with several.
+    autoShare: /^[12]$/.test(hashParams.get('share') || '') ? +hashParams.get('share') : 0,
+    autoPending: false,
+    allowClip: true, clipWatch: false,          // clipWatch: host.py tells what is copied here (SPEC 20)
     fastWindow: hashParams.get('fast') === '1', // host.py's own window, started so that video has no extra delay
     // 'starting' | 'bridge' | 'offer-fallback' | 'fallback' | 'dormant' | 'fatal'
     mode: 'starting',
@@ -2610,6 +2636,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.ws = null;
     S.wsOpen = false;
     S.bridgeReady = false;
+    S.clipWatch = false;
     for (const v of S.viewers.values()) v.pads.clear(); // Python unplugs every pad when the socket closes
     if (S.capture) S.capture.reported = false;           // report it (+ any manual screen) to the next connection
     if (code === 4000) {
@@ -2644,6 +2671,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'gamepad': handleGamepadHealth(m); break;
       case 'api': handleApi(m); break;
       case 'power': handlePower(m); break;
+      case 'clip': handleClip(m); break;
       default: break;
     }
   }
@@ -2716,7 +2744,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       peerServer: peerServer,
       iceServers: Array.isArray(m.iceServers) ? m.iceServers : null,
       testMode: m.testMode === true,
-      viewerUrl: viewerUrl
+      viewerUrl: viewerUrl,
+      clipboard: m.clipboard === true
     };
   }
 
@@ -2790,6 +2819,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     ensurePeer();
     syncWarmEncoder();
     broadcastState();
+    syncClipWatch();
+    autoShare();
   }
 
   function handleMonitorMsg(m) {
@@ -2950,6 +2981,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     noteResume();
     broadcastState();
     updateAll();
+    autoShare();
   }
 
   // The computer was asleep (lid closed, Sleep chosen). Chrome closed every WebRTC connection when it went to sleep,
@@ -2980,7 +3012,61 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (S.capture || S.shareLost || !S.shareEndedAt || !p || !(p.locked || p.display === 'off')) return;
     if (now() - S.shareEndedAt > SHARE_LOST_MS) return;
     S.shareLost = true;
+    // Only when the two belong together for sure: somebody may have clicked the browser's "Stop sharing" just before.
+    if (S.autoShare && now() - S.shareEndedAt < 1500) { S.autoPending = true; noteStopped(false); }
     log('That is why the sharing ended: the browser never shares a locked or sleeping screen.', 'warn');
+  }
+
+  // Somebody here ended the sharing: a reload of this page must not start it again.
+  function noteStopped(on) {
+    try {
+      if (on) sessionStorage.setItem('rd-stopped', S.token); else sessionStorage.removeItem('rd-stopped');
+    } catch (e) { /* no storage */ }
+  }
+  function wasStopped() {
+    try { return sessionStorage.getItem('rd-stopped') === S.token; } catch (e) { return false; }
+  }
+
+  // --auto-share: once at the start, and again when a lock that ended the sharing is over. Never after somebody here ended it.
+  function autoShare() {
+    const p = S.power;
+    if (!S.autoPending || !S.bridgeReady || S.starting || !canShare() || (p && (p.locked || p.display === 'off'))) return;
+    S.autoPending = false; // one try: a refusal must not become a loop
+    if (S.capture) return;
+    if (knownMonitors().length && S.autoShare !== (knownMonitors().length > 1 ? 2 : 1)) { // the browser would look for the wrong name
+      log('Not sharing by itself: the number of monitors changed. Click "Start sharing", or start host.py again.', 'warn');
+      return;
+    }
+    log('Sharing the screen by itself (--auto-share).');
+    askForScreen(false);
+  }
+
+  // ----- clipboard (SPEC 20) -----
+  function clipAllowed(v) {
+    return !!S.capture && S.allowClip && !!S.config && S.config.clipboard && canForward(v);
+  }
+  function sendClipState(v) {
+    if (!S.config || (!S.config.clipboard && !v.lastClip)) return;
+    const m = { t: 'clip', ok: clipAllowed(v) }, key = String(m.ok);
+    if (key !== v.lastClip && sendConn(v.ctl, m)) v.lastClip = key;
+  }
+  function syncClipWatch() {
+    let on = false;
+    for (const v of S.viewers.values()) if (v.clip && clipAllowed(v)) on = true;
+    if (on !== S.clipWatch && bridgeSend({ t: 'clip', on: on })) S.clipWatch = on;
+  }
+  function handleClip(m) { // somebody copied something on this computer
+    if (typeof m.s !== 'string') return;
+    const fits = m.long !== true && RD.clipFits(m.s);
+    for (const v of S.viewers.values()) {
+      if (v.clip && clipAllowed(v)) sendConn(v.ctl, fits ? { t: 'clip', ok: true, s: m.s } : { t: 'clip', ok: true, long: true });
+    }
+  }
+  function handleViewerClip(v, m) {
+    if (typeof m.on === 'boolean') {
+      v.clip = m.on;
+      syncClipWatch();
+    } else if (v.clip && clipAllowed(v)) bridgeSend({ t: 'clip', v: v.id, s: m.s });
   }
 
   function powerInfo() {
@@ -3318,7 +3404,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.lastPeerErr = type;
     switch (type) {
       case 'unavailable-id':
-        log('This code is already in use on the signaling server (another broadcaster, or a stale registration ' +
+        log('This code is already in use on the signaling server (is RemoteDesk already running on this computer? Or a stale registration ' +
           'that expires shortly). Retrying every 3 s…', 'warn');
         setPeerStatus('Signaling: code already in use — retrying', 'err');
         delayPeer(ID_TAKEN_RETRY_MS);
@@ -3660,6 +3746,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       joinedAt: now(), lastMsg: now(), lastState: '',
       lastPower: JSON.stringify({ t: 'power', display: '', locked: false, wake: false }), wakeAt: 0,
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
+      clip: false, lastClip: '', // it wants to share the clipboard; the last "ok" it was sent (SPEC 20)
       mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
       vq: {}, mmSeq: -1, gpSeq: [-1, -1, -1, -1], pads: new Set(), pings: new Map(),
@@ -3715,6 +3802,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }
     v.pads.clear();
     bridgeSend({ t: 'viewer', v: v.id, ev: 'leave' });
+    syncClipWatch();
     if (v.row && v.row.parentNode) v.row.parentNode.removeChild(v.row);
     log('Viewer ' + vLabel(v) + ' left (' + why + ').');
     syncCaptureFps('');
@@ -3726,7 +3814,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.kicked.set(v.cid, now() + KICK_BLOCK_MS);
     cleanupViewer(v, 'kicked', 'kicked');
     log('This viewer page is refused for ' + Math.round(KICK_BLOCK_MS / 60000) + ' min. Someone who has the code can ' +
-      'still join from a newly loaded viewer page; to keep someone out for good, restart host.py with a new code.', 'warn');
+      'still join from a newly loaded viewer page; to keep someone out for good, restart host.py and type "new" at the code question.', 'warn');
   }
 
   // ===================================================================================
@@ -3743,6 +3831,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'screen': handleScreen(v, m); break;
       case 'statreq': handleStatReq(v, m); break;
       case 'wake': handleWake(v); break;
+      case 'clip': handleViewerClip(v, m); break;
       case 'sig': if (directTo(v) && v.sigRate(now())) S.direct.receive(v.id, m); break; // too many: dropped
       default: forwardInput(v, m); break; // mb k txt ws rel gpd (+ mm mr gp, also accepted on ctl)
     }
@@ -3934,6 +4023,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     sendPower(v);
     sendScreens(v);
     sendMic(v);
+    sendClipState(v);
+    syncClipWatch();
   }
   // screens (SPEC 17): optional; nothing is sent while there is nothing to choose or to say, then every change.
   function sendScreens(v) {
@@ -4896,6 +4987,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     S.capture = S.caps[0];
     S.shareEndedAt = 0;
     S.shareLost = false;
+    noteStopped(false);
     cap.videoTrack.addEventListener('ended', () => {
       if (S.caps.indexOf(cap) < 0) return;
       cap.ended = true;
@@ -4937,6 +5029,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (gone.length < S.caps.length) { dropCaps(gone); return; }
     S.shareEndedAt = now();
     stopCapture('capture ended');
+    noteStopped(true);
     noteShareLost();
     updateAll();
   }
@@ -5716,11 +5809,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     const start = $('start-share'), add = $('add-share'), stop = $('stop-share');
     const busy = 'Choose what to share…';
     const off = !!S.starting || !canShare();
-    start.disabled = off;
+    start.disabled = off || (!!S.autoShare && !!cap); // --auto-share: this window can only ever take the first screen
     start.hidden = n > 1; // each screen has its own row then
     start.textContent = S.starting === 'start' ? busy : (cap ? 'Share a different screen' : 'Start sharing');
     start.classList.toggle('primary', !(cap && more > 0));
-    add.disabled = off;
+    add.disabled = off || !!S.autoShare;
     add.hidden = !cap || n >= RD.MAX_SCREENS || (allMonitorsKnown() && !more);
     add.textContent = S.starting === 'add' ? busy : 'Add another monitor';
     add.classList.toggle('primary', more > 0);
@@ -5746,6 +5839,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // Which monitors viewers can see, and how they get the others.
   function shareHint() {
     if (!canShare()) return '';
+    if (S.autoShare) return 'Started with --auto-share: only the first screen can be shared. For the others, start host.py without it.';
     const total = allMonitorsKnown() ? knownMonitors().length : 0, more = moreMonitors();
     const why = ': every viewer can then switch between them.';
     if (total < 2) return total || !S.capture || S.caps.length > 1 ? '' : 'More than one monitor? Share the others too' + why;
@@ -5869,6 +5963,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     ag.checked = S.allowGamepad && padOk;
     ag.disabled = !padOk;
     $('allow-gamepad-label').classList.toggle('disabled', ag.disabled);
+    const acl = $('allow-clip');
+    const clipOk = bridged && S.config.clipboard && !S.config.settings.viewOnly;
+    acl.checked = S.allowClip && clipOk;
+    acl.disabled = !clipOk;
+    $('allow-clip-label').classList.toggle('disabled', acl.disabled);
     const ka = $('keep-awake');
     const awakeOk = bridged && S.config.power !== null;
     ka.checked = S.keepAwake && awakeOk;
@@ -6078,7 +6177,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   function wireUI() {
     $('start-share').addEventListener('click', () => askForScreen(false));
     $('add-share').addEventListener('click', () => askForScreen(true));
-    $('stop-share').addEventListener('click', () => { S.stops++; stopCapture('stopped by you'); });
+    $('stop-share').addEventListener('click', () => { S.stops++; noteStopped(true); stopCapture('stopped by you'); });
     $('reload-page').addEventListener('click', () => location.reload());
     $('copy-code').addEventListener('click', () => { if (S.keys) copyText(RD.formatCode(S.keys.norm), 'Code copied.'); });
     $('copy-link').addEventListener('click', () => { const l = viewerLink(); if (l) copyText(l, 'Link copied.'); });
@@ -6104,6 +6203,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       S.allowMic = $('allow-mic').checked;
       log('Microphones of viewers ' + (S.allowMic ? 'allowed' : 'not allowed') + '.');
       syncMics();
+    });
+    $('allow-clip').addEventListener('change', () => {
+      S.allowClip = $('allow-clip').checked;
+      log('Clipboard ' + (S.allowClip ? 'shared with viewers who can control.' : 'not shared.'));
+      broadcastState();
     });
     $('monitor-select').addEventListener('change', () => {
       const val = $('monitor-select').value;
@@ -6240,6 +6344,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   if (typeof window.Peer !== 'function') {
     RD.loadPeerJS().then(() => { if (signalingWanted()) ensurePeer(); }, (e) => log(errMsg(e), 'error'));
   }
+  S.autoPending = !!S.autoShare && !wasStopped();
   const bridgePossible = !!S.token && (location.protocol === 'http:' || location.protocol === 'https:');
   if (bridgePossible) {
     bridgeConnect();

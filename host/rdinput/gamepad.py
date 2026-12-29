@@ -32,6 +32,7 @@ from __future__ import annotations
 import gc
 import logging
 import math
+import sys
 import time
 import weakref
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
@@ -199,6 +200,9 @@ VGAMEPAD_MISSING = (
     "virtual Xbox controllers on Windows need the optional 'vgamepad' package: run "
     "'pip install vgamepad' (it also installs the ViGEmBus driver), then restart the host"
 )
+if getattr(sys, "frozen", False):
+    VGAMEPAD_MISSING = ("this packaged program has no virtual Xbox controllers for Windows: start host/host.py with Python "
+                        "and the 'vgamepad' package for them")
 
 
 class _VPad:

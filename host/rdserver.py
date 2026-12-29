@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import rdproto
+from rdclip import MAX_TEXT, text_units
 from rdinput import Monitor
 from rdpower import PowerManager
 from rdworker import InputWorker, RateLimiter, pick_monitor
@@ -664,10 +665,16 @@ class HostApp:
         self.on_page_connected = None  # type: Optional[Callable[[], None]]
         self.api = None  # type: Any  # rdapi.Api with --api (SPEC section 19)
         self._question = 0
+        self.clipboard = None  # type: Any  # rdclip.ClipboardSync (SPEC section 20); None: not shared
         worker.on_notice = self._notice_threadsafe
         self.power = power  # keeps this computer awake (SPEC section 15); None: not managed
         if power is not None:
             power.on_state = lambda state: self._to_page_threadsafe(dict(state, t="power"))
+
+    def use_clipboard(self, clipboard: Any) -> None:
+        self.clipboard = clipboard
+        clipboard.on_text = lambda text, long: self._to_page_threadsafe({"t": "clip", "s": text, "long": long})
+        clipboard.start()
 
     # ----- lifecycle --------------------------------------------------------------
 
@@ -690,6 +697,8 @@ class HostApp:
         """Stop serving, close the page bridge (1001), release everything, stop the worker.
         Returns True if the input worker released everything and closed the backend."""
         self._closing = True
+        if self.clipboard is not None:
+            self.clipboard.stop()
         if self._server is not None:
             self._server.close()
         sess = self.session
@@ -880,6 +889,9 @@ class HostApp:
         """Cancel all pending input (queued or being executed), then release every key and
         button and unplug every virtual pad."""
         self.worker.revoke(None, ("release_all", True))
+        if self.clipboard is not None:
+            self.clipboard.cancel()
+            self.clipboard.watch(False)  # the page asks again when somebody may have it
 
     async def _worker_call(self, fn: Callable[[], Any], timeout: float = WORKER_CALL_TIMEOUT) -> Any:
         fut = self.worker.call(fn)
@@ -943,6 +955,7 @@ class HostApp:
             "iceServers": cfg.ice_servers,
             "testMode": cfg.test_mode,
             "viewerUrl": cfg.viewer_url,
+            "clipboard": self.clipboard is not None,
         }
 
     async def _send_config(self, sess: Session) -> None:
@@ -1108,6 +1121,8 @@ class HostApp:
                 self.power.set_sharing(on)
         elif t == "wake":
             self._on_wake(sess, msg)
+        elif t == "clip":
+            self._on_clip(sess, msg)
         elif t == "settings":
             awake = rdproto.as_flag(msg.get("keepAwake"))
             if awake is not None and self.power is not None:
@@ -1181,6 +1196,28 @@ class HostApp:
             return
         self.power.wake()
 
+    def _on_clip(self, sess: Session, msg: Dict[str, Any]) -> None:
+        """The clipboard (SPEC section 20): `on` = tell the page what is copied here; `v` + `s` = a viewer copied this.
+        Both need the same permission as input."""
+        if self.clipboard is None:
+            return
+        allowed = sess.control and not self.cfg.view_only
+        if "on" in msg:
+            on = rdproto.as_flag(msg.get("on"))
+            if on is not None:
+                if not (on and allowed):
+                    self.clipboard.cancel()
+                self.clipboard.watch(on and allowed)
+            return
+        v, s = msg.get("v"), msg.get("s")
+        if not allowed or not rdproto.is_peer_id(v) or v in sess.left or not isinstance(s, str) or not s:
+            return
+        st = sess.viewer(v, create=False)
+        if st is None or "\0" in s or text_units(s) > MAX_TEXT or not st.text.allow():
+            return
+        # Lone surrogates (JSON can carry them) cannot be encoded for the system.
+        self.clipboard.set(s.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").replace("\r\n", "\n"), v)
+
     def _on_ping(self, sess: Session, msg: Dict[str, Any]) -> None:
         v = msg.get("v")
         pid, ts = msg.get("id"), msg.get("ts")
@@ -1223,6 +1260,8 @@ class HostApp:
             while len(sess.left) > MAX_LEFT_VIEWERS:
                 sess.left.popitem(last=False)
             self.worker.revoke(v, ("leave", v))
+            if self.clipboard is not None:
+                self.clipboard.cancel(v)
             label = name or (st.name if st is not None else "")
             log.info("viewer left: %s%s; released its input", v, (" (%s)" % label) if label else "")
 

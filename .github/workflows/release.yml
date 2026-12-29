@@ -1,0 +1,53 @@
+# Builds RemoteDesk as one program for each system, so that nobody needs Python.
+# A tag like v1.2 makes a release with the files. Started by hand, it only keeps them with the run, to try them.
+name: Build the programs
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: RemoteDesk.exe, name: RemoteDesk-Windows.exe }
+          - { os: macos-latest, file: RemoteDesk, name: RemoteDesk-Mac-AppleSilicon }
+          - { os: macos-15-intel, file: RemoteDesk, name: RemoteDesk-Mac-Intel }
+          - { os: ubuntu-22.04, file: RemoteDesk, name: RemoteDesk-Linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pyinstaller
+      - run: python tools/build_app.py --out out
+      - name: Does it start?
+        run: ./out/${{ matrix.file }} --help
+        shell: bash
+      # A ZIP keeps the file executable on Mac and Linux.
+      - run: python -c "import os,zipfile; f='out/${{ matrix.file }}'; i=zipfile.ZipInfo('${{ matrix.name }}'); i.external_attr=0o100755<<16; i.create_system=3; i.compress_type=zipfile.ZIP_DEFLATED; zipfile.ZipFile('${{ matrix.name }}.zip','w').writestr(i,open(f,'rb').read())"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --title "RemoteDesk $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
