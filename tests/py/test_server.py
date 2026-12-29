@@ -573,7 +573,8 @@ def test_config_message(tmp_path):
             assert cfg["testMode"] is True and cfg["viewerUrl"] == "https://x.example/viewer.html"
             assert set(cfg) == {"t", "v", "code", "norm", "peerId", "hostName", "platform", "version", "input", "gamepad",
                                 "monitors", "monitor", "settings", "power", "peerServer", "iceServers", "testMode",
-                                "viewerUrl", "clipboard"}
+                                "viewerUrl", "clipboard", "files"}
+            assert cfg["files"] is None  # see test_rdfiles.py
             assert cfg["clipboard"] is False  # no ClipboardSync in this harness (see test_rdclip.py)
             await ws.close()
 
@@ -1262,6 +1263,54 @@ def test_clipboard_needs_control_and_sane_text(tmp_path):
             await ws.send_json({"t": "control", "on": False})  # this alone ends the watching, too
             await h.barrier(ws)
             assert await send(v=V1, s="x") == [] and await send(on=True) == [("watch", False)]
+            await ws.close()
+
+    run(body())
+
+
+def test_files_need_control_and_end_with_the_viewer(tmp_path):
+    class Box:
+        folder = "/box"
+
+        def __init__(self):
+            self.calls = []
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def request(self, v, m):
+            self.calls.append((v, m["do"]))
+
+        def cancel(self, v=""):
+            self.calls.append(("cancel", v))
+
+    async def body():
+        async with Harness(tmp_path) as h:
+            box = Box()
+            h.app.use_files(box)
+            ws = await h.connect()
+
+            async def send(**m):
+                del box.calls[:]
+                await ws.send_json(dict(m, t="file"))
+                await h.barrier(ws)
+                return list(box.calls)
+
+            assert await send(v=V1, id=1, do="list") == []  # not joined
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "join"})
+            assert await send(v=V1, id=1, do="list") == [(V1, "list")]
+            assert await send(v=V1, id=1, do="get") == []  # incomplete
+            del box.calls[:]
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "leave"})
+            await h.barrier(ws)
+            assert box.calls == [("cancel", V1)] and await send(v=V1, id=1, do="list") == []
+            await ws.send_json({"t": "viewer", "v": V1, "ev": "join"})
+            await ws.send_json({"t": "control", "on": False})
+            await h.barrier(ws)
+            assert ("cancel", "") in box.calls and await send(v=V1, id=2, do="list") == []
             await ws.close()
 
     run(body())

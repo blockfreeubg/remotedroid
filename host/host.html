@@ -221,6 +221,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <label class="check" id="allow-gamepad-label"><input type="checkbox" id="allow-gamepad"> Allow gamepads (virtual Xbox controller)</label>
       <label class="check" id="allow-mic-label"><input type="checkbox" id="allow-mic" checked> Allow microphones of viewers</label>
       <label class="check" id="allow-clip-label"><input type="checkbox" id="allow-clip" checked> Share the clipboard with viewers who can control (text)</label>
+      <label class="check" id="allow-files-label"><input type="checkbox" id="allow-files" checked> Let viewers who can control send and get files</label>
+      <div id="files-info" class="muted small" style="margin-top:4px;overflow-wrap:anywhere"></div>
       <div id="input-info" class="muted small" style="margin-top:8px"></div>
       <div id="gamepad-info" class="muted small" style="margin-top:4px"></div>
       <label class="field" id="mic-field"><span>Microphones go to</span>
@@ -1809,6 +1811,46 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
   }
 
+  // ----- file transfer (SPEC section 21) -----
+  // A channel of its own on the connection of ctl. `negotiated`: PeerJS must not see it, it would take it for ctl's.
+  var FILE_CHANNEL = 100, FILE_CHUNK = 16384, FILE_WINDOW = 512 * 1024, FILE_MAX = 4 * 1024 * 1024 * 1024;
+  function openFileChannel(pc) {
+    try {
+      var dc = pc.createDataChannel('rd-file', { negotiated: true, id: FILE_CHANNEL });
+      dc.binaryType = 'arraybuffer';
+      return dc;
+    } catch (e) { return null; }
+  }
+  function whole(n) { return typeof n === 'number' && n >= 0 && n <= 9007199254740991 && Math.floor(n) === n; }
+  function fileName(s) { return typeof s === 'string' && s.length > 0 && s.length <= 1000; }
+  // One JSON text of that channel, or null. Every message has do and id (counted by the viewer).
+  function fileMessage(text, fromHost) {
+    var m;
+    if (typeof text !== 'string' || text.length > 200000) return null;
+    try { m = JSON.parse(text); } catch (e) { return null; }
+    if (!isObj(m) || !whole(m.id)) return null;
+    var r = { do: m.do, id: m.id };
+    if (m.do === 'got') { r.n = m.n; return whole(m.n) ? r : null; }
+    if (!fromHost) {
+      if (m.do === 'list' || m.do === 'cancel') return r;
+      if ((m.do !== 'put' && m.do !== 'get') || !fileName(m.name)) return null;
+      r.name = m.name;
+      if (m.do === 'get') return r;
+      r.size = m.size;
+      return whole(m.size) ? r : null;
+    }
+    if (m.do === 'ready') { r.size = m.size; return whole(m.size) ? r : null; }
+    if (m.do === 'done') { r.name = m.name; return fileName(m.name) ? r : null; }
+    if (m.do === 'error') { r.why = typeof m.why === 'string' ? m.why.slice(0, 20) : ''; return r; }
+    if (m.do === 'list' && Array.isArray(m.files)) {
+      r.files = m.files.slice(0, 300).filter(function (f) { return isObj(f) && fileName(f.name) && whole(f.size); })
+        .map(function (f) { return { name: f.name, size: f.size }; });
+      r.more = whole(m.more) ? m.more : 0;
+      return r;
+    }
+    return null;
+  }
+
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
 
@@ -1918,6 +1960,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
     },
+    // This viewer may send and get files now, on the channel of openFileChannel() (SPEC section 21).
+    files: function (m) { return { t: 'files', ok: m.ok === true }; },
     // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
     clip: function (m) {
       var r = { t: 'clip', ok: m.ok === true };
@@ -2271,6 +2315,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    openFileChannel: openFileChannel,
+    fileMessage: fileMessage,
+    FILE_CHUNK: FILE_CHUNK,
+    FILE_WINDOW: FILE_WINDOW,
+    FILE_MAX: FILE_MAX,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
@@ -2463,6 +2512,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // host.py --auto-share: this window shares the screen without asking. 1: started with one monitor, 2: with several.
     autoShare: /^[12]$/.test(hashParams.get('share') || '') ? +hashParams.get('share') : 0,
     autoPending: false,
+    allowFiles: true,                           // SPEC 21
     allowClip: true, clipWatch: false,          // clipWatch: host.py tells what is copied here (SPEC 20)
     fastWindow: hashParams.get('fast') === '1', // host.py's own window, started so that video has no extra delay
     // 'starting' | 'bridge' | 'offer-fallback' | 'fallback' | 'dormant' | 'fatal'
@@ -2672,6 +2722,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'api': handleApi(m); break;
       case 'power': handlePower(m); break;
       case 'clip': handleClip(m); break;
+      case 'file': handleFile(m); break;
       default: break;
     }
   }
@@ -2745,7 +2796,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       iceServers: Array.isArray(m.iceServers) ? m.iceServers : null,
       testMode: m.testMode === true,
       viewerUrl: viewerUrl,
-      clipboard: m.clipboard === true
+      clipboard: m.clipboard === true,
+      files: typeof m.files === 'string' ? m.files : ''
     };
   }
 
@@ -3067,6 +3119,62 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       v.clip = m.on;
       syncClipWatch();
     } else if (v.clip && clipAllowed(v)) bridgeSend({ t: 'clip', v: v.id, s: m.s });
+  }
+
+  // ----- files (SPEC 21): this page only passes them on between the viewer's channel and host.py -----
+  function filesAllowed(v) {
+    return !!S.capture && S.allowFiles && !!S.config && !!S.config.files && canForward(v);
+  }
+  function sendFileState(v) {
+    const ok = filesAllowed(v);
+    if (ok === v.lastFiles || (!ok && v.lastFiles === null)) return; // nothing to say before it is possible for the first time
+    if (ok && !v.fileDc) {
+      v.fileDc = RD.openFileChannel(v.ctl.peerConnection);
+      if (!v.fileDc) return;
+      v.fileDc.onmessage = (e) => handleViewerFile(v, e.data);
+    }
+    if (!sendConn(v.ctl, { t: 'files', ok: ok })) return;
+    v.lastFiles = ok;
+    if (!ok && v.fileId) endFile(v);
+  }
+  function endFile(v) {
+    bridgeSend({ t: 'file', v: v.id, id: v.fileId, do: 'cancel' });
+    v.fileId = 0;
+  }
+  function sendFile(v, data) {
+    try {
+      v.fileDc.send(data);
+      if (typeof data !== 'string') v.fileSent += data.byteLength;
+    } catch (e) { if (v.fileId) endFile(v); }
+  }
+  function handleViewerFile(v, data) {
+    if (v.closed) return;
+    const ok = filesAllowed(v);
+    if (typeof data !== 'string') {
+      if (ok && v.fileId && data instanceof ArrayBuffer && data.byteLength > 0 && data.byteLength <= RD.FILE_CHUNK) {
+        bridgeSend({ t: 'file', v: v.id, id: v.fileId, do: 'data', d: btoa(String.fromCharCode.apply(null, new Uint8Array(data))) });
+      }
+      return;
+    }
+    const m = RD.fileMessage(data, false);
+    if (!m) return;
+    if (m.do === 'got' && m.n > v.fileSent - v.fileDc.bufferedAmount) return; // it cannot have that yet
+    if (m.do === 'put' || m.do === 'get') { v.fileId = m.id; v.filePut = m.do === 'put'; v.fileSent = 0; }
+    if (!ok || !bridgeSend(Object.assign({ t: 'file', v: v.id }, m))) sendFile(v, JSON.stringify({ do: 'error', id: m.id, why: 'off' }));
+  }
+  function handleFile(m) {
+    const v = S.viewers.get(m.v);
+    if (!v || !v.fileDc || !filesAllowed(v)) return;
+    if (m.do === 'data') {
+      if (m.id === v.fileId && typeof m.d === 'string') sendFile(v, Uint8Array.from(atob(m.d), (c) => c.charCodeAt(0)));
+      return;
+    }
+    const text = JSON.stringify(Object.assign({}, m, { t: undefined, v: undefined }));
+    const a = RD.fileMessage(text, true);
+    if (!a) return;
+    if (a.do === 'done') log('Viewer ' + vLabel(v) + (v.filePut ? ' sent' : ' got') + ' the file "' + a.name + '".');
+    sendFile(v, text);
+    if ((a.do === 'done' || a.do === 'error') && a.id === v.fileId) v.fileId = 0;
   }
 
   function powerInfo() {
@@ -3746,6 +3854,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       joinedAt: now(), lastMsg: now(), lastState: '',
       lastPower: JSON.stringify({ t: 'power', display: '', locked: false, wake: false }), wakeAt: 0,
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
+      fileDc: null, lastFiles: null, fileId: 0, filePut: false, fileSent: 0, // its file channel, the last "ok", its transfer (SPEC 21)
       clip: false, lastClip: '', // it wants to share the clipboard; the last "ok" it was sent (SPEC 20)
       mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
@@ -4024,6 +4133,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     sendScreens(v);
     sendMic(v);
     sendClipState(v);
+    sendFileState(v);
     syncClipWatch();
   }
   // screens (SPEC 17): optional; nothing is sent while there is nothing to choose or to say, then every change.
@@ -5968,6 +6078,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     acl.checked = S.allowClip && clipOk;
     acl.disabled = !clipOk;
     $('allow-clip-label').classList.toggle('disabled', acl.disabled);
+    const afl = $('allow-files');
+    const filesOk = bridged && !!S.config.files && !S.config.settings.viewOnly;
+    afl.checked = S.allowFiles && filesOk;
+    afl.disabled = !filesOk;
+    $('allow-files-label').classList.toggle('disabled', afl.disabled);
+    $('files-info').textContent = filesOk ? 'Folder for files: ' + S.config.files : '';
     const ka = $('keep-awake');
     const awakeOk = bridged && S.config.power !== null;
     ka.checked = S.keepAwake && awakeOk;
@@ -6203,6 +6319,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       S.allowMic = $('allow-mic').checked;
       log('Microphones of viewers ' + (S.allowMic ? 'allowed' : 'not allowed') + '.');
       syncMics();
+    });
+    $('allow-files').addEventListener('change', () => {
+      S.allowFiles = $('allow-files').checked;
+      log(S.allowFiles ? 'Viewers who can control can send and get files.' : 'Viewers cannot send or get files.');
+      broadcastState();
     });
     $('allow-clip').addEventListener('change', () => {
       S.allowClip = $('allow-clip').checked;

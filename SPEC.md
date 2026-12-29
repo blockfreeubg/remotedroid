@@ -74,6 +74,9 @@ Its download buttons go to the newest release (`releases/latest/download/`), so 
 **Round 11 (what others had and we did not):** a shared clipboard for text (§20) · the code of last time is offered again (§7) ·
 `--auto-share` (§16.1) · RemoteDesk as one program without Python (§7). No protocol version change.
 
+**Round 12 (files):** viewers with control send and get files through one folder of the broadcaster's computer (§21). No protocol
+version change.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -109,6 +112,7 @@ host/rdproto.py                server agent         (code helpers, input-event v
 host/rdpower.py                server agent         (keeps the computer awake, turns its screen on; see §15)
 host/rdmic.py                  round 8              (Linux: the virtual microphone; also a command of its own, see §18.2)
 host/rdclip.py                 round 11             (the clipboard of this computer, see §20)
+host/rdfiles.py                round 12             (file transfer, see §21)
 host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
 docs/API.md                    round 8              (its documentation, and that of rdmic.py)
 docs/logo.svg, -wide.svg, .png round 9              (the logo; the pages have their own inline copy)
@@ -125,7 +129,7 @@ host/rdinput/gamepad.py        linux agent  (GamepadManager impls: Windows vgame
 host/rdinput/ojd.py            round 8      (GamepadManager impl: macOS, through the app OpenJoystickDriver)
 tests/py/test_*.py             each agent its own (test_server.py, test_rdproto.py, test_keymap.py, test_windows.py,
                                 test_macos.py, test_linux.py, test_gamepad.py, test_ojd.py, test_rdmic.py, test_api.py,
-                                test_rdclip.py);
+                                test_rdclip.py, test_rdfiles.py);
                                 tests/py/conftest.py = server agent
 tests/e2e/*                    e2e agent
 tests/run_all.sh, run_parallel.py  lead            (every suite; the independent ones at the same time)
@@ -323,6 +327,7 @@ ctl (reliable, ordered):
 | H→V | `{t:'mic', ok, why, name}` optional (round 8): may this viewer send its microphone now? `ok` boolean; `why` = `''`, `'off'` (the broadcaster doesn't allow it) or `'device'` (there is nothing to play it into); `name` (≤ 100 characters) = what the programs on the broadcaster's computer call that microphone, `''` = it is played on an ordinary output there. Sent after `state` to every viewer, then on every change (§18.1). Never received = an older host: the viewer says that it cannot take a microphone |
 | V→H | `{t:'clip', on}` or `{t:'clip', s}` optional (round 11): `on` (boolean) = tell me what is copied on your computer from now on / no longer; `s` = this text was copied here (1..16000 UTF-16 units, no NUL). With a boolean `on`, `s` is ignored. Authenticated `ctl` only. `s` counts only while this viewer's last `on` was `true`, and needs the same permission as input (§20) |
 | H→V | `{t:'clip', ok, s?, long?}` optional (round 11): `ok` = may THIS viewer share the clipboard now? `s` = this text was copied on the broadcaster's computer (limits as above); `long:true` = something was copied there, but it is too long to be sent. `s` and `long` count only with `ok:true`. `ok` alone is sent after `state`, then on every change; false while nothing is shared; never by a host that cannot share its clipboard. Never received = the viewer says so in its menu (§20) |
+| H→V | `{t:'files', ok}` optional (round 12): may THIS viewer send and get files now? Sent when it is possible for the first time, then on every change. The transfers have a channel of their own (§21) |
 | H→V | `{t:'bye', reason}` `'closing'` (page unload/reload — viewer auto-reconnects, §4.8), `'kicked'` (terminal), `'stopped'` (broadcaster turned off broadcasting — terminal) |
 
 rt (unordered, still reliable):
@@ -343,7 +348,7 @@ Python → page:
    settings:{maxViewers, viewOnly, allowGamepad, keepAwake}, power: null | {…} (the fields of `power` below),
    peerServer: null | {host, port, path, secure, key}, iceServers: null | [...],
    testMode: bool, viewerUrl: null | string, clipboard: bool}` — sent immediately after connect. `clipboard` (round 11) = host.py can
-   share this computer's clipboard (§20).
+   share this computer's clipboard (§20). Also `files: null | string` (round 12): the folder for files (§21).
 * `{t:'monitor', id, auto}` selected control monitor (after `capture` auto-match or a `monitor` request).
 * `{t:'monitors', monitors:[…], monitor:<id>, auto}` (round 7): the computer's monitors changed (plugged in or out, moved, another
   resolution). The fields are those of `config` and `monitor`. Looked at every 5 s, at every `capture`, and when the page asks.
@@ -359,6 +364,7 @@ Python → page:
   Since round 5 host.py reports `awake` `'display'` or `'none'` only; `'system'` stays valid (the page has a text for it).
 * `{t:'clip', s, long}` (round 11): somebody copied this text on this computer. `long:true` = it is too long, and `s` is `''`. Sent only
   while `clip{on:true}` is in effect (§20).
+* `{t:'file', v, id, do, …}` (round 12): an answer to viewer `v`; `do` = `ready`, `got`, `data` (`d` = base64), `done`, `error` or `list` (§21).
 
 Page → Python:
 * `{t:'in', v:<viewerPeerId>, e:<input message from §5 (mm mr mb k txt ws rel gp gpd)>, m?}` — `m` (round 7) = id of the monitor
@@ -378,6 +384,7 @@ Page → Python:
 * `{t:'sharing', on}` — the page has a live capture or not; sent after `config` and on every change. Round 5: Python
   still validates and accepts it (it is not an unknown message), but what is held no longer depends on it (§15).
 * `{t:'wake', v}` — viewer `v` asks to turn the screen on. Python checks the same permission as for `in` (§15).
+* `{t:'file', v, id, do, …}` (round 12): a request of viewer `v`; `do` = `list`, `put`, `get`, `data` (`d` = base64), `got` or `cancel` (§21).
 * `{t:'clip', on}` (round 11): watch this computer's clipboard or stop. Sent when the first viewer may have it and wants it, and when
   the last one no longer does. Control off, and the end of the WebSocket, stop it too; the page then asks again when it is wanted.
 * `{t:'clip', v, s}` (round 11): viewer `v` copied this text; put it on this computer's clipboard. Python checks the same permission
@@ -958,6 +965,8 @@ use, `''` = the default, `named` = the browser tells names, `pad` = the user's c
 deviceId), `#mic-names` (let the browser ask; hidden once names are known, and while there is no microphone at all), `#mic-info` (what to do
 next, or what is wrong); `__rdHost.state().micOut` = `{id, name, mic}` or null, and `mic` (true = it is heard)
 on each viewer. Round 11: `[data-dev=clip]` in the same menu, `devices().clip` = `{on, live, host}`; host.html `#allow-clip`.
+Round 12: `#tb-files`, `#files-menu` (`[data-file]`: `send`, `cancel`, `look`, `again`, `get:<name>`), `#files-input`, `window.__rd.files()`;
+host.html `#allow-files`.
 
 RecordingBackend JSONL ops (pre-written in base.py): `move_abs{x,y}`, `move_rel{dx,dy}`, `button{button,down}`,
 `scroll{dx,dy,discrete}`, `key{code,down,repeat}`, `text{text}`, `gamepad{slot,state}`, `gamepad_remove{slot}`; its single fake
@@ -1501,3 +1510,34 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
   and it gives way to something newer that was copied here (where the page cannot read, it waits 60 s at most).
 * Known limit: a web page can't see that a password manager marked a text as secret. What is copied on the viewer's device while
   the clipboard is shared goes to the broadcaster's computer the next time the page reads it.
+
+## 21. Files (round 12: host/rdfiles.py, message `files`, data channel `rd-file`)
+
+* **Channel:** a data channel of its own on the peer connection of `ctl`, so it has that connection's verified certificate (§4.6) and
+  encryption. `negotiated: true, id: 100`: no `datachannel` event, which PeerJS would take for its own channel. The host opens it before it
+  sends the first `files{ok:true}`, the viewer when it gets that. An older page on either side never sees any of it.
+* **Who may:** `config.files`, `#allow-files`, a shared screen and the permission for input. Checked by the page for every message and by
+  Python again. When it ends, or the viewer leaves, or the page's WebSocket closes, the transfer ends and its partial file is deleted.
+* **Messages:** JSON texts with `do` and `id` (counted by the viewer; an answer has the id of its request), and binary pieces of at most
+  16 KB (`FILE_CHUNK`) for the current transfer. One transfer per viewer: a new `put` or `get` ends the one before.
+
+  | Direction | Message |
+  |---|---|
+  | V→H | `list` · `put{name, size}` · `get{name}` · `got{n}` (bytes received so far, for `get`) · `cancel` |
+  | H→V | `list{files:[{name, size, time}], more}` · `ready{size}` · `got{n}` (for `put`) · `done{name}` (the name it was saved under) · `error{why}`: `off`, `space`, `big`, `gone`, `disk`, `busy` |
+
+* **Window:** at most 512 KB (`FILE_WINDOW`) are on their way without a `got`. That bounds every buffer in between, and keeps `ctl` (keys,
+  clicks), which shares the connection, from waiting behind a file. host.py ends the transfer of a sender that ignores it (1 MB waiting).
+  The page ignores a `got` for more than its channel has really sent. `busy` (more than 40 requests in a second): the viewer waits 1 s.
+* **The page only relays.** Between it and host.py the pieces are base64 in the messages of §6.
+* **`FileBox`** owns one thread; all disk access happens there. The folder is `RemoteDesk Files` in the home folder (macOS asks before a
+  program may use Downloads, Documents or Desktop, and nobody may be there to answer), or `--files-folder`; it is made when it is first
+  needed. `--backend recording` uses `<record-file>.files`, `null` has none.
+  - Sending to it: written to `.rdpart-<random>`, then moved to a free name (`x (2).txt`), which is reserved with `O_EXCL` first: nothing
+    is ever overwritten. `clean_name` takes the last part of the name only and removes what any system forbids. 200 MB of disk stay free.
+  - Getting from it: a name counts only if it is in the folder's own list of plain, visible files (no links, no subfolders), so no path
+    ever comes from a viewer.
+* **Viewer:** a file it gets is collected in Blobs and saved with a download link, type `application/octet-stream`. It stays available as
+  "Save again" until the next one. Files dropped on the page never make the browser leave it, also when they can't be sent.
+* Not done: continuing after a lost connection, folders, marking received files as "from the internet" for the system.
+* Measured on one Mac (Chrome, no network in between): 300 MB, 43 MB/s to the broadcaster, 27 MB/s back.

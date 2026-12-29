@@ -41,6 +41,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import rdproto  # noqa: E402
+from rdfiles import FOLDER_NAME, FileBox  # noqa: E402
 from rdclip import ClipboardSync, NoClipboard, create_clipboard  # noqa: E402
 from rdinput import (  # noqa: E402
     BACKEND_KINDS,
@@ -103,6 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "nobody has to click \"Start sharing\". Other screens cannot be added then. The browser has to "
                         "speak English on a Mac. Without a terminal, also give --code or RD_CODE")
     p.add_argument("--no-clipboard", action="store_true", help="never share this computer's clipboard with viewers")
+    p.add_argument("--no-files", action="store_true", help="viewers can neither send nor get files")
+    p.add_argument("--files-folder", metavar="DIR", help="the one folder that viewers' files go to and come from "
+                                                         "(default: \"%s\" in your home folder)" % FOLDER_NAME)
     p.add_argument("--port", type=_int_range(0, 65535), default=DEFAULT_PORT,
                    help="local port (default %(default)s; if busy the next 20 are tried, then any free port)")
     p.add_argument("--no-browser", action="store_true", help="do not open the broadcaster page in Chrome/Edge")
@@ -1074,6 +1078,11 @@ def _main(argv: Optional[List[str]]) -> int:
         except NoClipboard as exc:
             log.log(logging.DEBUG if backend_kind in ("recording", "null") else logging.INFO,
                     "viewers cannot share the clipboard: %s", exc)
+    files_folder = args.files_folder or os.path.join(os.path.expanduser("~"), FOLDER_NAME)
+    if backend_kind in ("recording", "null") and not args.files_folder:  # tests leave the real one alone
+        files_folder = args.record_file + ".files" if args.record_file else ""
+    if files_folder and not args.no_files and not args.view_only:
+        app.use_files(FileBox(files_folder))
     if api is not None:
         app.api = Api(app, api[0])
     app.on_page_connected = remove_launch_files  # the token is in use: drop the redirect file

@@ -174,7 +174,7 @@ details[open] summary::before { transform: rotate(90deg); }
   max-height: calc(100% - var(--sat) - var(--sab) - 84px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
 }
 .menu > * { flex: 0 0 auto; }
-#devices-menu { width: min(400px, calc(100% - 16px)); }
+#devices-menu, #files-menu { width: min(400px, calc(100% - 16px)); }
 .menu .qopt { justify-content: flex-start; text-align: left; min-height: 48px; border: 0; background: transparent; }
 .menu .qopt.ticked { min-height: 42px; }
 .menu .menu-head { margin: 8px 10px 2px; color: var(--muted); font-size: 13px; font-weight: 700; }
@@ -184,6 +184,8 @@ details[open] summary::before { transform: rotate(90deg); }
 .menu [aria-checked="true"] > .tick { border-color: var(--accent-hi); background: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
 .menu .qopt[aria-checked="true"] { background: rgba(77,141,255,.22); }
 .menu .qopt small { color: var(--muted); font-weight: 400; }
+.menu .qopt span { min-width: 0; overflow-wrap: anywhere; }
+.menu progress { margin: 4px 10px; width: calc(100% - 20px); height: 8px; accent-color: var(--accent); }
 .menu .menu-note { margin: 4px 10px 6px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 #keysbar {
   left: calc(var(--sal) + 6px); right: calc(var(--sar) + 6px); bottom: calc(var(--sab) + var(--kb) + 6px);
@@ -235,6 +237,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <symbol id="i-game" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r=".6"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-7L10 5H5a2 2 0 0 0-2 2.5z"/><path d="M12 17v-6M9.5 13.3 12 11l2.5 2.3"/></symbol>
     <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4.5" height="6.5" rx="1.6"/><rect x="17" y="13" width="4.5" height="6.5" rx="1.6"/><path d="M19.2 19.5c0 1.5-2 2.5-5.2 2.5"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
   </defs>
@@ -316,6 +319,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="tb-mute" class="tb" type="button" aria-pressed="false" title="Mute / unmute"><svg class="icon" aria-hidden="true"><use id="tb-mute-icon" href="#i-vol"/></svg><span class="tl" id="tb-mute-v">Sound</span></button>
     <div class="vol" id="tb-volume-wrap"><input id="tb-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
     <button id="tb-devices" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Your headphones, microphone and controllers"><svg class="icon" aria-hidden="true"><use href="#i-headset"/></svg><span class="tl">Devices</span></button>
+    <button id="tb-files" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Send files to the remote computer or get them from there" hidden><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="tl">Files</span></button>
     <button id="tb-fullscreen" class="tb" type="button" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-fs"/></svg><span class="tl">Fullscreen</span></button>
     <div class="tb-sep" aria-hidden="true"></div>
     <button id="disconnect" class="tb danger" type="button" title="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="tl">Disconnect</span></button>
@@ -323,6 +327,8 @@ details[open] summary::before { transform: rotate(90deg); }
   <div id="quality-menu" class="panel menu" role="menu" aria-label="Video quality" hidden></div>
   <div id="screen-menu" class="panel menu" role="menu" aria-label="Monitors" hidden></div>
   <div id="devices-menu" class="panel menu" role="menu" aria-label="Devices" hidden></div>
+  <div id="files-menu" class="panel menu" role="menu" aria-label="Files" hidden></div>
+  <input id="files-input" type="file" multiple hidden tabindex="-1" aria-hidden="true">
   <div id="keysbar" class="panel" role="toolbar" aria-label="Special keys" hidden></div>
   <div id="paste-dialog" class="panel" role="dialog" aria-label="Paste text" hidden>
     <label for="paste-text">Text to type on the remote computer</label>
@@ -1899,6 +1905,46 @@ details[open] summary::before { transform: rotate(90deg); }
     return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
   }
 
+  // ----- file transfer (SPEC section 21) -----
+  // A channel of its own on the connection of ctl. `negotiated`: PeerJS must not see it, it would take it for ctl's.
+  var FILE_CHANNEL = 100, FILE_CHUNK = 16384, FILE_WINDOW = 512 * 1024, FILE_MAX = 4 * 1024 * 1024 * 1024;
+  function openFileChannel(pc) {
+    try {
+      var dc = pc.createDataChannel('rd-file', { negotiated: true, id: FILE_CHANNEL });
+      dc.binaryType = 'arraybuffer';
+      return dc;
+    } catch (e) { return null; }
+  }
+  function whole(n) { return typeof n === 'number' && n >= 0 && n <= 9007199254740991 && Math.floor(n) === n; }
+  function fileName(s) { return typeof s === 'string' && s.length > 0 && s.length <= 1000; }
+  // One JSON text of that channel, or null. Every message has do and id (counted by the viewer).
+  function fileMessage(text, fromHost) {
+    var m;
+    if (typeof text !== 'string' || text.length > 200000) return null;
+    try { m = JSON.parse(text); } catch (e) { return null; }
+    if (!isObj(m) || !whole(m.id)) return null;
+    var r = { do: m.do, id: m.id };
+    if (m.do === 'got') { r.n = m.n; return whole(m.n) ? r : null; }
+    if (!fromHost) {
+      if (m.do === 'list' || m.do === 'cancel') return r;
+      if ((m.do !== 'put' && m.do !== 'get') || !fileName(m.name)) return null;
+      r.name = m.name;
+      if (m.do === 'get') return r;
+      r.size = m.size;
+      return whole(m.size) ? r : null;
+    }
+    if (m.do === 'ready') { r.size = m.size; return whole(m.size) ? r : null; }
+    if (m.do === 'done') { r.name = m.name; return fileName(m.name) ? r : null; }
+    if (m.do === 'error') { r.why = typeof m.why === 'string' ? m.why.slice(0, 20) : ''; return r; }
+    if (m.do === 'list' && Array.isArray(m.files)) {
+      r.files = m.files.slice(0, 300).filter(function (f) { return isObj(f) && fileName(f.name) && whole(f.size); })
+        .map(function (f) { return { name: f.name, size: f.size }; });
+      r.more = whole(m.more) ? m.more : 0;
+      return r;
+    }
+    return null;
+  }
+
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
 
@@ -2008,6 +2054,8 @@ details[open] summary::before { transform: rotate(90deg); }
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
     },
+    // This viewer may send and get files now, on the channel of openFileChannel() (SPEC section 21).
+    files: function (m) { return { t: 'files', ok: m.ok === true }; },
     // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
     clip: function (m) {
       var r = { t: 'clip', ok: m.ok === true };
@@ -2361,6 +2409,11 @@ details[open] summary::before { transform: rotate(90deg); }
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    openFileChannel: openFileChannel,
+    fileMessage: fileMessage,
+    FILE_CHUNK: FILE_CHUNK,
+    FILE_WINDOW: FILE_WINDOW,
+    FILE_MAX: FILE_MAX,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,
@@ -5843,7 +5896,7 @@ details[open] summary::before { transform: rotate(90deg); }
     'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-mic', 'badge-viewonly', 'stats',
     'tb-handle', 'toolbar', 'tb-keyboard', 'tb-keys', 'tb-mouse', 'tb-mouse-v', 'tb-touch', 'tb-touch-v', 'tb-gamepad', 'tb-gamepad-v',
     'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-devices', 'tb-fullscreen',
-    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
+    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'files-input', 'tb-files', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
   var el = {};
   ids.forEach(function (id) { el[id] = $(id); });
 
@@ -5941,6 +5994,7 @@ details[open] summary::before { transform: rotate(90deg); }
     directSig: false,             // this session's connections are set up over its ctl channel (SPEC 16.2)
     power: null,                  // last power message of this session {display, locked, wake}, null = none (SPEC 15)
     screens: null,                // last screens message of this session {list, cur, more}, null = none (SPEC 17)
+    files: null,                  // may this viewer send and get files now? null = never said (SPEC 21)
     clip: null,                   // may this viewer share the clipboard now? null = the broadcaster never said so (SPEC 20)
     mic: null                     // last mic message of this session {ok, why, name}, null = none (SPEC 18)
   };
@@ -6007,6 +6061,10 @@ details[open] summary::before { transform: rotate(90deg); }
     },
     // Devices (SPEC 18). mic: on = the user's wish, open = the microphone is open, live = the broadcaster gets it, host = its
     // last mic message; sink = the output that plays the sound ('' = the system's default); pads = the controllers here.
+    files: function () {
+      var c = files.cur;
+      return { ok: S.files, list: files.list, queued: files.queue.length, cur: c && { put: c.put, name: c.name, size: c.size, done: c.done } };
+    },
     devices: function () {
       return {
         mic: { on: mic.on, open: !!mic.track, live: micLive(), label: mic.track ? mic.track.label : '', host: S.mic ? JSON.parse(JSON.stringify(S.mic)) : null },
@@ -6311,6 +6369,8 @@ details[open] summary::before { transform: rotate(90deg); }
     el['tb-quality'].setAttribute('aria-pressed', el['quality-menu'].hidden ? 'false' : 'true');
     el['tb-stats'].setAttribute('aria-pressed', settings.stats ? 'true' : 'false');
     el['tb-devices'].setAttribute('aria-pressed', !el['devices-menu'].hidden || mic.on ? 'true' : 'false');
+    el['tb-files'].hidden = S.files === null;
+    el['tb-files'].setAttribute('aria-pressed', !el['files-menu'].hidden || files.cur ? 'true' : 'false');
     el['tb-mute'].setAttribute('aria-pressed', settings.muted ? 'true' : 'false');
     el['tb-mute-icon'].setAttribute('href', settings.muted ? '#i-mute' : '#i-vol');
     el['tb-mute-v'].textContent = settings.muted ? 'Muted' : 'Sound';
@@ -6690,6 +6750,7 @@ details[open] summary::before { transform: rotate(90deg); }
     else if (msg.t === 'screens') onScreens(s, msg);
     else if (msg.t === 'mic') onMicMsg(s, msg);
     else if (msg.t === 'clip') onClip(s, msg);
+    else if (msg.t === 'files') onFiles(s, msg);
     else if (msg.t === 'sig') { if (s.sig && s.sigRate(now())) s.direct.receive(s.keys.peerId, msg); } // too many: dropped
     // unknown types are ignored
   }
@@ -7187,6 +7248,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.inputRtt = null; S.hostW = 0; S.hostH = 0;
     S.peerFp = null; S.localFp = null; S.directSig = false;
     S.power = null; S.screens = null; S.mic = null; S.clip = null;
+    filesOver();
   }
 
   function safeClose(c) {
@@ -8000,6 +8062,252 @@ details[open] summary::before { transform: rotate(90deg); }
     });
   }
 
+  // ----- files (SPEC 21) -----
+  // They go through one folder of the remote computer. One transfer at a time; the rest waits in the queue.
+  // cur: {id, put, name, size, file, on, done, acked, parts, bytes}; saved: the last file that came, for "Save again".
+  var files = { dc: null, id: 0, listId: 0, list: null, listWhy: '', more: 0, queue: [], cur: null, pause: 0, saved: null, bar: null, info: null, drawn: 0 };
+  var FILE_WHY = {
+    off: 'The broadcaster does not allow files at the moment.', space: 'There is not enough space on the remote computer.',
+    big: 'It is too big: 4 GB is the limit.', gone: 'It is not there any more, or it has just changed.',
+    disk: 'The remote computer could not read or write it.', busy: 'Too many requests. Try again in a moment.'
+  };
+  function fileSize(n) {
+    if (n < 1000) return n + ' B';
+    var u = ['KB', 'MB', 'GB'], i = -1;
+    do { n /= 1000; i++; } while (n >= 999.5 && i < 2);
+    return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
+  }
+  function onFiles(s, msg) {
+    if (msg.ok && !files.dc) {
+      var dc = files.dc = RDC.openFileChannel(s.ctl.peerConnection);
+      if (!dc) return;
+      dc.onopen = function () { if (dc === files.dc) { filesChanged(); nextFile(); if (!el['files-menu'].hidden) askFileList(); } };
+      dc.onmessage = function (e) { if (dc === files.dc) onFileData(e.data); };
+    }
+    if (S.files === msg.ok) return;
+    S.files = msg.ok;
+    if (!msg.ok) stopFiles();
+    else if (!el['files-menu'].hidden) askFileList();
+    filesChanged();
+  }
+  function filesLive() { return S.files === true && !!files.dc && files.dc.readyState === 'open'; }
+  function sendFile(data) {
+    try { files.dc.send(typeof data === 'string' || data instanceof ArrayBuffer ? data : JSON.stringify(data)); return true; } catch (e) { return false; }
+  }
+  function stopFiles() {
+    var c = files.cur, n = files.queue.length;
+    files.cur = null;
+    files.queue = [];
+    files.list = null;
+    clearTimeout(files.pause);
+    files.pause = 0;
+    files.listWhy = '';
+    if (c || n) toast('The file transfer was interrupted. Start it again when the connection is back.', 6000);
+  }
+  function filesOver() { // the session is gone, and the channel with it
+    stopFiles();
+    files.dc = null;
+    S.files = null;
+  }
+  function askFileList() {
+    if (filesLive()) sendFile({ do: 'list', id: files.listId = ++files.id });
+  }
+  function addFiles(list) {
+    if (!filesLive()) { toast(S.files === null ? 'This broadcaster cannot take files.' : FILE_WHY.off); return; }
+    [].slice.call(list).forEach(function (f) {
+      if (f.size > RDC.FILE_MAX) toast(f.name + ': ' + FILE_WHY.big, 6000);
+      else files.queue.push({ put: true, name: f.name || 'file', size: f.size, file: f });
+    });
+    nextFile();
+    filesChanged();
+  }
+  function getFile(f) {
+    if (!filesLive()) return;
+    files.queue.push({ put: false, name: f.name, size: f.size });
+    nextFile();
+    filesChanged();
+  }
+  function nextFile() {
+    if (files.cur || files.pause || !filesLive() || !files.queue.length) return;
+    var c = files.cur = files.queue.shift();
+    c.id = ++files.id;
+    c.on = false;
+    c.done = c.acked = c.bytes = 0;
+    c.parts = [];
+    sendFile(c.put ? { do: 'put', id: c.id, name: c.name.slice(-500), size: c.size } : { do: 'get', id: c.id, name: c.name });
+  }
+  function endFile(text, ms) {
+    files.cur = null;
+    if (text) toast(text, ms || 4000);
+    nextFile();
+    if (!files.cur && !el['files-menu'].hidden) askFileList();
+    filesChanged();
+  }
+  function cancelFile() {
+    if (!files.cur) return;
+    sendFile({ do: 'cancel', id: files.cur.id });
+    files.queue = [];
+    endFile('File transfer cancelled.');
+  }
+  function onFileData(data) {
+    var c = files.cur;
+    if (typeof data !== 'string') {
+      if (!c || c.put || !c.on || !data.byteLength) return; // the rest of a cancelled one
+      c.done += data.byteLength;
+      if (c.done > c.size) { sendFile({ do: 'cancel', id: c.id }); endFile(c.name + ': ' + FILE_WHY.gone, 6000); return; }
+      c.parts.push(data);
+      c.bytes += data.byteLength;
+      if (c.bytes > 8e6 || c.parts.length > 2000) { c.parts = [new Blob(c.parts)]; c.bytes = 0; } // out of the page's memory
+      if (c.done - c.acked >= 65536) { c.acked = c.done; sendFile({ do: 'got', id: c.id, n: c.done }); }
+      fileProgress();
+      return;
+    }
+    var m = RDC.fileMessage(data, true);
+    if (!m) return;
+    if (m.do === 'list') {
+      if (m.id === files.listId) { files.list = m.files; files.more = m.more; files.listWhy = ''; filesChanged(); }
+      return;
+    }
+    if (m.do === 'error' && m.id === files.listId) {
+      files.listWhy = FILE_WHY[m.why] || FILE_WHY.disk;
+      filesChanged();
+      return;
+    }
+    if (!c || m.id !== c.id) return;
+    if (m.do === 'error' && m.why === 'busy') { // too many small files at once
+      files.cur = null;
+      files.queue.unshift({ put: c.put, name: c.name, size: c.size, file: c.file });
+      files.pause = setTimeout(function () { files.pause = 0; nextFile(); filesChanged(); }, 1000);
+      return;
+    }
+    if (m.do === 'ready') {
+      if (c.on) return;
+      if (!c.put && m.size > RDC.FILE_MAX) { sendFile({ do: 'cancel', id: c.id }); endFile(c.name + ': ' + FILE_WHY.big, 6000); return; }
+      c.on = true;
+      if (c.put) pumpFile(c); else c.size = m.size;
+    } else if (m.do === 'got' && c.put) {
+      c.acked = Math.max(c.acked, Math.min(m.n, c.done));
+      pumpFile(c);
+      fileProgress();
+    } else if (m.do === 'error') endFile(c.name + ': ' + (FILE_WHY[m.why] || 'The transfer failed.'), 6000);
+    else if (m.do === 'done') {
+      if (!c.put && c.done !== c.size) { endFile(c.name + ': ' + FILE_WHY.gone, 6000); return; }
+      if (!c.put) saveFile(c);
+      endFile(c.put ? 'Sent: ' + m.name : 'Saved: ' + c.name);
+    }
+  }
+  // Read a piece, send it in small messages, and wait for the answers before more is on its way than FILE_WINDOW.
+  function pumpFile(c) {
+    if (c.reading || files.cur !== c || c.done >= c.size || c.done - c.acked > RDC.FILE_WINDOW - 131072) return;
+    c.reading = true;
+    var piece = c.file.slice(c.done, Math.min(c.size, c.done + 131072));
+    new Response(piece).arrayBuffer().then(function (buf) {
+      c.reading = false;
+      if (files.cur !== c) return;
+      if (buf.byteLength !== piece.size) throw new Error('changed');
+      for (var i = 0; i < buf.byteLength; i += RDC.FILE_CHUNK) {
+        if (!sendFile(buf.slice(i, i + RDC.FILE_CHUNK))) return; // the channel is closing: filesOver() comes
+      }
+      c.done += buf.byteLength;
+      pumpFile(c);
+    }).then(null, function () {
+      if (files.cur !== c) return;
+      sendFile({ do: 'cancel', id: c.id });
+      endFile(c.name + ': This device could not read it. Folders cannot be sent.', 6000);
+    });
+  }
+  function saveFile(c) {
+    if (files.saved) setTimeout(URL.revokeObjectURL.bind(URL, files.saved.url), 60000); // the browser may still be asking about it
+    files.saved = { name: c.name, url: URL.createObjectURL(new Blob(c.parts, { type: 'application/octet-stream' })) };
+    c.parts = [];
+    saveAgain();
+  }
+  function saveAgain() {
+    var a = D.createElement('a');
+    a.href = files.saved.url;
+    a.download = files.saved.name;
+    a.style.display = 'none';
+    D.body.appendChild(a);
+    a.click();
+    D.body.removeChild(a);
+  }
+  function filesChanged() {
+    if (!el['files-menu'].hidden) buildFilesMenu();
+    renderToolbar();
+  }
+  function fileProgress() { // often: only the numbers
+    var c = files.cur;
+    if (!c || !files.bar || el['files-menu'].hidden || Date.now() - files.drawn < 100) return;
+    files.drawn = Date.now();
+    var n = c.put ? c.acked : c.done;
+    files.bar.value = c.size ? n / c.size : 1;
+    files.info.textContent = fileSize(n) + ' of ' + fileSize(c.size) + (files.queue.length ? ', ' + files.queue.length + ' more waiting' : '');
+  }
+  function buildFilesMenu() {
+    var menu = el['files-menu'];
+    var focus = menu.contains(D.activeElement) ? D.activeElement.getAttribute('data-file') : null, top = menu.scrollTop;
+    while (menu.firstChild) menu.removeChild(menu.firstChild);
+    files.bar = files.info = null;
+    var add = function (tag, cls, text) {
+      var n = D.createElement(tag);
+      n.className = cls;
+      if (text) n.textContent = text;
+      menu.appendChild(n);
+      return n;
+    };
+    var button = function (key, label, sub, onClick) {
+      var b = menuOption(label, sub, false, onClick);
+      b.setAttribute('role', 'menuitem');
+      b.removeAttribute('aria-checked');
+      b.setAttribute('data-file', key);
+      menu.appendChild(b);
+    };
+    if (!filesLive()) {
+      add('p', 'menu-note', S.files ? 'Connecting\u2026' : FILE_WHY.off);
+      return;
+    }
+    var c = files.cur;
+    if (c) {
+      add('div', 'menu-head', (c.put ? 'Sending ' : 'Getting ') + cleanText(c.name, 80));
+      files.bar = add('progress', '');
+      files.bar.max = 1;
+      files.bar.setAttribute('aria-label', 'Progress');
+      files.info = add('p', 'menu-note');
+      files.drawn = 0;
+      fileProgress();
+      button('cancel', 'Cancel', '', cancelFile);
+    }
+    add('div', 'menu-head', 'To the remote computer');
+    button('send', 'Send files\u2026', '', function () { el['files-input'].value = ''; el['files-input'].click(); });
+    if (!isTouch) add('p', 'menu-note', 'Or drop them on the picture.');
+    add('div', 'menu-head', 'From the remote computer');
+    if (files.saved) button('again', 'Save again', cleanText(files.saved.name, 80), saveAgain);
+    if (files.listWhy) {
+      add('p', 'menu-note', files.listWhy);
+      button('look', 'Look again', '', askFileList);
+    } else if (!files.list) add('p', 'menu-note', 'Looking\u2026');
+    else {
+      files.list.forEach(function (f) { button('get:' + f.name, cleanText(f.name, 200), fileSize(f.size), function () { getFile(f); }); });
+      if (files.more) add('p', 'menu-note', 'And ' + files.more + ' older ones.');
+      add('p', 'menu-note', 'This is what lies in the folder \u201cRemoteDesk Files\u201d there (or the one the broadcaster chose). Put a file into it to get it here.');
+      button('look', 'Look again', '', askFileList);
+    }
+    menu.scrollTop = top;
+    if (focus !== null) [].slice.call(menu.querySelectorAll('[data-file]')).forEach(function (b) { if (b.getAttribute('data-file') === focus) b.focus({ preventScroll: true }); });
+  }
+  function bindFiles() {
+    el['files-input'].addEventListener('change', function () { addFiles(el['files-input'].files); });
+    ['dragover', 'drop'].forEach(function (type) {
+      W.addEventListener(type, function (e) {
+        var d = e.dataTransfer;
+        if (!sess || !d || [].indexOf.call(d.types || [], 'Files') < 0) return;
+        e.preventDefault(); // else the browser would leave this page and open the file
+        if (type === 'dragover') d.dropEffect = filesLive() ? 'copy' : 'none';
+        else addFiles(d.files);
+      });
+    });
+  }
+
   // ----- the menu -----
   function buildDevicesMenu() {
     var menu = el['devices-menu'];
@@ -8360,7 +8668,7 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------- panels / toolbar visibility
   var tbTimer = null;
   var tbHover = false;
-  var MENUS = ['quality-menu', 'screen-menu', 'devices-menu'];
+  var MENUS = ['quality-menu', 'screen-menu', 'devices-menu', 'files-menu'];
   function openMenus() { return MENUS.filter(function (id) { return !el[id].hidden; }); }
   function anyPanelOpen() { return openMenus().length > 0 || !el['paste-dialog'].hidden; }
   // The paste dialog is modal: while it is open canControl() is false and RDInput.uiNav drives it with a controller.
@@ -8907,6 +9215,11 @@ details[open] summary::before { transform: rotate(90deg); }
       toggleMenu(el['devices-menu'], buildDevicesMenu);
       if (!el['devices-menu'].hidden) refreshDevices();
     });
+    el['tb-files'].addEventListener('click', function () {
+      toggleMenu(el['files-menu'], buildFilesMenu);
+      if (!el['files-menu'].hidden) askFileList();
+    });
+    bindFiles();
     el['tb-stats'].addEventListener('click', function () { setStats(!settings.stats); });
     el['tb-mute'].addEventListener('click', function () {
       settings.muted = !settings.muted;

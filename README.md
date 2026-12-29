@@ -25,6 +25,7 @@ your settings stay.
 * [Several monitors](#several-monitors)
 * [Bluetooth and other devices](#bluetooth-and-other-devices)
 * [Clipboard](#clipboard)
+* [Files](#files)
 * [Controls](#controls)
 * [Gaming](#gaming)
 * [Device notes](#device-notes)
@@ -392,6 +393,28 @@ copy on your iPhone or iPad, and anything that a password manager marked as secr
 **Your own side is different:** the viewer sends the text that is in your clipboard when you switch sharing on, and again
 whenever you come back to its window with something new. A web page can't see whether a text is a password. Switch sharing
 off before you copy one that the remote computer should not get.
+
+## Files
+
+Click **Files** in the viewer's toolbar.
+
+* **To the remote computer:** click **Send files…**, or drop files on the picture.
+* **From the remote computer:** put the file into the folder **RemoteDesk Files** there (it is in the home folder), then
+  click it in the **Files** menu. Your browser saves it like any download.
+
+Everything goes through that one folder: what you send lands there, and viewers can't fetch anything from other places with
+this menu. The broadcaster page shows where the folder is, `--files-folder DIR` chooses another one.
+
+* **Up to 4 GB per file**, one after the other, no folders (pack them as a ZIP). A file you get is kept in the browser until
+  it is complete, so a phone may not manage very large ones.
+* **Nothing is overwritten:** a second `photo.jpg` becomes `photo (2).jpg`.
+* **Only viewers who may control the computer**, and only while a screen is shared. The broadcaster can turn it off with **Let
+  viewers who can control send and get files**; `--no-files` starts `host.py` without it, and so does `--view-only`.
+* **If the connection breaks, start the transfer again:** it doesn't continue by itself, and nothing half is left behind.
+* **The picture can get worse meanwhile**, because both share your connection.
+* Files travel straight between the two browsers, encrypted like the picture.
+* Don't open files from people you don't trust: RemoteDesk doesn't check them for viruses, and your system may not warn you about
+  files that viewers sent.
 
 ## Controls
 
@@ -1121,6 +1144,8 @@ standard WebRTC `RTCIceServer` objects:
   a short code, someone holding that ID could try guesses offline at PBKDF2 speed, without ever hitting the lockout.
 * **A fresh random code per session** is the safest choice: old links and codes stop working automatically. `host.py`
   offers the code of last time, so type `new` for that.
+* **Files:** viewers with control can put files into the folder *RemoteDesk Files* and get what lies in it. Keep nothing private
+  there, or untick the box for it.
 * **The clipboard:** while a viewer with control shares it, that viewer gets the text you copy. Untick **Share the clipboard with
   viewers who can control (text)** or start with `--no-clipboard` if you don't want that.
 * **Lockouts hit everyone.** If someone keeps guessing, legitimate viewers are locked out too. The viewer shows how
@@ -1163,6 +1188,8 @@ standard WebRTC `RTCIceServer` objects:
 | `--code CODE` | `RD_CODE` env var, else a prompt (in a terminal) offering the [saved code](#the-saved-code) or a random one, else a random code | The access code (see [Codes](#codes)). Command-line arguments can be visible to other users of the same computer; on shared machines prefer the prompt or `RD_CODE`. |
 | `--auto-share` | off | Share the first screen without a click, at the start and again after a lock (see [Sharing without a click](#sharing-without-a-click)). Only in RemoteDesk's own window; any page opened there could see the screen. |
 | `--no-clipboard` | off | Never share this computer's clipboard with viewers (see [Clipboard](#clipboard)). |
+| `--no-files` | off | Viewers can neither send nor get files (see [Files](#files)). |
+| `--files-folder DIR` | `RemoteDesk Files` in the home folder | The one folder that viewers' files go to and come from. |
 | `--port N` | `47800` | Local port for the broadcaster page. If it is busy, the next 20 ports are tried, then any free port. |
 | `--no-browser` | off | Don't open Chrome/Edge; open the printed `RD_HOST_URL` address yourself. |
 | `--normal-browser` | off | Open the broadcaster page as a tab of your usual browser window instead of the [low-delay window](#the-low-delay-window). The video then has more delay. |
@@ -1284,6 +1311,7 @@ host/
   rdproto.py                 code helpers, input-event validation, constants
   rdpower.py                 keeps the computer and its screen awake while host.py runs, turns a sleeping screen on
   rdclip.py                  the clipboard of this computer, shared with viewers
+  rdfiles.py                 files that viewers send and get, through one folder
   rdmic.py                   the virtual microphone on Linux, also usable by itself
   rdapi.py                   the API for other programs on this computer (--api)
   rdinput/                   OS input injection: windows.py, macos.py, linux.py (X11),

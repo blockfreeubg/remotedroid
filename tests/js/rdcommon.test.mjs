@@ -3239,6 +3239,21 @@ test('clip: text of a sane length only, and only what fits into one message', ()
   assert.equal(RD.clipFits('\u20ac'.repeat(5430)), false); // PeerJS drops messages of 16300 bytes and more
 });
 
+// ----- files (SPEC section 21) -----
+test('fileMessage: complete requests and answers only', () => {
+  const F = (m, host = false) => { const r = RD.fileMessage(JSON.stringify(m), host); return r && { ...r }; };
+  assert.deepEqual(F({ do: 'put', id: 1, name: 'a', size: 0, x: 1 }), { do: 'put', id: 1, name: 'a', size: 0 });
+  assert.deepEqual(F({ do: 'get', id: 1, name: 'a', size: 5 }), { do: 'get', id: 1, name: 'a' });
+  for (const m of [{ do: 'put', id: 1, name: 'a' }, { do: 'put', id: 1, name: '', size: 1 }, { do: 'put', id: -1, name: 'a', size: 1 },
+    { do: 'put', id: 1, name: 'a', size: 1.5 }, { do: 'done', id: 1, name: 'a' }, { do: 'data', id: 1 }, [], null, 5]) assert.equal(F(m), null);
+  assert.equal(RD.fileMessage('{', false), null);
+  assert.equal(RD.fileMessage(new ArrayBuffer(4), false), null);
+  assert.deepEqual(F({ do: 'got', id: 1, n: 3 }), { do: 'got', id: 1, n: 3 });
+  assert.equal(F({ do: 'put', id: 1, name: 'a', size: 0 }, true), null);
+  assert.deepEqual(F({ do: 'list', id: 2, files: [{ name: 'a', size: 1, time: 9 }, { name: 5, size: 1 }, null] }, true).files.map((f) => ({ ...f })), [{ name: 'a', size: 1 }]);
+  assert.deepEqual({ ...RD.validateHostMessage({ t: 'files', ok: 1 }) }, { t: 'files', ok: false });
+});
+
 // ----- mic: a viewer's microphone (SPEC section 18) -----
 test('mic: always a complete object; a reason only while the microphone is not taken', () => {
   const M = (m) => RD.validateHostMessage({ t: 'mic', ...m });

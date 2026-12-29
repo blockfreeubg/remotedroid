@@ -96,6 +96,7 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
   ([how](../README.md#using-your-microphone)).
 * **Switch monitors:** every viewer picks the one they want to see ([how](../README.md#several-monitors)).
 * **Bring friends:** several people can watch or help at the same time, and you decide who may control.
+* **Send files** in both directions ([how](../README.md#files)).
 * **Automate:** scripts on your computer can use the [API](API.md).
 
 ## Where WarpDesk is ahead
@@ -113,7 +114,7 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 * **Less data:** in our test its free plan needed about half as much data as RemoteDesk, for a slightly larger picture. For
   slow connections, RemoteDesk's viewer has the setting *Low bandwidth* (720p, up to 4 Mbps).
 * **Clipboard:** Pro can sync it (beta). RemoteDesk shares text in both directions, once you switch that
-  on ([how](../README.md#clipboard)), but no pictures or files.
+  on ([how](../README.md#clipboard)), but no pictures.
 
 ## Which one is for you?
 

@@ -1561,6 +1561,46 @@
     return clipText(s) && jsonSize({ t: 'clip', ok: true, s: s }) <= SIG_MAX_BYTES;
   }
 
+  // ----- file transfer (SPEC section 21) -----
+  // A channel of its own on the connection of ctl. `negotiated`: PeerJS must not see it, it would take it for ctl's.
+  var FILE_CHANNEL = 100, FILE_CHUNK = 16384, FILE_WINDOW = 512 * 1024, FILE_MAX = 4 * 1024 * 1024 * 1024;
+  function openFileChannel(pc) {
+    try {
+      var dc = pc.createDataChannel('rd-file', { negotiated: true, id: FILE_CHANNEL });
+      dc.binaryType = 'arraybuffer';
+      return dc;
+    } catch (e) { return null; }
+  }
+  function whole(n) { return typeof n === 'number' && n >= 0 && n <= 9007199254740991 && Math.floor(n) === n; }
+  function fileName(s) { return typeof s === 'string' && s.length > 0 && s.length <= 1000; }
+  // One JSON text of that channel, or null. Every message has do and id (counted by the viewer).
+  function fileMessage(text, fromHost) {
+    var m;
+    if (typeof text !== 'string' || text.length > 200000) return null;
+    try { m = JSON.parse(text); } catch (e) { return null; }
+    if (!isObj(m) || !whole(m.id)) return null;
+    var r = { do: m.do, id: m.id };
+    if (m.do === 'got') { r.n = m.n; return whole(m.n) ? r : null; }
+    if (!fromHost) {
+      if (m.do === 'list' || m.do === 'cancel') return r;
+      if ((m.do !== 'put' && m.do !== 'get') || !fileName(m.name)) return null;
+      r.name = m.name;
+      if (m.do === 'get') return r;
+      r.size = m.size;
+      return whole(m.size) ? r : null;
+    }
+    if (m.do === 'ready') { r.size = m.size; return whole(m.size) ? r : null; }
+    if (m.do === 'done') { r.name = m.name; return fileName(m.name) ? r : null; }
+    if (m.do === 'error') { r.why = typeof m.why === 'string' ? m.why.slice(0, 20) : ''; return r; }
+    if (m.do === 'list' && Array.isArray(m.files)) {
+      r.files = m.files.slice(0, 300).filter(function (f) { return isObj(f) && fileName(f.name) && whole(f.size); })
+        .map(function (f) { return { name: f.name, size: f.size }; });
+      r.more = whole(m.more) ? m.more : 0;
+      return r;
+    }
+    return null;
+  }
+
   var PREAUTH_TYPES = { hello: true, auth: true };
   var RT_TYPES = { mm: true, mr: true, gp: true };
 
@@ -1670,6 +1710,8 @@
       var ok = m.ok === true;
       return { t: 'mic', ok: ok, why: ok ? '' : oneOf(m.why, MIC_REASONS, ''), name: cleanText(m.name, 100) };
     },
+    // This viewer may send and get files now, on the channel of openFileChannel() (SPEC section 21).
+    files: function (m) { return { t: 'files', ok: m.ok === true }; },
     // ok: this viewer may share the clipboard now. s: copied there; long: it was too long to be sent.
     clip: function (m) {
       var r = { t: 'clip', ok: m.ok === true };
@@ -2023,6 +2065,11 @@
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    openFileChannel: openFileChannel,
+    fileMessage: fileMessage,
+    FILE_CHUNK: FILE_CHUNK,
+    FILE_WINDOW: FILE_WINDOW,
+    FILE_MAX: FILE_MAX,
     validateViewerMessage: validateViewerMessage,
     validateHostMessage: validateHostMessage,
     directSignaling: directSignaling,

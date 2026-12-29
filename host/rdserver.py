@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import rdproto
 from rdclip import MAX_TEXT, text_units
+from rdfiles import parse_request
 from rdinput import Monitor
 from rdpower import PowerManager
 from rdworker import InputWorker, RateLimiter, pick_monitor
@@ -49,6 +50,7 @@ CLOSE_TIMEOUT = 2.0
 TICK_INTERVAL = 5.0
 WORKER_CALL_TIMEOUT = 5.0
 PAGE_ANSWER_TIME = 5.0  # s for the page to answer a question of the local API
+FILES_PER_SECOND = 40  # requests about files; the viewer page tries again when it was too fast
 MAX_TRACKED_VIEWERS = 32
 # Viewer ids remembered as "left" (their input is dropped until they join again); the
 # oldest is forgotten first.
@@ -575,7 +577,7 @@ class HostConfig:
 
 
 class _Viewer:
-    __slots__ = ("name", "events", "text", "releases", "dirty", "pads")
+    __slots__ = ("name", "events", "text", "files", "releases", "dirty", "pads")
 
     def __init__(self, name: str = "") -> None:
         self.name = name
@@ -583,6 +585,7 @@ class _Viewer:
         self.text = RateLimiter(TEXT_PER_SECOND, 1.0)
         # Release events have their own budget: a real viewer never releases faster than
         # it presses (presses share `events`), so only a misbehaving one ever exceeds it.
+        self.files = RateLimiter(FILES_PER_SECOND, 1.0)
         self.releases = RateLimiter(RELEASES_PER_SECOND, 1.0)
         # True if something may have been pressed since the last `rel` queued for it.
         self.dirty = True
@@ -666,6 +669,7 @@ class HostApp:
         self.api = None  # type: Any  # rdapi.Api with --api (SPEC section 19)
         self._question = 0
         self.clipboard = None  # type: Any  # rdclip.ClipboardSync (SPEC section 20); None: not shared
+        self.files = None  # type: Any  # rdfiles.FileBox (SPEC section 21); None: no file transfer
         worker.on_notice = self._notice_threadsafe
         self.power = power  # keeps this computer awake (SPEC section 15); None: not managed
         if power is not None:
@@ -675,6 +679,11 @@ class HostApp:
         self.clipboard = clipboard
         clipboard.on_text = lambda text, long: self._to_page_threadsafe({"t": "clip", "s": text, "long": long})
         clipboard.start()
+
+    def use_files(self, files: Any) -> None:
+        self.files = files
+        files.send = lambda v, msg: self._to_page_threadsafe(dict(msg, t="file", v=v))
+        files.start()
 
     # ----- lifecycle --------------------------------------------------------------
 
@@ -699,6 +708,8 @@ class HostApp:
         self._closing = True
         if self.clipboard is not None:
             self.clipboard.stop()
+        if self.files is not None:
+            await asyncio.get_running_loop().run_in_executor(None, self.files.stop)
         if self._server is not None:
             self._server.close()
         sess = self.session
@@ -892,6 +903,8 @@ class HostApp:
         if self.clipboard is not None:
             self.clipboard.cancel()
             self.clipboard.watch(False)  # the page asks again when somebody may have it
+        if self.files is not None:
+            self.files.cancel()
 
     async def _worker_call(self, fn: Callable[[], Any], timeout: float = WORKER_CALL_TIMEOUT) -> Any:
         fut = self.worker.call(fn)
@@ -956,6 +969,7 @@ class HostApp:
             "testMode": cfg.test_mode,
             "viewerUrl": cfg.viewer_url,
             "clipboard": self.clipboard is not None,
+            "files": self.files.folder if self.files is not None else None,
         }
 
     async def _send_config(self, sess: Session) -> None:
@@ -1123,6 +1137,8 @@ class HostApp:
             self._on_wake(sess, msg)
         elif t == "clip":
             self._on_clip(sess, msg)
+        elif t == "file":
+            self._on_file(sess, msg)
         elif t == "settings":
             awake = rdproto.as_flag(msg.get("keepAwake"))
             if awake is not None and self.power is not None:
@@ -1218,6 +1234,20 @@ class HostApp:
         # Lone surrogates (JSON can carry them) cannot be encoded for the system.
         self.clipboard.set(s.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").replace("\r\n", "\n"), v)
 
+    def _on_file(self, sess: Session, msg: Dict[str, Any]) -> None:
+        """A viewer's file transfer (SPEC section 21). It needs the same permission as input."""
+        v = msg.get("v")
+        if self.files is None or not sess.control or self.cfg.view_only or not rdproto.is_peer_id(v) or v in sess.left:
+            return
+        st, req = sess.viewer(v, create=False), parse_request(msg)
+        if st is None or req is None:
+            return
+        # data and got are limited by the window (rdfiles.WINDOW); the others cost a look at the disk each.
+        if req["do"] in ("list", "put", "get") and not st.files.allow():
+            self._to_page({"t": "file", "v": v, "id": req["id"], "do": "error", "why": "busy"})
+            return
+        self.files.request(v, req)
+
     def _on_ping(self, sess: Session, msg: Dict[str, Any]) -> None:
         v = msg.get("v")
         pid, ts = msg.get("id"), msg.get("ts")
@@ -1262,6 +1292,8 @@ class HostApp:
             self.worker.revoke(v, ("leave", v))
             if self.clipboard is not None:
                 self.clipboard.cancel(v)
+            if self.files is not None:
+                self.files.cancel(v)
             label = name or (st.name if st is not None else "")
             log.info("viewer left: %s%s; released its input", v, (" (%s)" % label) if label else "")
 
