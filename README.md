@@ -1051,8 +1051,9 @@ than the bitrate setting. A problem that lasts is also written to the page's log
 * **Statistics.** While a viewer's stats overlay is open, the broadcaster sends that viewer its video statistics once
   a second: codec, encoder name, frame size, frame and bit rates, and the connection type. They contain no IP
   addresses, no keys and not the access code.
-* **NAT traversal.** Unless you configure your own ICE servers, PeerJS's built-in defaults are used: Google's public
-  STUN server plus PeerJS's public TURN relays. Relayed traffic stays encrypted end to end.
+* **NAT traversal.** Unless you configure your own ICE servers, RemoteDesk uses Google's public STUN server, and this project's
+  own relay (`remotedesk.ctx.cl`) when no direct way exists. Both see your IP address, but never your screen, sound or input:
+  relayed traffic stays encrypted end to end. The relay keeps no list of who used it.
 * **Internet access is required on both sides**: the pages load the PeerJS library from a CDN (jsDelivr, with unpkg as
   fallback, integrity-checked) and connect to the signaling server.
 * **Ports.** `host.py` listens on `127.0.0.1:47800` only (or the next free port). With `--lan-viewer` it also listens
@@ -1092,8 +1093,9 @@ npx -p peer peerjs --port 9000 --path /rd --key my-key
 
 ### ICE servers (STUN / TURN)
 
-A TURN server relays traffic when no direct path exists (strict NATs, corporate networks). It adds latency, so host
-your own close to you, for example with [coturn](https://github.com/coturn/coturn). Write the list as a JSON array of
+A TURN server relays traffic when no direct path exists (strict NATs, corporate networks). RemoteDesk has one that is used by
+itself. It is a small server in one place, shared by everybody and limited (24 Mbit/s for a connection), and nobody promises that it
+is always there. A relay adds delay, so if you need one often, host your own close to you, for example with [coturn](https://github.com/coturn/coturn). Write the list as a JSON array of
 standard WebRTC `RTCIceServer` objects:
 
 ```json
@@ -1106,7 +1108,7 @@ standard WebRTC `RTCIceServer` objects:
 
 * Broadcaster: `--ice-servers ice.json`
 * Viewer: paste the same JSON into Settings → ICE servers, or pass it URL-encoded as `?ice=…`.
-* Your list replaces the PeerJS defaults on that side. Configure both sides the same way.
+* Your list replaces the defaults on that side, so the project's relay isn't used there any more. Configure both sides the same way.
 
 ## Security model
 
@@ -1205,7 +1207,7 @@ standard WebRTC `RTCIceServer` objects:
 | `--record-monitors FILE.json` | one 1920×1080 monitor | The monitors that `--backend recording` pretends to have (testing). |
 | `--peer-server URL` | PeerJS cloud | Your own PeerJS server, e.g. `http://127.0.0.1:9000/rd` or `https://peer.example.com/rd`. |
 | `--peer-key KEY` | `peerjs` | PeerJS server API key: 1-128 characters from `A-Z a-z 0-9 . _ ~ -` (the viewer accepts the same set). |
-| `--ice-servers FILE.json` | PeerJS defaults | STUN/TURN servers as a JSON array of `RTCIceServer` objects. |
+| `--ice-servers FILE.json` | Google's STUN server and [the project's relay](#ice-servers-stun--turn) | STUN/TURN servers as a JSON array of `RTCIceServer` objects. |
 | `--viewer-url URL` | none | Address of your hosted viewer. The broadcaster page then shows a link to it with `#code=` filled in (plus `?server=`/`key=` when `--peer-server` is used). |
 | `--lan-viewer` | off | Also serve `viewer.html` (read-only, plain HTTP) to the local network on port + 1 (another free port if that one is busy). See [Same-network shortcut](#same-network-shortcut-lan-viewer). |
 | `--test-mode` | off | For automated tests only: allows the broadcaster page's synthetic test capture. |

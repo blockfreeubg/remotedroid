@@ -106,8 +106,8 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 * **Nobody at the computer:** you can reach WarpDesk whenever its app is running and the computer is awake. With RemoteDesk,
   someone there has to click *Start sharing* each time it starts, unless you
   [let it share by itself](../README.md#sharing-without-a-click). After a lock, someone has to unlock the computer.
-* **Strict networks:** every plan comes with a relay, for 25 to 150 GB a month. RemoteDesk falls back to PeerJS's public
-  relays, which are limited and shared, or to [your own](../README.md#ice-servers-stun--turn).
+* **Strict networks:** every plan comes with a relay, for 25 to 150 GB a month. RemoteDesk falls back to one small
+  relay that everybody shares, or to [your own](../README.md#ice-servers-stun--turn).
 * **Consoles and cloud games:** Plus and Pro also stream PlayStation, Xbox, Xbox Cloud Gaming and GeForce NOW. RemoteDesk
   only shares computers; at most you can run the console's own remote play there
   ([how](../README.md#play-your-playstation-or-xbox), not tested).

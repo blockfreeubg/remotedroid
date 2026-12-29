@@ -2734,20 +2734,18 @@ test('hostProof / viewerProof: exactly one (v2) form; invalid inputs reject', as
   assert.equal(RD.sdpFingerprints, undefined, 'no round-1 fingerprint lists');
 });
 
-test('peerOptions: certificates keep PeerJS 1.5.5 default ICE servers (or the custom ones)', () => {
-  // PeerJS 1.5.5 util.defaultConfig (dist/bundler.mjs DEFAULT_CONFIG == the SRI-pinned peerjs.min.js). PeerJS replaces the
-  // whole default when options.config is given, so adding certificates must repeat it.
-  const PEERJS_DEFAULT = {
+test('peerOptions: with certificates the default ICE servers (or the custom ones)', () => {
+  const ICE_DEFAULT = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
-      { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+      { urls: ['turn:remotedesk.ctx.cl:3478?transport=udp', 'turn:remotedesk.ctx.cl:3478?transport=tcp'], username: 'remotedesk', credential: 'remotedesk-public-relay' },
     ],
     sdpSemantics: 'unified-plan',
   };
   const cert = { fake: 'RTCCertificate' };
   const certs = [cert];
   const o1 = RD.peerOptions({ certificates: certs });
-  assert.deepEqual(o1, { debug: 0, config: Object.assign({}, PEERJS_DEFAULT, { certificates: [cert] }) });
+  assert.deepEqual(o1, { debug: 0, config: Object.assign({}, ICE_DEFAULT, { certificates: [cert] }) });
   assert.equal(o1.config.certificates[0], cert, 'the very same RTCCertificate object');
   assert.notEqual(o1.config.certificates, certs, 'copied array');
   assert.deepEqual(RD.peerOptions({ iceServers: null, certificates: certs }), o1);
@@ -2756,13 +2754,13 @@ test('peerOptions: certificates keep PeerJS 1.5.5 default ICE servers (or the cu
   o1.config.iceServers.push({ urls: 'stun:evil.example' });
   o1.config.iceServers[0].urls = 'stun:changed.example';
   o1.config.iceServers[1].urls.push('turn:evil.example');
-  assert.deepEqual(RD.peerOptions({ certificates: certs }).config.iceServers, PEERJS_DEFAULT.iceServers);
+  assert.deepEqual(RD.peerOptions({ certificates: certs }).config.iceServers, ICE_DEFAULT.iceServers);
   const ice = [{ urls: 'stun:stun.example.org:3478' }];
   assert.deepEqual(RD.peerOptions({ iceServers: ice, certificates: certs }), { debug: 0, config: { iceServers: ice, certificates: [cert] } });
   assert.deepEqual(RD.peerOptions({ iceServers: [], certificates: certs }), { debug: 0, config: { iceServers: [], certificates: [cert] } });
   const ps = RD.parsePeerServer('http://127.0.0.1:9000/rd');
   assert.deepEqual(RD.peerOptions({ peerServer: ps, certificates: certs, debug: 1 }),
-    { debug: 1, host: '127.0.0.1', port: 9000, path: '/rd', secure: false, key: 'peerjs', config: Object.assign({}, PEERJS_DEFAULT, { certificates: [cert] }) });
+    { debug: 1, host: '127.0.0.1', port: 9000, path: '/rd', secure: false, key: 'peerjs', config: Object.assign({}, ICE_DEFAULT, { certificates: [cert] }) });
   // absent -> exactly the round-1 behaviour
   assert.deepEqual(RD.peerOptions({ certificates: null }), { debug: 0 });
   assert.deepEqual(RD.peerOptions({ certificates: undefined, iceServers: ice }), { debug: 0, config: { iceServers: ice } });

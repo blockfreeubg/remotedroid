@@ -22,7 +22,7 @@ import secrets
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 # Version of the page <-> host.py bridge protocol (SPEC section 6, `config.v`). It is
 # unrelated to the viewer <-> broadcaster-page protocol (RD.PROTO = 2, `hello.v`).
 PROTOCOL_VERSION = 1

@@ -829,14 +829,14 @@
     return { host: u.hostname, port: port, path: u.pathname || '/', secure: secure, key: k };
   }
 
-  // PeerJS 1.5.5 util.defaultConfig (identical in dist/bundler.mjs and the SRI-pinned peerjs.min.js).
-  // PeerJS replaces the WHOLE default when options.config is set, so a config that only adds
-  // certificates must repeat these ICE servers.
-  function peerjsDefaultConfig() {
+  // The ICE servers of everybody who has not set others: Google's STUN server and the project's own TURN relay (SPEC
+  // section 22). Its password is no secret; the server limits what it is good for. PeerJS replaces its WHOLE default when
+  // options.config is set, so its own relays (whose names no longer lead anywhere, December 2026) are never asked.
+  function defaultConfig() {
     return {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
+        { urls: ['turn:remotedesk.ctx.cl:3478?transport=udp', 'turn:remotedesk.ctx.cl:3478?transport=tcp'], username: 'remotedesk', credential: 'remotedesk-public-relay' }
       ],
       sdpSemantics: 'unified-plan'
     };
@@ -845,7 +845,7 @@
   // Options object for `new Peer(id?, options)`.
   // o: {debug, peerServer, iceServers, certificates}. certificates (SPEC section 3): non-empty array of
   // RTCCertificate that every RTCPeerConnection of this Peer uses (normally [the page's one cert]);
-  // without iceServers the config then repeats PeerJS's default ICE servers. Throws TypeError on a bad
+  // without iceServers the config then has the default ICE servers. Throws TypeError on a bad
   // certificates value. A fresh config object is built on every call.
   function peerOptions(o) {
     o = o || {};
@@ -872,7 +872,7 @@
           throw new TypeError('peerOptions: certificates must be a non-empty array of RTCCertificate');
         }
       }
-      if (!config) config = peerjsDefaultConfig();
+      if (!config) config = defaultConfig();
       config.certificates = o.certificates.slice();
     }
     if (config) out.config = config;

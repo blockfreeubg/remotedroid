@@ -81,6 +81,7 @@ PEERJS_SRI = "sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/
 CHROME_ARGS = [
     "--autoplay-policy=no-user-gesture-required",
     "--use-fake-ui-for-media-stream",
+    "--host-resolver-rules=MAP remotedesk.ctx.cl ~NOTFOUND",  # tests do not use the public relay (SPEC section 22)
     "--use-fake-device-for-media-stream",
 ]
 

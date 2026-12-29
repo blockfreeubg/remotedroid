@@ -77,6 +77,9 @@ Its download buttons go to the newest release (`releases/latest/download/`), so 
 **Round 12 (files):** viewers with control send and get files through one folder of the broadcaster's computer (§21). No protocol
 version change.
 
+**Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
+relays. No protocol version change.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -1541,3 +1544,15 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
   "Save again" until the next one. Files dropped on the page never make the browser leave it, also when they can't be sent.
 * Not done: continuing after a lost connection, folders, marking received files as "from the internet" for the system.
 * Measured on one Mac (Chrome, no network in between): 300 MB, 43 MB/s to the broadcaster, 27 MB/s back.
+
+## 22. Default relay (round 13: `defaultConfig()` in src/rdcommon.js)
+
+* PeerJS's default relays (`eu-0.` and `us-0.turn.peerjs.com`) have no address any more (checked in December 2026 from two networks), so
+  nobody without a direct path could connect. Google has a public STUN server, but no TURN server.
+* Default for both pages: `stun:stun.l.google.com:19302` and `turn:remotedesk.ctx.cl:3478` over UDP and TCP. Whoever sets ICE servers
+  (`--ice-servers`; Settings or `?ice=` in the viewer) replaces the whole list on that side.
+* The user name and password are public, because the pages are. The server (coturn on the project's VPS) limits them: 3 MB/s for one
+  allocation, 300 allocations together (a viewer needs about 12; no `bps-capacity`, coturn would set 3 MB/s of it aside for each), UDP to public addresses only, no private or local ranges, no TCP relaying, no log
+  of users. Ports: 3478 UDP and TCP, 61000-61999 UDP.
+* Known limits: no TLS and not on port 443, so a network that lets only web traffic through still blocks it. One place, no promise of
+  being up. The tests never use it (`--host-resolver-rules` in tests/e2e/conftest.py).
