@@ -66,7 +66,8 @@ it. No protocol version change.
 
 **Round 10 (front page):** `index.html` is the front page of the website, which used to be the README. It is one static file that
 loads nothing from other sites and also works from disk. The README moved to `README.html` there (`_config.yml`), because
-docs/vs-warpdesk.md links to its sections. The program itself did not change.
+docs/vs-warpdesk.md links to its sections. The program itself did not change. "How to run it" gets people connected, "How to use it"
+explains the broadcaster page and the viewer after that. Both name buttons by their labels: when a label changes, change it there too.
 
 ## 0. Product
 

@@ -103,6 +103,15 @@
   .first div { display: grid; grid-template-columns: 1fr 1.35fr .8fr; gap: 24px 48px; margin-top: 20px; }
   .first p { margin-top: 6px; font-size: 16px; color: #b9c5d7; }
 
+  /* How to use it */
+  #use { padding: 72px 0 80px; border-top: 1px solid var(--line); }
+  #use .columns { grid-template-columns: 1fr 1fr; gap: 56px 72px; }
+  .uses { margin-top: 26px; }
+  .uses div { padding: 16px 0; border-top: 1px solid var(--line); }
+  .uses dt { font-size: 19px; font-weight: 600; }
+  .uses dd { margin-top: 4px; color: #b9c5d7; }
+  .uses b { color: var(--text); }
+
   footer { border-top: 1px solid var(--line); }
   footer ul { display: flex; flex-wrap: wrap; gap: 4px 32px; padding: 22px 0; list-style: none; }
   footer a { display: inline-block; padding: 8px 0; font-size: 16px; }
@@ -111,7 +120,7 @@
     .hero .wrap { display: block; min-height: 0; padding-top: 32px; }
     .intro { width: auto; max-width: 620px; padding-bottom: 0; }
     .picture { position: relative; top: 0; left: max(24px, 4vw); display: block; width: max(540px, 88vw); margin: 20px 0 0; }
-    .columns { grid-template-columns: 1fr; gap: 44px; }
+    .columns, #use .columns { grid-template-columns: 1fr; gap: 44px; }
     .private { margin-top: 28px; }
   }
   @media (max-width: 700px) {
@@ -123,7 +132,8 @@
     .intro p { margin-top: 14px; }
     .buttons { margin-top: 22px; }
     .button { width: 100%; }
-    #run { padding: 52px 0 56px; }
+    #run, #use { padding: 52px 0 56px; }
+    header a[href="#use"] { display: none; }
     h2 { font-size: 32px; }
     .steps > li { padding-left: 34px; }
     .systems div { grid-template-columns: 1fr; }
@@ -152,6 +162,7 @@
 <header class="wrap">
   <span class="brand"><img src="docs/logo.svg" width="36" height="36" alt="">RemoteDesk</span>
   <a href="#run">How to run it</a>
+  <a href="#use">How to use it</a>
   <a href="https://github.com/blockfreeubg/remotedroid">GitHub</a>
 </header>
 
@@ -271,7 +282,7 @@
           <li><a href="viewer.html">Open the viewer</a>, or double-click the <code>viewer.html</code> you downloaded.</li>
           <li>Type the code and press <b>Connect</b>.</li>
         </ol>
-        <p class="done">That’s it: your mouse, keyboard, touch screen or controller now works on that computer.</p>
+        <p class="done">That’s it: your mouse, keyboard, touch screen or controller now works on that computer. Next: <a href="#use">how to use it</a>.</p>
 
         <div class="private">
           <h3>Keep the code private</h3>
@@ -299,6 +310,42 @@
           <h4>Linux</h4>
           <p>With Wayland, mouse and keyboard need a <a href="https://github.com/blockfreeubg/remotedroid#linux">one-time setup</a>.</p>
         </section>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="use">
+  <div class="wrap">
+    <h2>How to use it</h2>
+    <div class="columns">
+      <div>
+        <h3>On the computer being controlled</h3>
+        <p class="small">In the RemoteDesk window that opened there</p>
+        <dl class="uses">
+          <div><dt>Give someone the code</dt><dd>Click <b>Copy code</b> and send it privately. Up to 3 viewers can connect at once.</dd></div>
+          <div><dt>Share more than one monitor</dt><dd>Click <b>Add another monitor</b> and choose the next screen. Each viewer then picks the one they want to see.</dd></div>
+          <div><dt>Let people watch, but not control</dt><dd>Untick <b>Allow viewers to control this computer</b>. For one person only, untick <b>Control</b> next to them under <b>Viewers</b>.</dd></div>
+          <div><dt>Remove someone</dt><dd>Click <b>Kick</b> next to them. They can’t come back from that page for 10 minutes, but the code still works elsewhere. To keep them out, stop RemoteDesk and start it with a new code.</dd></div>
+          <div><dt>Fix a slow picture</dt><dd>Under <b>Quality</b>, choose a lower <b>Resolution</b> or <b>Max bitrate</b>. It changes right away.</dd></div>
+          <div><dt>Leave it running while you’re away</dt><dd>Plug it in, keep a laptop’s lid open and don’t lock it. If it locks or sleeps, someone there has to unlock it and click <b>Start sharing</b> again.</dd></div>
+          <div><dt>Take a break or stop</dt><dd><b>Stop sharing</b> hides the screen, but viewers stay connected. To end everything, press <kbd>Ctrl+C</kbd> in the window where you started RemoteDesk.</dd></div>
+        </dl>
+      </div>
+
+      <div>
+        <h3>On the device you control it from</h3>
+        <p class="small">In the viewer, after you connect</p>
+        <dl class="uses">
+          <div><dt>Find the buttons</dt><dd>The toolbar hides after a few seconds. Click or tap the small arrow at the top to bring it back, and swipe it sideways if it doesn’t fit.</dd></div>
+          <div><dt>Mouse and keyboard</dt><dd>Point, click, scroll and type as usual. In <b>Fullscreen</b>, Chrome and Edge on a computer also send shortcuts like <kbd>Alt+Tab</kbd>. Hold <kbd>Esc</kbd> to leave.</dd></div>
+          <div><dt>Phone or tablet</dt><dd>Tap to click. Drag with two fingers to scroll, pinch to zoom. The <b>Trackpad</b> / <b>Direct</b> button switches how touch works: to right-click, tap with two fingers in Trackpad, or press and hold in Direct.</dd></div>
+          <div><dt>Type on a touch screen</dt><dd><b>Keyboard</b> opens the on-screen keyboard. <b>Keys</b> has Esc, Ctrl, the arrow keys, copy and paste, and <b>Paste text</b>.</dd></div>
+          <div><dt>Controller or Xbox</dt><dd>Press any button to wake it up. As a mouse, the left stick moves the pointer, <b>A</b> clicks, <b>B</b> right-clicks and <b>Y</b> opens the keyboard. Hold both sticks in for 1 second for the menu. To use it as a controller in games, the other computer needs a <a href="https://github.com/blockfreeubg/remotedroid#game-controllers-passthrough-mode">one-time setup</a>.</dd></div>
+          <div><dt>Play games</dt><dd>Click <b>Game mode</b>: fullscreen, captured mouse and a faster picture. Hold <kbd>Esc</kbd> to leave.</dd></div>
+          <div><dt>Monitors, picture, sound and microphone</dt><dd><b>Monitors</b> switches screens. <b>Quality</b> changes the picture: try <b>Low bandwidth</b> if it stutters. <b>Sound</b> mutes. <b>Devices</b> has your headphones and microphone; the microphone may need a <a href="https://github.com/blockfreeubg/remotedroid#microphone-setup-on-the-broadcasters-computer">one-time setup</a> on the other computer.</dd></div>
+          <div><dt>Finish</dt><dd>Click <b>Disconnect</b>. RemoteDesk keeps running on the other computer until someone stops it there.</dd></div>
+        </dl>
       </div>
     </div>
   </div>
