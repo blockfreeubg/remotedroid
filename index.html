@@ -284,15 +284,19 @@
         <h3>On the computer you want to control</h3>
         <p class="small">Windows, Mac or Linux</p>
         <ol class="steps">
-          <li>Install <a href="https://www.python.org/downloads/">Python</a> 3.8 or newer, and <a href="https://www.google.com/chrome/">Chrome</a> or Edge.</li>
-          <li>Download RemoteDesk and unpack the ZIP. You get a folder called <code>remotedroid-main</code>.<br>
-            <a class="button" href="https://github.com/blockfreeubg/remotedroid/archive/refs/heads/main.zip">Download RemoteDesk (ZIP)</a></li>
-          <li>Start it. The files are in the <code>host</code> folder in there:
+          <li>You need <a href="https://www.google.com/chrome/">Chrome</a> or Edge on it.</li>
+          <li>Download RemoteDesk and unpack the ZIP:<br>
+            <a class="button" href="https://github.com/blockfreeubg/remotedroid/releases/latest/download/RemoteDesk-Windows.exe.zip">Windows</a>
+            <a class="button" href="https://github.com/blockfreeubg/remotedroid/releases/latest/download/RemoteDesk-Mac-AppleSilicon.zip">Mac (Apple chip)</a>
+            <a class="button" href="https://github.com/blockfreeubg/remotedroid/releases/latest/download/RemoteDesk-Mac-Intel.zip">Mac (Intel)</a>
+            <a class="button" href="https://github.com/blockfreeubg/remotedroid/releases/latest/download/RemoteDesk-Linux.zip">Linux</a></li>
+          <li>Start it:
             <dl class="systems">
-              <div><dt>Windows</dt><dd>double-click <code>start-host.bat</code> (it may show up as <code>start-host</code>)</dd></div>
-              <div><dt>Mac</dt><dd>open Terminal, type <code>python3</code> and a space, drag <code>host.py</code> into the window, press <kbd>Enter</kbd></dd></div>
-              <div><dt>Linux</dt><dd>open a terminal in <code>remotedroid-main</code> and run <code>./host/start-host.sh</code></dd></div>
-            </dl></li>
+              <div><dt>Windows</dt><dd>double-click <code>RemoteDesk-Windows.exe</code></dd></div>
+              <div><dt>Mac</dt><dd>double-click <code>RemoteDesk-Mac-…</code>: it opens in Terminal</dd></div>
+              <div><dt>Linux</dt><dd>open a terminal in that folder and run <code>./RemoteDesk-Linux</code></dd></div>
+            </dl>
+            <p class="small">For controllers in games on Windows, use the <a href="https://github.com/blockfreeubg/remotedroid#quick-start-broadcaster">version for Python</a>.</p></li>
           <li>It suggests a code, later the same one as last time. Press <kbd>Enter</kbd> to take it, or type <kbd>new</kbd> for a new one.</li>
           <li>A Chrome or Edge window opens. Click <b>Start sharing</b> and choose your entire screen. You can hide that window, but don’t close it.</li>
         </ol>
@@ -302,7 +306,7 @@
         <h3>On the device you control it from</h3>
         <p class="small">PC, phone, tablet or Xbox</p>
         <ol class="steps">
-          <li><a href="viewer.html">Open the viewer</a>, or double-click the <code>viewer.html</code> you downloaded.</li>
+          <li><a href="viewer.html">Open the viewer</a>.</li>
           <li>Type the code and press <b>Connect</b>. On your own device, tick <b>Remember the code on this device</b> first: then you only type it once.</li>
         </ol>
         <p class="done">That’s it: your mouse, keyboard, touch screen or controller now works on that computer. Next: <a href="#use">how to use it</a>.</p>
@@ -320,11 +324,12 @@
         <section>
           <h4>Windows</h4>
           <p>“Windows protected your PC”? Click <b>More info</b>, then <b>Run anyway</b>.</p>
-          <p>“Smart App Control blocked a file”? Right-click <code>start-host.bat</code>, choose <b>Properties</b>, tick <b>Unblock</b>, click <b>OK</b> and start it again.</p>
+          <p>“Smart App Control blocked a file”? It allows no exception for this program: use the <a href="https://github.com/blockfreeubg/remotedroid#quick-start-broadcaster">version for Python</a>.</p>
           <p>To send sound too, turn on <b>system audio</b> when you choose the screen.</p>
         </section>
         <section>
           <h4>Mac</h4>
+          <p>“Not opened”? Click <b>Done</b>, open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</p>
           <p>In <b>System Settings &gt; Privacy &amp; Security</b>, allow Chrome under <b>Screen &amp; System Audio Recording</b>, and Terminal under <b>System &amp; App Protection Override</b> (choose <b>Bypass System Protections</b>). Before macOS 27.3 that was called <b>Device Control and Data Access</b>, before macOS 27 <b>Accessibility</b>.</p>
           <p>Not in the list? Click <b>+</b>. Terminal is in Applications &gt; Utilities. Then quit Chrome and Terminal and start again.</p>
           <p>The second one lets everything you run in Terminal control your Mac, so switch it off when you stop using RemoteDesk.</p>
@@ -396,7 +401,7 @@
     <tr><th scope="row">Control a Mac</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td>Apple Silicon only</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
     <tr><th scope="row">Control a Linux PC</th><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="y" role="img" aria-label="Yes">✓</i><sup>3</sup></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
     <tr><th scope="row">No code or ID to enter</th><td>Once per device</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
-    <tr><th scope="row">No extra software on the host</th><td>Needs Python</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
+    <tr><th scope="row">No extra software on the host</th><td>Chrome or Edge</td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td><td><i class="y" role="img" aria-label="Yes">✓</i></td></tr>
     <tr><th scope="row">Stream a PlayStation or Xbox</th><td><i class="n" role="img" aria-label="No">✕</i></td><td>Paid plans</td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td><td><i class="n" role="img" aria-label="No">✕</i></td></tr>
     </tbody>
   </table></div>

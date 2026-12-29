@@ -160,7 +160,10 @@ and its screen is on. Somebody still has to unlock it. After **Stop sharing** it
 
 ### Without Python
 
-`python3 tools/build_app.py` (after `pip install pyinstaller`) turns RemoteDesk into one program in the folder `dist`, for the
+**[Download RemoteDesk as one program](https://github.com/blockfreeubg/remotedroid/releases/latest)** for Windows, Mac or Linux, unpack
+the ZIP and start it (on Linux from a terminal). Everything else works as described here, and options go behind its name.
+
+To build it yourself: `python3 tools/build_app.py` (after `pip install pyinstaller`) turns RemoteDesk into one program in the folder `dist`, for the
 system you run it on. The computer that runs it needs no Python, only Chrome or Edge. It isn't signed, so Windows and macOS warn
 before the first start. The Windows program has no virtual controllers: for those, use `host.py` with Python.
 

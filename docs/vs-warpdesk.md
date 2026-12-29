@@ -24,7 +24,7 @@ time limits in its free plan. RemoteDesk is a free, open source program that you
 | Several monitors | **Yes**, up to 8 | Not mentioned |
 | Several people at once | **Yes**, 3 by default, up to 10 | Not mentioned |
 | Game controllers | As a virtual Xbox controller (one-time setup) or as a mouse | "Beta" |
-| Computers you can control | Windows, macOS and Linux, if they run Python 3.8+ and Chrome or Edge | Windows and Linux on x64, Macs with Apple Silicon. No Intel Macs, no ARM PCs. |
+| Computers you can control | Windows, macOS and Linux, with Chrome or Edge | Windows and Linux on x64, Macs with Apple Silicon. No Intel Macs, no ARM PCs. |
 
 ## Why RemoteDesk
 
@@ -100,7 +100,7 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 
 ## Where WarpDesk is ahead
 
-* **Getting started:** it has an installer and a list of your computers. RemoteDesk needs Python and Chrome or Edge, and
+* **Getting started:** it has an installer and a list of your computers. RemoteDesk is a single file to start, needs Chrome or Edge, and
   some one-time steps, for example for sound on macOS and Linux.
 * **Nobody at the computer:** you can reach WarpDesk whenever its app is running and the computer is awake. With RemoteDesk,
   someone there has to click *Start sharing* each time it starts, unless you

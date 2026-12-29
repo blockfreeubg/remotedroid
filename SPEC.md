@@ -69,6 +69,7 @@ loads nothing from other sites and also works from disk. The README moved to `RE
 docs/vs-warpdesk.md links to its sections. The program itself did not change. "How to run it" gets people connected, "How to use it"
 explains the broadcaster page and the viewer after that. Both name buttons by their labels: when a label changes, change it there too.
 "How it compares" is the same table as docs/comparison.html (docs/comparison.png is a picture of it): change all three together.
+Its download buttons go to the newest release (`releases/latest/download/`), so release.yml must keep the names of the ZIP files.
 
 **Round 11 (what others had and we did not):** a shared clipboard for text (§20) · the code of last time is offered again (§7) ·
 `--auto-share` (§16.1) · RemoteDesk as one program without Python (§7). No protocol version change.
