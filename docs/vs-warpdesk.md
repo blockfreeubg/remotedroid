@@ -97,11 +97,12 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 * **Switch monitors:** every viewer picks the one they want to see ([how](../README.md#several-monitors)).
 * **Bring friends:** several people can watch or help at the same time, and you decide who may control.
 * **Send files** in both directions ([how](../README.md#files)).
+* **Record, take screenshots and chat** ([how](../README.md#tools)).
 * **Automate:** scripts on your computer can use the [API](API.md).
 
 ## Where WarpDesk is ahead
 
-* **Getting started:** it has an installer and a list of your computers. RemoteDesk is a single file to start, needs Chrome or Edge, and
+* **Getting started:** it has an installer. RemoteDesk is a single file to start, needs Chrome or Edge, and
   some one-time steps, for example for sound on macOS and Linux.
 * **Nobody at the computer:** you can reach WarpDesk whenever its app is running and the computer is awake. With RemoteDesk,
   someone there has to click *Start sharing* each time it starts, unless you
@@ -120,7 +121,7 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 
 * **RemoteDesk**, if you want to use your own computer from anywhere without paying, signing up or watching the clock, if
   you are on a phone or tablet, or if you want to know what the program does.
-* **WarpDesk**, if you want to stream a console, or want an installer and a list of your computers.
+* **WarpDesk**, if you want to stream a console, or want an installer.
 
 ---
 

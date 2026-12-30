@@ -100,6 +100,10 @@ CONFIGS = {
     "swenc-product": {"browser": "swenc", "productHints": True},
     "idle-swenc-product": {"browser": "swenc", "idleStatic": True, "productHints": True},
     "idle-saver-product": {"idleStatic": True, "res": "540", "fps": 30, "br": 1500, "productHints": True},  # 'Data saver'
+    # Steps of the viewer's automatic quality (SPEC section 23), for slow links: auto720@6000, auto720-30@3000, ...
+    "auto720": {"res": "720", "fps": 60, "br": 3600, "productHints": True},
+    "auto540": {"res": "540", "fps": 60, "br": 1800, "productHints": True},
+    "auto360": {"res": "360", "fps": 60, "br": 900, "productHints": True},
     # gaming: 1080p up to 30 Mbit/s at 60 vs 120 fps. drawHz = the source draws on a timer at that rate (headless rAF is
     # 60 Hz), mstp = the receiver reads every decoded frame (headless rendering, and so rVFC, is capped at 30-60 Hz),
     # pan = px/s the whole wallpaper scrolls while moving (every pixel changes, like a game's camera)

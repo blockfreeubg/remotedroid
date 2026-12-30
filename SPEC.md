@@ -80,6 +80,9 @@ version change.
 **Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
 relays. No protocol version change.
 
+**Round 14 (tools):** chat, screenshot, recording, small window, shortcuts, saved computers, and a picture that follows slow
+connections (§23). No protocol version change.
+
 ## 0. Product
 
 Low-latency, browser-based remote desktop.
@@ -1556,3 +1559,37 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
   of users. Ports: 3478 UDP and TCP, 61000-61999 UDP.
 * Known limits: no TLS and not on port 443, so a network that lets only web traffic through still blocks it. One place, no promise of
   being up. The tests never use it (`--host-resolver-rules` in tests/e2e/conftest.py).
+
+## 23. Tools, chat, saved computers, and the picture on slow connections (round 14)
+
+### 23.1 The picture follows the connection (`RD.adaptNext`, `videoParamsFor()` in host.html)
+
+* The broadcaster's page looks at each viewer's own video statistics (about once a second, §10b). `ADAPT_STEPS`: as set, then 720p with 3.6,
+  540p with 1.8 and 360p with 0.9 Mbit/s, all 60 fps. A step only limits: it never raises what was set or what the viewer asked for (`vq`).
+* Down: 4 samples in a row in which the encoder is held back by the network and the estimate is too low for the step; then as many steps as
+  needed. A still picture never counts. Up: 6 samples with enough room. As the estimate hardly grows beyond what is sent, the next step is
+  also just tried after 30 s of motion; each failure (down again within 20 s) doubles that pause, up to 8 minutes.
+* `#adapt` (on at each start of the page) switches it off.
+* Why (tests/perf/bench.py, median delay in ms while a window moves, last phase, simulated link; 6 Mbit/s one run, the others two):
+
+  | Link | As set (1080p, 12 Mbit/s) | The step for it | The same with 30 fps |
+  |---|---|---|---|
+  | 6 Mbit/s | 120 | 84 (720p) | |
+  | 3 Mbit/s | 149 | 117 (540p) | 149 |
+  | 1.5 Mbit/s | 254 | 96 (360p) | 134 |
+
+### 23.2 Chat
+
+* `chat` on `ctl`, after the login. V→H `{t:'chat', s}`; H→V `{t:'chat', ok:true}` once (this broadcaster has a chat) and `{t:'chat', s, from}`
+  (`from` = the viewer's name, `''` = the broadcaster). `s`: 1..500 characters after `cleanText`. The page passes a viewer's line to all others.
+  Everybody who is logged in may write, also without control; 5 lines at once and 1 per second, the rest is dropped. host.py never sees it.
+
+### 23.3 Viewer (`#tb-tools`)
+
+* Screenshot: the video's frame as PNG. Recording: `MediaRecorder` on the received tracks, WebM first, because H.264 in MP4 doesn't take a
+  picture that changes its size; in memory, at most 2 GB; ends with the session or its tracks and is saved then. `#badge-rec` shows it.
+* Small window: Picture in Picture; `disablePictureInPicture` is off only while it is open.
+* Shortcuts: `controller.keyCombo`. Locking the computer is left out on purpose: nobody could unlock it from here (§15).
+* `settings.saved`: at most 12 `{name, code}`, only with `#remember`; unticking it deletes them. The list is hidden while a link has changed
+  the signalling settings, so a stranger's server never learns which computer is looked for.
+* `#connect-form` has `onsubmit="return false"`: before the script ran, pressing Enter sent the form, and the code got into the address.

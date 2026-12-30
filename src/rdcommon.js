@@ -1522,6 +1522,11 @@
       if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
       return clipText(m.s) ? { t: 'clip', s: m.s } : null;
     },
+    // A line of chat (SPEC section 23).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      return s ? { t: 'chat', s: s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -1719,6 +1724,12 @@
       else if (r.ok && m.long === true) r.long = true;
       return r;
     },
+    // ok: this broadcaster has a chat. s: a line of it, from: who wrote it ('' = the broadcaster).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      if (s) return { t: 'chat', s: s, from: cleanText(m.from, 32) };
+      return m.ok === true ? { t: 'chat', ok: true } : null;
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -1826,6 +1837,59 @@
       },
       offline: Object.create(peer, { disconnected: { value: false } })
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Quality that follows the connection (SPEC section 23)
+  // ---------------------------------------------------------------------------------------------
+  var CHAT_MAX = 500;
+  // What a viewer's video is limited to, step by step. from: the estimate of the network (kbit/s) that a step needs. The
+  // bitrates leave a good part of a link unused: a full one is what makes the picture late. Fewer frames would not help.
+  var ADAPT_STEPS = [
+    null, // as set
+    { res: 720, fps: 60, br: 3600, from: 3500 },
+    { res: 540, fps: 60, br: 1800, from: 1200 },
+    { res: 360, fps: 60, br: 900, from: 0 }
+  ];
+  var ADAPT_FULL = 8000;          // the most that "as set" can need
+  var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
+  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
+
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStepFor(kbps, want) {
+    if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
+    for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
+    return ADAPT_STEPS.length - 1;
+  }
+  // a: adaptStart()'s object, changed here. s: a sample of the video's statistics (fields of hstats). want: the bitrate
+  // that was set, kbit/s. -> true if a.step changed.
+  function adaptNext(a, s, nowMs, want) {
+    if (!isNum(s.bwe) || !isNum(s.kbps) || !isNum(s.max) || s.bwe <= 0) { a.bad = a.good = 0; return false; }
+    var tgt = isNum(s.tgt) ? s.tgt : s.max;
+    var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
+    var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
+    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    a.good = !tight && high < a.step ? a.good + 1 : 0;
+    if (a.bad >= ADAPT_DOWN) {
+      a.step = low;
+      if (a.triedAt !== null && nowMs - a.triedAt < ADAPT_JUDGE_MS) a.wait = Math.min(ADAPT_TRY_MAX_MS, a.wait * 2);
+      a.triedAt = null;
+    } else if (a.good >= ADAPT_UP) {
+      a.step = high;
+    } else if (a.step > 0 && busy && !tight && nowMs - a.since >= a.wait) {
+      a.step--;
+      a.triedAt = nowMs;
+    } else if (a.triedAt !== null && nowMs - a.triedAt >= ADAPT_JUDGE_MS) {
+      a.triedAt = null;
+      a.wait = ADAPT_TRY_MS;
+    }
+    if (a.step === old) return false;
+    a.bad = a.good = 0;
+    a.since = nowMs;
+    return true;
   }
 
   // Token bucket: returns allow(nowMs) -> boolean, true for `burst` calls at once and `perSec` a second after that.
@@ -2065,6 +2129,10 @@
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    CHAT_MAX: CHAT_MAX,
+    ADAPT_STEPS: ADAPT_STEPS,
+    adaptStart: adaptStart,
+    adaptNext: adaptNext,
     openFileChannel: openFileChannel,
     fileMessage: fileMessage,
     FILE_CHUNK: FILE_CHUNK,

@@ -26,6 +26,7 @@ your settings stay.
 * [Bluetooth and other devices](#bluetooth-and-other-devices)
 * [Clipboard](#clipboard)
 * [Files](#files)
+* [Tools: screenshot, recording, chat, shortcuts](#tools)
 * [Controls](#controls)
 * [Gaming](#gaming)
 * [Device notes](#device-notes)
@@ -126,7 +127,7 @@ once on each viewer device:
 
 1. **On the broadcaster,** press Enter at the question to keep the code. Type `new` for a new random one, or type
    another code. The new one then takes the place of the saved one.
-2. **On the viewer,** enter the code, tick **Remember the code on this device** and press **Connect**. Once the
+2. **On the viewer,** enter the code, tick **Remember this computer on this device** and press **Connect**. Once the
    connection works, the browser saves the code. Next time it is already filled in: just press **Connect**. After a new
    code, enter that one once. Don't tick the box on a shared device.
 
@@ -251,10 +252,10 @@ phone on the same Wi-Fi, but:
 | `?code=…` | Also works, but prefer `#code=`: the part after `#` is never sent to the web server. |
 
 The viewer's advanced settings are saved in the browser. They hold the PeerJS server URL and key, the ICE servers
-JSON, your viewer name (shown to the broadcaster) and **Remember the code on this device**, plus your quality, stats and
+JSON, your viewer name (shown to the broadcaster) and [your computers](#your-computers), plus your quality, stats and
 sound choices. Address parameters override the saved server, key and ICE settings for that visit only; they are not saved
 (the page shows a notice when a link changed them), and a remembered code is not offered while they are in effect.
-**Remember the code on this device** is off by default; leave it off on shared devices.
+**Remember this computer on this device** is off by default; leave it off on shared devices.
 
 ## Several monitors
 
@@ -308,7 +309,7 @@ device.
 2. A red **Microphone on** at the top right of the page shows that the broadcaster's computer gets it. The menu says what the
    microphone is called there: choose that name in the program that is to hear you.
 3. **Switch it on by itself when I connect** makes it automatic from the next time on. When you connect through a link with a
-   code in it, that works only if this page remembers the code (**Remember the code on this device**): anybody can send you a
+   code in it, that works only if this page remembers the code (**Remember this computer on this device**): anybody can send you a
    link, and should not get your microphone with it.
 
 * **This device's default** follows your system: connect a headset, and its microphone is used from then on. You can also
@@ -415,6 +416,24 @@ this menu. The broadcaster page shows where the folder is, `--files-folder DIR` 
 * Files travel straight between the two browsers, encrypted like the picture.
 * Don't open files from people you don't trust: RemoteDesk doesn't check them for viruses, and your system may not warn you about
   files that viewers sent.
+
+## Tools
+
+Click **Tools** in the viewer's toolbar.
+
+* **Chat** with the broadcaster and the other viewers. The broadcaster answers in the **Chat** box of its page. Nothing is kept
+  when the pages close.
+* **Screenshot** saves the picture you see as a PNG on your device.
+* **Record** saves picture and sound as a video (WebM, or MP4 in Safari) when you stop it. It also ends, and is saved, when the
+  connection breaks. Up to 2 GB; it is kept in the browser until then. Ask the people you record.
+* **Small window** keeps the picture on top of your other windows, to watch only. Not every browser has it.
+* **Shortcuts** that your own device would keep for itself: switch program, show the desktop, close the window, Task Manager and
+  others, depending on the remote computer. Only for viewers who may control it.
+
+### Your computers
+
+With **Remember this computer on this device** ticked, every computer you connect to is listed on the start page: one click connects
+again. The ✕ forgets one, removing the tick forgets all. The codes are saved in this browser, so leave it off on shared devices.
 
 ## Controls
 
@@ -921,6 +940,9 @@ Biggest wins first:
    viewer device shows glitches with H.264.
 3. **Resolution, frame rate, bitrate** (broadcaster page; defaults 1080p, 60 fps, 12 Mbit/s).
    * Lower the resolution (720p, 540p) for slow networks or weak viewer devices. Use *native* for crisp text on a fast LAN.
+   * **Slow connections are handled by themselves:** when a viewer's connection can't take the picture, that viewer gets a smaller
+     one, which arrives sooner, and the full one again when there is room. **Smaller picture for viewers with a slow connection**
+     on the broadcaster page turns this off.
    * A lower frame rate (30 fps) does not reduce the delay. It only saves bandwidth and CPU.
    * 120 fps (the broadcaster's Frame rate setting, or a viewer's *Gaming* preset) moves more smoothly on fast screens,
      but needs 1.4 to 1.6 times the bitrate of 60 fps (see [Gaming](#the-gaming-preset-and-120-fps)).
@@ -1134,7 +1156,7 @@ standard WebRTC `RTCIceServer` objects:
    knows. It re-validates every input event, and releases all keys, buttons and virtual controllers whenever a viewer
    or the page goes away. The [API](#api-for-other-programs) is off unless you start it, and needs a token of its own.
 6. **Careful code handling.** `host.py` prints the code on the local console and saves it in a file that is private to
-   your user account ([where](#the-saved-code)). The viewer's *Remember the code on this device* is off by default, and a
+   your user account ([where](#the-saved-code)). The viewer's *Remember this computer on this device* is off by default, and a
    `#code=` / `?code=` in the viewer's address is removed as soon as it has been read.
 
 ### What you must do

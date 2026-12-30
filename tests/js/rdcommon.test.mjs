@@ -3793,3 +3793,36 @@ test('project pages (if present) are in sync with the sources', { skip: !PY && '
   const r = spawnSync(PY, [SYNC, '--check'], { encoding: 'utf8' });
   assert.equal(r.status, 0, 'run: python tools/sync_common.py\n' + r.stdout + r.stderr);
 });
+
+test('chat messages', () => {
+  assert.deepEqual(RD.validateViewerMessage({ t: 'chat', s: ' hi\u0000 ', x: 1 }, 'ctl', true), { t: 'chat', s: 'hi' });
+  assert.equal(RD.validateViewerMessage({ t: 'chat', s: 'hi' }, 'ctl', false), null, 'only after the login');
+  assert.equal(RD.validateViewerMessage({ t: 'chat', s: 'hi' }, 'rt', true), null);
+  for (const s of [undefined, 1, '', '  ', null]) assert.equal(RD.validateViewerMessage({ t: 'chat', s }, 'ctl', true), null);
+  assert.equal(RD.validateViewerMessage({ t: 'chat', s: 'x'.repeat(2000) }, 'ctl', true).s.length, RD.CHAT_MAX);
+  assert.deepEqual(RD.validateHostMessage({ t: 'chat', ok: true }), { t: 'chat', ok: true });
+  assert.deepEqual(RD.validateHostMessage({ t: 'chat', s: 'yo', from: 'A' }), { t: 'chat', s: 'yo', from: 'A' });
+  assert.equal(RD.validateHostMessage({ t: 'chat' }), null);
+});
+
+test('the quality follows the connection', () => {
+  const a = RD.adaptStart();
+  let t = 0;
+  const run = (n, s, want = 12000) => { for (let i = 0; i < n; i++) { t += 1000; RD.adaptNext(a, Object.assign({ kbps: 2000, tgt: 2500, max: 12000, lim: 'none' }, s), t, want); } return a.step; };
+  assert.equal(run(60, { bwe: 60000, tgt: 12000, kbps: 9000 }), 0, 'a fast connection keeps everything');
+  assert.equal(run(60, { bwe: 3000, kbps: 20 }), 0, 'a still picture says nothing');
+  assert.equal(run(3, { bwe: 6000, tgt: 6000, kbps: 5000 }), 0, 'not at once');
+  assert.equal(run(1, { bwe: 6000, tgt: 6000, kbps: 5000 }), 1);
+  const last = RD.ADAPT_STEPS.length - 1;
+  assert.equal(run(4, { bwe: 300, lim: 'bandwidth' }), last, 'as far as needed in one go');
+  assert.equal(run(6, { bwe: 60000, tgt: 450, max: 450, kbps: 300 }), 0, 'and back');
+  // Stuck estimate: the next step is tried, and after a failure less and less often.
+  run(4, { bwe: 6000, tgt: 6000, kbps: 5000 });
+  const ok = { bwe: 6000, tgt: 3600, max: 3600, kbps: 3000 };
+  assert.equal(run(29, ok), 1);
+  assert.equal(run(1, ok), 0, 'tried after 30 s');
+  assert.equal(run(4, { bwe: 6000, tgt: 6000, kbps: 5000 }), 1, 'failed');
+  assert.equal(run(59, ok), 1);
+  assert.equal(run(1, ok), 0, 'the next try after 60 s');
+  assert.equal(RD.adaptNext(RD.adaptStart(), { bwe: null, kbps: 1, max: 1 }, 1, 12000), false);
+});

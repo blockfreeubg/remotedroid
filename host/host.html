@@ -212,6 +212,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
           <option value="text">Text (documents, code)</option>
         </select>
       </label>
+      <label class="check"><input type="checkbox" id="adapt" checked> Smaller picture for viewers with a slow connection (less delay)</label>
       <p class="muted small" style="margin:10px 0 0">Changes apply live; a codec change reconnects the video.</p>
     </section>
 
@@ -236,6 +237,15 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <h2 id="h-viewers">Viewers <span id="viewer-count" class="count"></span></h2>
       <div id="viewers"></div>
       <div id="no-viewers" class="muted">No viewers connected.</div>
+    </section>
+
+    <section class="card wide" aria-labelledby="h-chat">
+      <h2 id="h-chat">Chat <span id="chat-new" class="count" hidden></span></h2>
+      <div id="chat-log" role="log" aria-live="polite" style="max-height:180px;overflow-y:auto;overflow-wrap:anywhere"></div>
+      <form id="chat-form" class="row" style="margin-top:8px" autocomplete="off">
+        <input type="text" id="chat-text" maxlength="500" placeholder="Write to all viewers" aria-label="Write to all viewers" style="flex:1 1 200px;min-width:0">
+        <button type="submit" class="slim">Send</button>
+      </form>
     </section>
 
     <section class="card wide" aria-labelledby="h-log">
@@ -1772,6 +1782,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
       return clipText(m.s) ? { t: 'clip', s: m.s } : null;
     },
+    // A line of chat (SPEC section 23).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      return s ? { t: 'chat', s: s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -1969,6 +1984,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       else if (r.ok && m.long === true) r.long = true;
       return r;
     },
+    // ok: this broadcaster has a chat. s: a line of it, from: who wrote it ('' = the broadcaster).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      if (s) return { t: 'chat', s: s, from: cleanText(m.from, 32) };
+      return m.ok === true ? { t: 'chat', ok: true } : null;
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -2076,6 +2097,59 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       },
       offline: Object.create(peer, { disconnected: { value: false } })
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Quality that follows the connection (SPEC section 23)
+  // ---------------------------------------------------------------------------------------------
+  var CHAT_MAX = 500;
+  // What a viewer's video is limited to, step by step. from: the estimate of the network (kbit/s) that a step needs. The
+  // bitrates leave a good part of a link unused: a full one is what makes the picture late. Fewer frames would not help.
+  var ADAPT_STEPS = [
+    null, // as set
+    { res: 720, fps: 60, br: 3600, from: 3500 },
+    { res: 540, fps: 60, br: 1800, from: 1200 },
+    { res: 360, fps: 60, br: 900, from: 0 }
+  ];
+  var ADAPT_FULL = 8000;          // the most that "as set" can need
+  var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
+  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
+
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStepFor(kbps, want) {
+    if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
+    for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
+    return ADAPT_STEPS.length - 1;
+  }
+  // a: adaptStart()'s object, changed here. s: a sample of the video's statistics (fields of hstats). want: the bitrate
+  // that was set, kbit/s. -> true if a.step changed.
+  function adaptNext(a, s, nowMs, want) {
+    if (!isNum(s.bwe) || !isNum(s.kbps) || !isNum(s.max) || s.bwe <= 0) { a.bad = a.good = 0; return false; }
+    var tgt = isNum(s.tgt) ? s.tgt : s.max;
+    var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
+    var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
+    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    a.good = !tight && high < a.step ? a.good + 1 : 0;
+    if (a.bad >= ADAPT_DOWN) {
+      a.step = low;
+      if (a.triedAt !== null && nowMs - a.triedAt < ADAPT_JUDGE_MS) a.wait = Math.min(ADAPT_TRY_MAX_MS, a.wait * 2);
+      a.triedAt = null;
+    } else if (a.good >= ADAPT_UP) {
+      a.step = high;
+    } else if (a.step > 0 && busy && !tight && nowMs - a.since >= a.wait) {
+      a.step--;
+      a.triedAt = nowMs;
+    } else if (a.triedAt !== null && nowMs - a.triedAt >= ADAPT_JUDGE_MS) {
+      a.triedAt = null;
+      a.wait = ADAPT_TRY_MS;
+    }
+    if (a.step === old) return false;
+    a.bad = a.good = 0;
+    a.since = nowMs;
+    return true;
   }
 
   // Token bucket: returns allow(nowMs) -> boolean, true for `burst` calls at once and `perSec` a second after that.
@@ -2315,6 +2389,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    CHAT_MAX: CHAT_MAX,
+    ADAPT_STEPS: ADAPT_STEPS,
+    adaptStart: adaptStart,
+    adaptNext: adaptNext,
     openFileChannel: openFileChannel,
     fileMessage: fileMessage,
     FILE_CHUNK: FILE_CHUNK,
@@ -2513,6 +2591,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     autoShare: /^[12]$/.test(hashParams.get('share') || '') ? +hashParams.get('share') : 0,
     autoPending: false,
     allowFiles: true,                           // SPEC 21
+    adapt: true, chatNew: 0,                   // smaller picture on slow connections; unread chat lines (SPEC 23)
     allowClip: true, clipWatch: false,          // clipWatch: host.py tells what is copied here (SPEC 20)
     fastWindow: hashParams.get('fast') === '1', // host.py's own window, started so that video has no extra delay
     // 'starting' | 'bridge' | 'offer-fallback' | 'fallback' | 'dormant' | 'fatal'
@@ -3119,6 +3198,38 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       v.clip = m.on;
       syncClipWatch();
     } else if (v.clip && clipAllowed(v)) bridgeSend({ t: 'clip', v: v.id, s: m.s });
+  }
+
+  // ----- chat (SPEC 23) -----
+  function handleViewerChat(v, m) {
+    if (!v.chatRate(now())) return; // too many: dropped
+    const from = v.name || 'Viewer ' + shortId(v.id);
+    for (const o of S.viewers.values()) if (o !== v) sendConn(o.ctl, { t: 'chat', s: m.s, from: from });
+    addChat(from, m.s);
+    if (document.hasFocus()) return;
+    S.chatNew++;
+    renderChatNew();
+  }
+  function sendChat() {
+    const s = RD.cleanText($('chat-text').value, RD.CHAT_MAX);
+    if (!s) return;
+    let n = 0;
+    for (const v of S.viewers.values()) if (sendConn(v.ctl, { t: 'chat', s: s, from: '' })) n++;
+    addChat('You', n ? s : s + '  (nobody is connected)');
+    $('chat-text').value = '';
+  }
+  function addChat(from, text) {
+    const box = $('chat-log'), line = document.createElement('div'), who = document.createElement('b');
+    who.textContent = from + ': ';
+    line.appendChild(who);
+    line.appendChild(document.createTextNode(text));
+    box.appendChild(line);
+    while (box.childNodes.length > 200) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function renderChatNew() {
+    $('chat-new').hidden = !S.chatNew;
+    $('chat-new').textContent = S.chatNew ? S.chatNew + ' new' : '';
   }
 
   // ----- files (SPEC 21): this page only passes them on between the viewer's channel and host.py -----
@@ -3855,6 +3966,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       lastPower: JSON.stringify({ t: 'power', display: '', locked: false, wake: false }), wakeAt: 0,
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
       fileDc: null, lastFiles: null, fileId: 0, filePut: false, fileSent: 0, // its file channel, the last "ok", its transfer (SPEC 21)
+      adapt: RD.adaptStart(), chatTold: false, chatRate: RD.rateLimit(5, 1), // SPEC 23
       clip: false, lastClip: '', // it wants to share the clipboard; the last "ok" it was sent (SPEC 20)
       mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
@@ -3941,6 +4053,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'statreq': handleStatReq(v, m); break;
       case 'wake': handleWake(v); break;
       case 'clip': handleViewerClip(v, m); break;
+      case 'chat': handleViewerChat(v, m); break;
       case 'sig': if (directTo(v) && v.sigRate(now())) S.direct.receive(v.id, m); break; // too many: dropped
       default: forwardInput(v, m); break; // mb k txt ws rel gpd (+ mm mr gp, also accepted on ctl)
     }
@@ -4134,6 +4247,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     sendMic(v);
     sendClipState(v);
     sendFileState(v);
+    if (!v.chatTold) v.chatTold = sendConn(v.ctl, { t: 'chat', ok: true });
     syncClipWatch();
   }
   // screens (SPEC 17): optional; nothing is sent while there is nothing to choose or to say, then every change.
@@ -4462,7 +4576,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }, delay);
   }
 
-  function videoParamsFor(v) {
+  // What this viewer's video may use: as set here or by the viewer (vq), and no more than its connection can take (SPEC 23).
+  function videoParamsFor(v, unlimited) {
     const st = S.settings;
     const cap = capFor(v);
     const nativeH = cap ? cap.nativeH : 0;
@@ -4472,6 +4587,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (isNum(v.vq.br)) br = v.vq.br;
     if (isNum(v.vq.fps)) fps = v.vq.fps;
     if (isNum(v.vq.sc)) sc = Math.max(1, v.vq.sc);
+    const step = !unlimited && S.adapt ? RD.ADAPT_STEPS[v.adapt.step] : null;
+    if (step) {
+      br = Math.min(br, step.br);
+      fps = Math.min(fps, step.fps);
+      if (nativeH > 0) sc = Math.min(8, Math.max(sc, nativeH / step.res));
+    }
     return {
       maxBitrate: Math.round(br * 1000),
       maxFramerate: fps,
@@ -4808,6 +4929,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }
     v.vverdict = verdict && typeof verdict.code === 'string' ? verdict : null;
     noteVerdict(v);
+    if (S.adapt && s && RD.adaptNext(v.adapt, s, now(), videoParamsFor(v, true).maxBitrate / 1000)) {
+      const step = RD.ADAPT_STEPS[v.adapt.step];
+      log('Video to ' + vLabel(v) + (step ? ': limited to ' + step.res + 'p for its slow connection.' : ': full quality again.'));
+      tuneCall(v, 'video');
+    }
     if (v.statreq && s) sendConn(v.ctl, s);
     updateViewerStats(v);
   }
@@ -6325,6 +6451,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       log(S.allowFiles ? 'Viewers who can control can send and get files.' : 'Viewers cannot send or get files.');
       broadcastState();
     });
+    $('adapt').addEventListener('change', () => {
+      S.adapt = $('adapt').checked;
+      log(S.adapt ? 'Viewers with a slow connection get a smaller picture.' : 'The picture does not follow the connection.');
+      for (const v of S.viewers.values()) { v.adapt = RD.adaptStart(); tuneCall(v, 'video'); }
+    });
+    $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat(); });
+    window.addEventListener('focus', () => { S.chatNew = 0; renderChatNew(); });
     $('allow-clip').addEventListener('change', () => {
       S.allowClip = $('allow-clip').checked;
       log('Clipboard ' + (S.allowClip ? 'shared with viewers who can control.' : 'not shared.'));

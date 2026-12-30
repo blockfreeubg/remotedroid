@@ -12,6 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="referrer" content="no-referrer">
 <title>RemoteDesk Viewer</title>
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3ClinearGradient id='a' x2='1' y2='1'%3E%3Cstop stop-color='%234d8dff'/%3E%3Cstop offset='1' stop-color='%237c5cff'/%3E%3C/linearGradient%3E%3Crect width='512' height='512' rx='116' fill='url(%23a)'/%3E%3Cpath fill='%23fff' d='M64 151A54 54 0 0 1 118 97L340 97A54 54 0 0 1 394 151L394 212.9A7 7 0 0 1 384.6 219.5L267.6 176.2A39.2 39.2 0 0 0 217.2 226.6L251.6 319.6A7 7 0 0 1 245 329L118 329A54 54 0 0 1 64 275ZM131 393A21 21 0 0 1 152 372L266.1 372A7 7 0 0 1 272.7 376.6L283 404.6A7 7 0 0 1 276.5 414L152 414A21 21 0 0 1 131 393Z'/%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='26.4' stroke-linejoin='round' d='M254 213L436.4 280.4L357.9 316.9L321.4 395.4Z'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="data:image/png;base64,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">
 <style>
@@ -174,7 +175,13 @@ details[open] summary::before { transform: rotate(90deg); }
   max-height: calc(100% - var(--sat) - var(--sab) - 84px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
 }
 .menu > * { flex: 0 0 auto; }
-#devices-menu, #files-menu { width: min(400px, calc(100% - 16px)); }
+#devices-menu, #files-menu, #chat-menu { width: min(400px, calc(100% - 16px)); }
+#chat-log { height: 180px; overflow-y: auto; margin: 0 10px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#chat-form { display: flex; gap: 8px; padding: 6px; }
+#chat-form .field { flex: 1 1 auto; min-width: 0; }
+#saved { margin-bottom: 6px; }
+#saved .saved-row { display: flex; gap: 8px; margin-top: 8px; }
+#saved .saved-go { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .qopt { justify-content: flex-start; text-align: left; min-height: 48px; border: 0; background: transparent; }
 .menu .qopt.ticked { min-height: 42px; }
 .menu .menu-head { margin: 8px 10px 2px; color: var(--muted); font-size: 13px; font-weight: 700; }
@@ -239,6 +246,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
     <symbol id="i-files" viewBox="0 0 24 24"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-7L10 5H5a2 2 0 0 0-2 2.5z"/><path d="M12 17v-6M9.5 13.3 12 11l2.5 2.3"/></symbol>
     <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4.5" height="6.5" rx="1.6"/><rect x="17" y="13" width="4.5" height="6.5" rx="1.6"/><path d="M19.2 19.5c0 1.5-2 2.5-5.2 2.5"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><path d="M16.75 13.5V20M13.5 16.75H20"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/></symbol>
   </defs>
 </svg>
@@ -249,13 +257,14 @@ details[open] summary::before { transform: rotate(90deg); }
       <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><path fill="#fff" d="M64 151A54 54 0 0 1 118 97L340 97A54 54 0 0 1 394 151L394 212.9A7 7 0 0 1 384.6 219.5L267.6 176.2A39.2 39.2 0 0 0 217.2 226.6L251.6 319.6A7 7 0 0 1 245 329L118 329A54 54 0 0 1 64 275ZM131 393A21 21 0 0 1 152 372L266.1 372A7 7 0 0 1 272.7 376.6L283 404.6A7 7 0 0 1 276.5 414L152 414A21 21 0 0 1 131 393Z"/><path fill="#fff" stroke="#fff" stroke-width="26.4" stroke-linejoin="round" d="M254 213L436.4 280.4L357.9 316.9L321.4 395.4Z"/></svg>
       <div><h1>RemoteDesk</h1><p>Remote desktop viewer</p></div>
     </div>
-    <form id="connect-form" autocomplete="off" novalidate>
+    <div id="saved" hidden></div>
+    <form id="connect-form" autocomplete="off" novalidate onsubmit="return false">
       <label class="lbl" for="code">Code from the broadcaster</label>
       <input id="code" class="field" type="text" name="rd-code" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="128" placeholder="XXXX-XXXX-XXXX" aria-describedby="code-hint">
       <div id="code-hint" class="hint" aria-live="polite"></div>
       <label class="lbl" for="name">Your name <span class="opt">(optional)</span></label>
       <input id="name" class="field" type="text" name="rd-name" maxlength="32" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Shown to the broadcaster">
-      <label class="check"><input id="remember" type="checkbox"><span>Remember the code on this device</span></label>
+      <label class="check"><input id="remember" type="checkbox"><span>Remember this computer on this device</span></label>
       <p id="link-notice" class="notice" role="note" hidden></p>
       <button id="connect" class="btn primary" type="submit">Connect</button>
       <button id="cancel" class="btn wide" type="button" hidden>Cancel</button>
@@ -301,7 +310,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="overlay-cancel" class="btn" type="button" hidden>Cancel</button>
   </div>
   <button id="media-unlock" class="unlock" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span id="media-unlock-text">Tap to enable sound</span></button>
-  <div id="badges"><span id="badge-mic" class="badge live" hidden>Microphone on</span><span id="badge-viewonly" class="badge" hidden>View only</span></div>
+  <div id="badges"><span id="badge-rec" class="badge live" hidden>Recording</span><span id="badge-mic" class="badge live" hidden>Microphone on</span><span id="badge-viewonly" class="badge" hidden>View only</span></div>
   <pre id="stats" hidden></pre>
   <button id="tb-handle" type="button" aria-label="Show toolbar" title="Show toolbar"><svg class="icon" aria-hidden="true"><use href="#i-chev"/></svg></button>
   <div id="toolbar" class="tb-hidden" role="toolbar" aria-label="Remote session controls">
@@ -320,6 +329,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <div class="vol" id="tb-volume-wrap"><input id="tb-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>
     <button id="tb-devices" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Your headphones, microphone and controllers"><svg class="icon" aria-hidden="true"><use href="#i-headset"/></svg><span class="tl">Devices</span></button>
     <button id="tb-files" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Send files to the remote computer or get them from there" hidden><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="tl">Files</span></button>
+    <button id="tb-tools" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Screenshot, recording, chat and shortcuts"><svg class="icon" aria-hidden="true"><use href="#i-tools"/></svg><span class="tl" id="tb-tools-v">Tools</span></button>
     <button id="tb-fullscreen" class="tb" type="button" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-fs"/></svg><span class="tl">Fullscreen</span></button>
     <div class="tb-sep" aria-hidden="true"></div>
     <button id="disconnect" class="tb danger" type="button" title="Disconnect"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="tl">Disconnect</span></button>
@@ -328,6 +338,15 @@ details[open] summary::before { transform: rotate(90deg); }
   <div id="screen-menu" class="panel menu" role="menu" aria-label="Monitors" hidden></div>
   <div id="devices-menu" class="panel menu" role="menu" aria-label="Devices" hidden></div>
   <div id="files-menu" class="panel menu" role="menu" aria-label="Files" hidden></div>
+  <div id="tools-menu" class="panel menu" role="menu" aria-label="Tools" hidden></div>
+  <div id="chat-menu" class="panel menu" role="dialog" aria-label="Chat" hidden>
+    <div class="menu-head">Chat with the broadcaster and the other viewers</div>
+    <div id="chat-log" role="log" aria-live="polite"></div>
+    <form id="chat-form" autocomplete="off" onsubmit="return false">
+      <input id="chat-text" class="field" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Write something" aria-label="Write something">
+      <button class="btn" type="submit">Send</button>
+    </form>
+  </div>
   <input id="files-input" type="file" multiple hidden tabindex="-1" aria-hidden="true">
   <div id="keysbar" class="panel" role="toolbar" aria-label="Special keys" hidden></div>
   <div id="paste-dialog" class="panel" role="dialog" aria-label="Paste text" hidden>
@@ -1866,6 +1885,11 @@ details[open] summary::before { transform: rotate(90deg); }
       if (typeof m.on === 'boolean') return { t: 'clip', on: m.on };
       return clipText(m.s) ? { t: 'clip', s: m.s } : null;
     },
+    // A line of chat (SPEC section 23).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      return s ? { t: 'chat', s: s } : null;
+    },
     sig: function (m) {
       return sigMessage(m, false);
     },
@@ -2063,6 +2087,12 @@ details[open] summary::before { transform: rotate(90deg); }
       else if (r.ok && m.long === true) r.long = true;
       return r;
     },
+    // ok: this broadcaster has a chat. s: a line of it, from: who wrote it ('' = the broadcaster).
+    chat: function (m) {
+      var s = cleanText(m.s, CHAT_MAX);
+      if (s) return { t: 'chat', s: s, from: cleanText(m.from, 32) };
+      return m.ok === true ? { t: 'chat', ok: true } : null;
+    },
     sig: function (m) {
       return sigMessage(m, true);
     },
@@ -2170,6 +2200,59 @@ details[open] summary::before { transform: rotate(90deg); }
       },
       offline: Object.create(peer, { disconnected: { value: false } })
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Quality that follows the connection (SPEC section 23)
+  // ---------------------------------------------------------------------------------------------
+  var CHAT_MAX = 500;
+  // What a viewer's video is limited to, step by step. from: the estimate of the network (kbit/s) that a step needs. The
+  // bitrates leave a good part of a link unused: a full one is what makes the picture late. Fewer frames would not help.
+  var ADAPT_STEPS = [
+    null, // as set
+    { res: 720, fps: 60, br: 3600, from: 3500 },
+    { res: 540, fps: 60, br: 1800, from: 1200 },
+    { res: 360, fps: 60, br: 900, from: 0 }
+  ];
+  var ADAPT_FULL = 8000;          // the most that "as set" can need
+  var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
+  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
+
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStepFor(kbps, want) {
+    if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
+    for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
+    return ADAPT_STEPS.length - 1;
+  }
+  // a: adaptStart()'s object, changed here. s: a sample of the video's statistics (fields of hstats). want: the bitrate
+  // that was set, kbit/s. -> true if a.step changed.
+  function adaptNext(a, s, nowMs, want) {
+    if (!isNum(s.bwe) || !isNum(s.kbps) || !isNum(s.max) || s.bwe <= 0) { a.bad = a.good = 0; return false; }
+    var tgt = isNum(s.tgt) ? s.tgt : s.max;
+    var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
+    var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
+    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    a.good = !tight && high < a.step ? a.good + 1 : 0;
+    if (a.bad >= ADAPT_DOWN) {
+      a.step = low;
+      if (a.triedAt !== null && nowMs - a.triedAt < ADAPT_JUDGE_MS) a.wait = Math.min(ADAPT_TRY_MAX_MS, a.wait * 2);
+      a.triedAt = null;
+    } else if (a.good >= ADAPT_UP) {
+      a.step = high;
+    } else if (a.step > 0 && busy && !tight && nowMs - a.since >= a.wait) {
+      a.step--;
+      a.triedAt = nowMs;
+    } else if (a.triedAt !== null && nowMs - a.triedAt >= ADAPT_JUDGE_MS) {
+      a.triedAt = null;
+      a.wait = ADAPT_TRY_MS;
+    }
+    if (a.step === old) return false;
+    a.bad = a.good = 0;
+    a.since = nowMs;
+    return true;
   }
 
   // Token bucket: returns allow(nowMs) -> boolean, true for `burst` calls at once and `perSec` a second after that.
@@ -2409,6 +2492,10 @@ details[open] summary::before { transform: rotate(90deg); }
     // messages
     jsonSize: jsonSize,
     clipFits: clipFits,
+    CHAT_MAX: CHAT_MAX,
+    ADAPT_STEPS: ADAPT_STEPS,
+    adaptStart: adaptStart,
+    adaptNext: adaptNext,
     openFileChannel: openFileChannel,
     fileMessage: fileMessage,
     FILE_CHUNK: FILE_CHUNK,
@@ -5842,6 +5929,8 @@ details[open] summary::before { transform: rotate(90deg); }
   var MIC_RETRY_MS = [1000, 3000, 10000]; // pauses before it is placed again, the last one from then on
   var PASTE_MAX = 16000;
   var NAME_MAX = 32;
+  var SAVED_MAX = 12;              // computers on the connect screen (SPEC 23)
+  var REC_MAX = 2e9;               // bytes: a recording is kept in memory until it ends
   var QUALITY = {
     host: { label: 'Broadcaster default', sub: 'Use the broadcaster\'s settings' },
     // fps and sub of 'game' follow this screen's refresh rate (gameFps(), qualitySub())
@@ -5896,7 +5985,7 @@ details[open] summary::before { transform: rotate(90deg); }
     'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-mic', 'badge-viewonly', 'stats',
     'tb-handle', 'toolbar', 'tb-keyboard', 'tb-keys', 'tb-mouse', 'tb-mouse-v', 'tb-touch', 'tb-touch-v', 'tb-gamepad', 'tb-gamepad-v',
     'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-devices', 'tb-fullscreen',
-    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'files-input', 'tb-files', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
+    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'files-input', 'tb-files', 'tb-tools', 'tb-tools-v', 'tools-menu', 'chat-menu', 'chat-log', 'chat-form', 'chat-text', 'badge-rec', 'saved', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
   var el = {};
   ids.forEach(function (id) { el[id] = $(id); });
 
@@ -5960,6 +6049,10 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------- settings (localStorage, try/catch)
   function str(v, max) { return typeof v === 'string' ? cutStr(v, max) : ''; }
   function savedDevice(v) { return isObj(v) && typeof v.id === 'string' && v.id ? { id: str(v.id, 256), name: str(v.name, 200) } : null; }
+  function savedComputers(v) {
+    return (Array.isArray(v) ? v : []).filter(function (c) { return isObj(c) && typeof c.code === 'string' && c.code; }).slice(0, SAVED_MAX)
+      .map(function (c) { return { name: str(c.name, 64), code: str(c.code, 128) }; });
+  }
   function loadSettings() {
     var o = null;
     try { o = JSON.parse(W.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { o = null; }
@@ -5974,13 +6067,14 @@ details[open] summary::before { transform: rotate(90deg); }
       // Devices (SPEC 18). micAuto: the microphone is switched on by itself; micHinted: this browser has said once that it can
       // be used; mic / out: the chosen ones {id, name}, null = the system's default; pad: the controller mode the user chose,
       // '' = automatic.
+      saved: remember ? savedComputers(o.saved) : [], // [{name, code}], the last used first (SPEC 23)
       clip: o.clip === true, // the clipboard is shared (SPEC 20)
       micAuto: o.micAuto === true, micHinted: o.micHinted === true, mic: savedDevice(o.mic), out: savedDevice(o.out), pad: o.pad === 'pad' || o.pad === 'mouse' ? o.pad : ''
     };
   }
   var settings = loadSettings();
   function saveSettings() {
-    if (!settings.remember) settings.code = '';
+    if (!settings.remember) { settings.code = ''; settings.saved = []; }
     try { W.localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) { /* storage unavailable */ }
   }
 
@@ -6301,6 +6395,7 @@ details[open] summary::before { transform: rotate(90deg); }
     var busy = p === 'connecting' || p === 'authenticating';
     el['connect-screen'].hidden = inSession;
     el.viewer.hidden = !inSession;
+    if (!inSession) renderSaved();
     el.connect.disabled = busy || !!capProblem;
     el.connect.textContent = busy ? 'Connecting\u2026' : (p === 'error' || p === 'closed' ? 'Connect again' : 'Connect');
     el.cancel.hidden = !busy;
@@ -6371,6 +6466,9 @@ details[open] summary::before { transform: rotate(90deg); }
     el['tb-devices'].setAttribute('aria-pressed', !el['devices-menu'].hidden || mic.on ? 'true' : 'false');
     el['tb-files'].hidden = S.files === null;
     el['tb-files'].setAttribute('aria-pressed', !el['files-menu'].hidden || files.cur ? 'true' : 'false');
+    el['tb-tools'].setAttribute('aria-pressed', !el['tools-menu'].hidden || !el['chat-menu'].hidden || chat.unread ? 'true' : 'false');
+    el['tb-tools-v'].textContent = chat.unread ? 'Tools (' + chat.unread + ')' : 'Tools';
+    el['badge-rec'].hidden = !rec;
     el['tb-mute'].setAttribute('aria-pressed', settings.muted ? 'true' : 'false');
     el['tb-mute-icon'].setAttribute('href', settings.muted ? '#i-mute' : '#i-vol');
     el['tb-mute-v'].textContent = settings.muted ? 'Muted' : 'Sound';
@@ -6751,6 +6849,7 @@ details[open] summary::before { transform: rotate(90deg); }
     else if (msg.t === 'mic') onMicMsg(s, msg);
     else if (msg.t === 'clip') onClip(s, msg);
     else if (msg.t === 'files') onFiles(s, msg);
+    else if (msg.t === 'chat') onChat(msg);
     else if (msg.t === 'sig') { if (s.sig && s.sigRate(now())) s.direct.receive(s.keys.peerId, msg); } // too many: dropped
     // unknown types are ignored
   }
@@ -6825,7 +6924,11 @@ details[open] summary::before { transform: rotate(90deg); }
     clearRecon();
     acquireWakeLock(); // let go while waiting for a sleeping computer
     // A code that came in a link replaces the remembered one only if the user ticked "remember" on this visit.
-    if (settings.remember && (!target.fromLink || rememberTouched)) { settings.code = C.format(target.norm); saveSettings(); }
+    if (settings.remember && (!target.fromLink || rememberTouched)) {
+      settings.code = C.format(target.norm);
+      settings.saved = savedComputers([{ name: S.hostName, code: settings.code }].concat(settings.saved.filter(function (c) { return c.code !== settings.code; })));
+      saveSettings();
+    }
     S.statusText = 'Connected to ' + S.hostName;
     S.phase = 'connected';
     render();
@@ -7195,6 +7298,9 @@ details[open] summary::before { transform: rotate(90deg); }
   }
 
   function endSession(phase, message) {
+    stopRecording();
+    closePip();
+    chat.ok = false;
     clearRecon();
     teardownSession();
     S.error = phase === 'error' ? (message || 'Error') : null;
@@ -8308,6 +8414,198 @@ details[open] summary::before { transform: rotate(90deg); }
     });
   }
 
+  // ----- tools (SPEC 23): screenshot, recording, picture in picture, chat, shortcuts -----
+  function stamp() {
+    var d = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+    return 'RemoteDesk ' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + '.' + two(d.getMinutes()) + '.' + two(d.getSeconds());
+  }
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob), a = D.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    D.body.appendChild(a);
+    a.click();
+    D.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+  }
+  function screenshot() {
+    var v = el.video;
+    if (!S.hasVideo || !v.videoWidth) { toast('There is no picture yet.'); return; }
+    var c = D.createElement('canvas');
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    try {
+      c.getContext('2d').drawImage(v, 0, 0);
+      c.toBlob(function (b) {
+        if (!b) { toast('The screenshot did not work.'); return; }
+        download(b, stamp() + '.png');
+        toast('Screenshot saved.');
+      }, 'image/png');
+    } catch (e) { toast('The screenshot did not work.'); }
+  }
+  // rec: {mr, parts, size, type}. It ends with the session, and when the picture's track ends (a reconnect).
+  var rec = null;
+  function recordType() {
+    if (typeof W.MediaRecorder !== 'function') return null;
+    // WebM first: H.264 in MP4 does not take a picture that changes its size.
+    var ok = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].filter(function (t) {
+      try { return W.MediaRecorder.isTypeSupported(t); } catch (e) { return false; }
+    });
+    return ok[0] || null;
+  }
+  function startRecording() {
+    var type = recordType(), v = el.video.srcObject, a = el.audio.srcObject;
+    if (rec || !type) return;
+    if (!S.hasVideo || !v) { toast('There is no picture yet.'); return; }
+    var r = { mr: null, parts: [], size: 0, type: type };
+    try {
+      r.mr = new W.MediaRecorder(new W.MediaStream(v.getVideoTracks().concat(a ? a.getAudioTracks() : [])), { mimeType: type, videoBitsPerSecond: 8000000 });
+      r.mr.ondataavailable = function (e) {
+        if (!e.data || !e.data.size) return;
+        r.parts.push(e.data);
+        r.size += e.data.size;
+        if (r.size > REC_MAX && r.mr.state !== 'inactive') { toast('The recording is full: 2 GB is the limit.', 6000); r.mr.stop(); }
+      };
+      r.mr.onstop = function () {
+        if (rec === r) rec = null;
+        if (r.size) {
+          download(new Blob(r.parts, { type: type.split(';')[0] }), stamp() + (type.indexOf('mp4') >= 0 ? '.mp4' : '.webm'));
+          toast('Recording saved.', 5000);
+        } else toast('Nothing was recorded.');
+        r.parts = [];
+        toolsChanged();
+      };
+      r.mr.onerror = function () { toast('The recording stopped because of an error.', 5000); };
+      r.mr.start(1000);
+    } catch (e) { warn('recording:', errText(e)); toast('This browser cannot record the picture.'); return; }
+    rec = r;
+    toast('Recording. It is saved when you stop it.');
+    toolsChanged();
+  }
+  function stopRecording() {
+    if (rec && rec.mr.state !== 'inactive') { try { rec.mr.stop(); } catch (e) { /* it has ended */ } }
+  }
+  function pipSupported() { return D.pictureInPictureEnabled === true && typeof el.video.requestPictureInPicture === 'function'; }
+  function closePip() {
+    el.video.disablePictureInPicture = true; // this also closes it; no button of the browser on the picture
+  }
+  function togglePip() {
+    if (D.pictureInPictureElement) { closePip(); return; }
+    el.video.disablePictureInPicture = false;
+    el.video.requestPictureInPicture().then(null, function () { closePip(); toast('The small window did not open.'); });
+  }
+  // Key combinations that a browser or this device would keep for itself.
+  function shortcuts() {
+    var p = S.platform;
+    if (p === 'macos') {
+      return [['Search (Spotlight)', ['MetaLeft', 'Space']], ['All windows (Mission Control)', ['ControlLeft', 'ArrowUp']], ['Switch program', ['MetaLeft', 'Tab']],
+        ['Close window', ['MetaLeft', 'KeyW']], ['Force a program to quit', ['MetaLeft', 'AltLeft', 'Escape']]];
+    }
+    if (p === 'windows') {
+      return [['Search', ['MetaLeft', 'KeyS']], ['All windows', ['MetaLeft', 'Tab']], ['Switch program', ['AltLeft', 'Tab']], ['Show the desktop', ['MetaLeft', 'KeyD']],
+        ['File Explorer', ['MetaLeft', 'KeyE']], ['Close window', ['AltLeft', 'F4']], ['Task Manager', ['ControlLeft', 'ShiftLeft', 'Escape']]];
+    }
+    return [['Switch program', ['AltLeft', 'Tab']], ['Show the desktop', ['MetaLeft', 'KeyD']], ['Close window', ['AltLeft', 'F4']]];
+  }
+  function toolsChanged() {
+    if (!el['tools-menu'].hidden) buildToolsMenu();
+    renderToolbar();
+  }
+  function buildToolsMenu() {
+    var menu = el['tools-menu'];
+    while (menu.firstChild) menu.removeChild(menu.firstChild);
+    var head = function (text) { var n = D.createElement('div'); n.className = 'menu-head'; n.textContent = text; menu.appendChild(n); };
+    var button = function (key, label, sub, fn, stay) {
+      var b = menuOption(label, sub, false, function () { if (!stay) hidePanel(menu); fn(); });
+      b.setAttribute('role', 'menuitem');
+      b.removeAttribute('aria-checked');
+      b.setAttribute('data-tool', key);
+      menu.appendChild(b);
+    };
+    if (chat.ok) button('chat', 'Chat', chat.unread ? chat.unread + ' new' : '', openChat);
+    button('shot', 'Screenshot', 'saved on this device', screenshot);
+    if (rec) button('rec', 'Stop recording', 'and save it', stopRecording);
+    else if (recordType()) button('rec', 'Record', 'picture and sound', startRecording);
+    if (pipSupported()) button('pip', D.pictureInPictureElement ? 'Close the small window' : 'Small window', D.pictureInPictureElement ? '' : 'stays on top', togglePip);
+    if (!controller || !canControl()) return;
+    head('On the remote computer');
+    shortcuts().forEach(function (k, i) {
+      button('key' + i, k[0], '', function () { if (controller) { try { controller.keyCombo(k[1]); } catch (e) { warn(errText(e)); } } });
+    });
+  }
+  // chat.ok: this broadcaster has a chat.
+  var chat = { ok: false, unread: 0 };
+  function onChat(msg) {
+    if (msg.ok) { chat.ok = true; toolsChanged(); return; }
+    var from = msg.from || S.hostName;
+    addChat(from, msg.s);
+    if (!el['chat-menu'].hidden) return;
+    chat.unread++;
+    toast(from + ': ' + msg.s, 6000);
+    toolsChanged();
+  }
+  function addChat(from, text) {
+    var box = el['chat-log'], line = D.createElement('div'), who = D.createElement('b');
+    who.textContent = from + ': ';
+    line.appendChild(who);
+    line.appendChild(D.createTextNode(text));
+    box.appendChild(line);
+    while (box.childNodes.length > 200) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function openChat() {
+    closeMenus();
+    chat.unread = 0;
+    showPanel(el['chat-menu']);
+    el['chat-log'].scrollTop = el['chat-log'].scrollHeight;
+    exitPointerLock();
+    el['chat-text'].focus({ preventScroll: true });
+  }
+  function sendChat() {
+    var t = C.clean(el['chat-text'].value, RDC.CHAT_MAX);
+    if (!t) return;
+    if (!sendMsg({ t: 'chat', s: t }, 'ctl')) { toast('Not sent: the connection is interrupted.'); return; }
+    addChat('You', t);
+    el['chat-text'].value = '';
+  }
+
+  // ----- the computers on the connect screen (SPEC 23) -----
+  function renderSaved() {
+    var box = el.saved, list = settings.saved, busy = S.phase === 'connecting' || S.phase === 'authenticating';
+    // Never with a server that a link brought along: it would learn who is looking for whom.
+    box.hidden = !list.length || linkChanges().length > 0;
+    while (box.firstChild) box.removeChild(box.firstChild);
+    if (box.hidden) return;
+    var head = D.createElement('div');
+    head.className = 'lbl';
+    head.textContent = 'Your computers';
+    box.appendChild(head);
+    list.forEach(function (c) {
+      var row = D.createElement('div'), go = D.createElement('button'), del = D.createElement('button');
+      var name = c.name || 'Computer';
+      row.className = 'saved-row';
+      go.type = del.type = 'button';
+      go.className = 'btn saved-go';
+      go.textContent = name;
+      go.disabled = busy || !!capProblem;
+      go.addEventListener('click', function () { el.code.value = c.code; updateCodeHint(); startConnect(); });
+      del.className = 'btn';
+      del.textContent = '\u2715';
+      del.setAttribute('aria-label', 'Forget ' + name);
+      del.addEventListener('click', function () {
+        settings.saved = settings.saved.filter(function (o) { return o.code !== c.code; });
+        if (settings.code === c.code) settings.code = '';
+        if (el.code.value === c.code) { el.code.value = ''; updateCodeHint(); }
+        saveSettings();
+        renderSaved();
+      });
+      row.appendChild(go);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
   // ----- the menu -----
   function buildDevicesMenu() {
     var menu = el['devices-menu'];
@@ -8668,7 +8966,7 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------- panels / toolbar visibility
   var tbTimer = null;
   var tbHover = false;
-  var MENUS = ['quality-menu', 'screen-menu', 'devices-menu', 'files-menu'];
+  var MENUS = ['quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'tools-menu', 'chat-menu'];
   function openMenus() { return MENUS.filter(function (id) { return !el[id].hidden; }); }
   function anyPanelOpen() { return openMenus().length > 0 || !el['paste-dialog'].hidden; }
   // The paste dialog is modal: while it is open canControl() is false and RDInput.uiNav drives it with a controller.
@@ -9145,8 +9443,8 @@ details[open] summary::before { transform: rotate(90deg); }
     el.remember.addEventListener('change', function () {
       rememberTouched = true;
       settings.remember = el.remember.checked;
-      if (!settings.remember) settings.code = '';
-      saveSettings();
+      saveSettings(); // without it the codes are gone at once
+      renderSaved();
     });
     var sigMax = { server: 2048, key: 256, ice: 8192 };
     ['server', 'key', 'ice'].forEach(function (k) {
@@ -9220,6 +9518,8 @@ details[open] summary::before { transform: rotate(90deg); }
       if (!el['files-menu'].hidden) askFileList();
     });
     bindFiles();
+    el['tb-tools'].addEventListener('click', function () { toggleMenu(el['tools-menu'], buildToolsMenu); });
+    el['chat-form'].addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     el['tb-stats'].addEventListener('click', function () { setStats(!settings.stats); });
     el['tb-mute'].addEventListener('click', function () {
       settings.muted = !settings.muted;
