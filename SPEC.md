@@ -80,6 +80,8 @@ version change.
 **Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
 relays. No protocol version change.
 
+**Round 15 (120 fps by itself):** optional message `hifps` (§24), `#boost` on the host page. No change to a default setting.
+
 **Round 14 (tools):** chat, screenshot, recording, small window, shortcuts, saved computers, and a picture that follows slow
 connections (§23). No protocol version change.
 
@@ -1593,3 +1595,18 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
 * `settings.saved`: at most 12 `{name, code}`, only with `#remember`; unticking it deletes them. The list is hidden while a link has changed
   the signalling settings, so a stranger's server never learns which computer is looked for.
 * `#connect-form` has `onsubmit="return false"`: before the script ran, pressing Enter sent the form, and the code got into the address.
+
+## 24. 120 fps by itself (round 15: `hifps`, `boosted()` in host.html)
+
+* Why (tests/perf/bench.py `fast`, `fast120`, `fast-wifi`, `fast120-wifi`; a viewer's screen of 60 Hz, 12 Mbit/s, 2 runs of 7 s each, drawn → on
+  screen, p50 / p95): clean link 21 / 28-29 → 16 / 21-27 ms, Wi-Fi-like 23-24 / 31-32 → 19-20 / 29 ms. Each refresh finds a newer picture.
+  The price: more data and power, and QP 24 instead of 20 at the same bitrate.
+* Looked at and left alone (`low*`, drawn → decoded, one run each): 60 → 120 fps 13 → 11 ms. 720p and 540p at 120 fps save at most 1 ms more. OpenH264
+  and VP8 have p95 33-48 ms instead of 15.
+* A real capture (Chrome 159, macOS 27, 120 Hz screen): drawn → captured frame 19 ms (p95 21) at 60 and at 120 fps. That is the floor for a page.
+* V→H `{t:'hifps', on}` on `ctl` after the login: this viewer's browser decodes 1080p120 H.264 smoothly in hardware
+  (`mediaCapabilities.decodingInfo`, type `webrtc`). An older host ignores it. `on:false` once decoding lagged in 4 checks in a row (over
+  7.5 ms per frame, or less than 80 % of the received frames); then 60 until the page is loaded again.
+* `boosted(v)`: `#boost` (on at each start), `hifps`, a hardware encoder (`powerEfficientEncoder`; Chrome shows it to a page that shares a screen, not for the test capture), the frame rate setting is 60, no `vq.fps`, at least
+  8 Mbit/s. A step of §23.1 still limits to 60. Given up for the session after 4 samples in a row with `cpu` as the limit or less
+  than 70 % of the captured frames encoded.

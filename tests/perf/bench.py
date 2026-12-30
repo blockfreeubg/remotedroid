@@ -41,6 +41,8 @@ BROWSERS = {
     "fast": [f for f in OWN_WINDOW_FLAGS if f.startswith("--force-fieldtrials=")],  # host.py's low-delay window
 }
 
+BROWSERS["fastsw"] = BROWSERS["fast"] + BROWSERS["swenc"]
+
 # host/host.html defaults: {res:'1080', fps:60, br:12000, codec:'auto', hint:'motion'}; scene = capture size
 BASE = {"sceneW": 1920, "sceneH": 1080, "res": "1080", "fps": 60, "br": 12000, "codec": "auto", "hint": "motion"}
 BR = {"start": 6000, "min": 1500, "max": 12000}
@@ -118,6 +120,19 @@ CONFIGS = {
     "fast": {"productHints": True, "drawHz": 59.7, "browser": "fast"},
     "tab-wifi": {"productHints": True, "drawHz": 59.7, "link": WIFI},
     "fast-wifi": {"productHints": True, "drawHz": 59.7, "browser": "fast", "link": WIFI},
+    # What is left of the delay in that window: frame rate, picture size, encoder. mstp = drawn -> decoded, without the
+    # wait for the viewer's screen.
+    "low60": {"productHints": True, "drawHz": 60, "browser": "fast", "mstp": True},
+    "low60-720": {"productHints": True, "drawHz": 60, "browser": "fast", "mstp": True, "res": "720"},
+    "low120": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fast", "mstp": True},
+    "low120-720": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fast", "mstp": True, "res": "720"},
+    "low120-540": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fast", "mstp": True, "res": "540"},
+    "low120-sw": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fastsw", "mstp": True},
+    "low120-720-sw": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fastsw", "mstp": True, "res": "720"},
+    # On screen like "fast", with 120 fps for a viewer whose screen has 60 Hz, at the default bitrate cap
+    "fast120": {"productHints": True, "drawHz": 119.4, "fps": 120, "browser": "fast"},
+    "fast120-wifi": {"productHints": True, "drawHz": 119.4, "fps": 120, "browser": "fast", "link": WIFI},
+    "low120-720-vp8": {"productHints": True, "drawHz": 120, "fps": 120, "br": 30000, "browser": "fast", "mstp": True, "res": "720", "codec": "VP8"},
 }
 # Bandwidth-limited variants (UDP relay): <name>@<kbps>, e.g. default@5000, hint-detail@2500
 LINK_DEFAULTS = {"delay_ms": 3.0, "queue_ms": 150.0, "loss": 0.0}

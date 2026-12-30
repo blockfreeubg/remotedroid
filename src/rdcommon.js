@@ -1505,6 +1505,10 @@
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // on:true = this viewer's decoder can take 120 fps where 60 are set (SPEC section 24).
+    hifps: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);

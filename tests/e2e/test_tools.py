@@ -116,3 +116,51 @@ def test_picture_follows_a_slow_connection(rd: Any) -> None:
     rd.wait_for(lambda: v.state()["videoH"], lambda h: 0 < h <= 364, 30, "small again")
     rd.set_checked(hp.rec, "#adapt", False)
     rd.wait_for(lambda: v.state()["videoH"], lambda h: h == full, 20, "switched off: as set")
+
+
+def _boost_session(rd: Any) -> Any:
+    """Both sides say that they have the hardware for 120 fps, whatever this computer has."""
+    can = """(() => { navigator.mediaCapabilities.decodingInfo = async () => ({ supported: true, smooth: true, powerEfficient: true });
+      const g = RTCPeerConnection.prototype.getStats;
+      RTCPeerConnection.prototype.getStats = async function (...a) { const r = await g.apply(this, a); const m = new Map();
+        r.forEach((s, k) => { const c = Object.assign({}, s);
+          if (c.type === 'outbound-rtp' && c.kind === 'video') { c.powerEfficientEncoder = true; c.qualityLimitationReason = window.__cpu ? 'cpu' : 'none'; }
+          if (c.type === 'inbound-rtp' && c.kind === 'video' && window.__slow) {
+            c.framesReceived = c.framesDecoded = c.timestamp / 1000 * 120; c.totalDecodeTime = c.framesDecoded * 0.02; }
+          if (c.type === 'media-source') delete c.frames;
+          m.set(k, c); }); return m; }; })();"""
+    host = rd.start_host()
+    hp = rd.open_host_page(host, init_scripts=(can,))
+    hp.start_share()
+    v = rd.open_viewer(init_scripts=(can,))
+    v.connect(host.code)
+    v.wait_connected()
+    return hp, v
+
+
+def _fps(rd: Any, hp: Any, want: int) -> None:
+    rd.wait_for(lambda: hp.state()["captureFps"], lambda f: f == want, 30, "a capture with %d fps" % want)
+
+
+def test_120_fps_by_itself_until_the_encoder_lags(rd: Any) -> None:
+    hp, v = _boost_session(rd)
+    _fps(rd, hp, 120)
+    rd.set_checked(hp.rec, "#boost", False)
+    _fps(rd, hp, 60)
+    rd.set_checked(hp.rec, "#boost", True)
+    _fps(rd, hp, 120)
+    v.page.evaluate("() => { document.getElementById('tb-quality').click(); }")  # a preset of the viewer's own counts
+    v.page.evaluate("() => [...document.querySelectorAll('#quality-menu button')].find((b) => b.textContent.startsWith('Balanced')).click()")
+    _fps(rd, hp, 60)
+    v.page.evaluate("() => { document.getElementById('tb-quality').click(); }")
+    v.page.evaluate("() => [...document.querySelectorAll('#quality-menu button')].find((b) => b.textContent.startsWith('Broadcaster')).click()")
+    _fps(rd, hp, 120)
+    hp.page.evaluate("() => { window.__cpu = true; }")
+    _fps(rd, hp, 60)
+
+
+def test_60_fps_again_if_the_viewer_cannot_decode_120(rd: Any) -> None:
+    hp, v = _boost_session(rd)
+    _fps(rd, hp, 120)
+    v.page.evaluate("() => { window.__slow = true; }")
+    _fps(rd, hp, 60)

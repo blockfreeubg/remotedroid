@@ -636,6 +636,12 @@ delivered, with about the same delay as at 60 fps. But it needed 1.4 to 1.6 time
 17-21 Mbit/s while a window was dragged or the whole picture scrolled. On a link that carries less, the picture gets
 softer at 120 fps. The extra power it uses on a laptop was not measured.
 
+**120 fps by itself.** With the default settings (60 fps, at least 8 Mbit/s, the viewer's Quality on *Broadcaster default*) a
+viewer also gets 120 fps if the broadcaster encodes in hardware and the viewer's browser says it decodes 1080p at 120 fps
+smoothly in hardware. That shortens the delay on a 60 Hz screen too, because every refresh finds a newer picture. If either
+side can't keep up, it goes back to 60 fps by itself. **120 fps instead of 60 where both computers can** on the broadcaster
+page turns it off, for example to save battery. *Gaming* also uses 120 fps then, whatever the viewer's screen shows.
+
 ### Recommended setup
 
 | | Do this | Why |
@@ -729,15 +735,17 @@ settings, both sides on the same computer, a synthetic desktop with a moving win
 |---|---|---|
 | No network in between: median (95 % of frames) | **20 ms** (27 ms) | 44-55 ms (57-74 ms) |
 | Simulated Wi-Fi with short stalls: median (95 % of frames) | **24 ms** (33 ms) | 58-61 ms (76-83 ms) |
+| The same two with 120 fps (automatic since 1.4) | **16 ms** (21-27 ms) and **20 ms** (29 ms) | not measured |
 | … of that, the viewer's jitter buffer | 1-3 ms | 13-28 ms |
 | … of that, encoding / decoding | 7 ms / about 1 ms | the same |
 
 Not in these numbers, and not measured end to end: the wait for the next captured frame of a real screen (up to
 16.7 ms at 60 fps, up to 8.3 ms at 120 fps), the real network (half the round trip, plus jitter, which also makes the
 jitter buffer grow), the time a real screen takes to show the picture (up to one refresh), and the way your input
-takes to the broadcaster's computer.
+takes to the broadcaster's computer. On one MacBook Pro it took about 19 ms from drawing something to having it as a
+captured picture, at 60 and at 120 fps. No web page can shorten that, so a delay of 0 or 1 ms is not possible.
 
-120 fps does not shorten these parts. What it does: it halves the longest wait for the next captured frame (about 4 ms
+What 120 fps does besides: it halves the longest wait for the next captured frame (about 4 ms
 less on average) and moves more smoothly on a fast screen. For your own connection the stats overlay shows the network
 round trip (`RTT`), the round trip of your input (`input`) and the jitter buffer (`Buffer`).
 

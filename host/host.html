@@ -213,6 +213,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         </select>
       </label>
       <label class="check"><input type="checkbox" id="adapt" checked> Smaller picture for viewers with a slow connection (less delay)</label>
+      <label class="check"><input type="checkbox" id="boost" checked> 120 fps instead of 60 where both computers can (less delay, more data and power)</label>
       <p class="muted small" style="margin:10px 0 0">Changes apply live; a codec change reconnects the video.</p>
     </section>
 
@@ -1765,6 +1766,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // on:true = this viewer's decoder can take 120 fps where 60 are set (SPEC section 24).
+    hifps: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);
@@ -2591,6 +2596,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     autoShare: /^[12]$/.test(hashParams.get('share') || '') ? +hashParams.get('share') : 0,
     autoPending: false,
     allowFiles: true,                           // SPEC 21
+    boost: true,                               // 120 fps where 60 are set, if both sides can (SPEC 24)
     adapt: true, chatNew: 0,                   // smaller picture on slow connections; unread chat lines (SPEC 23)
     allowClip: true, clipWatch: false,          // clipWatch: host.py tells what is copied here (SPEC 20)
     fastWindow: hashParams.get('fast') === '1', // host.py's own window, started so that video has no extra delay
@@ -3967,6 +3973,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       calls: { video: null, audio: null }, retry: { video: 0, audio: 0 }, retryTimer: { video: 0, audio: 0 },
       fileDc: null, lastFiles: null, fileId: 0, filePut: false, fileSent: 0, // its file channel, the last "ok", its transfer (SPEC 21)
       adapt: RD.adaptStart(), chatTold: false, chatRate: RD.rateLimit(5, 1), // SPEC 23
+      hi: false, hiHw: false, hiBad: 0, hiOff: false, // its decoder can take 120 fps; our encoder is hardware; samples that lag; given up (SPEC 24)
       clip: false, lastClip: '', // it wants to share the clipboard; the last "ok" it was sent (SPEC 20)
       mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
@@ -4051,6 +4058,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'vq': handleVq(v, m); break;
       case 'screen': handleScreen(v, m); break;
       case 'statreq': handleStatReq(v, m); break;
+      case 'hifps': v.hi = m.on === true; syncBoost(v); break;
       case 'wake': handleWake(v); break;
       case 'clip': handleViewerClip(v, m); break;
       case 'chat': handleViewerChat(v, m); break;
@@ -4576,6 +4584,35 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     }, delay);
   }
 
+  // Twice the frames for less delay (SPEC 24): only where the default of 60 fps is in effect with enough bitrate, the viewer
+  // says that its decoder can, and the encoder is hardware and has kept up so far.
+  const BOOST_FPS = 120, BOOST_MIN_KBPS = 8000, BOOST_BAD = 4;
+  function boosted(v) {
+    return S.boost && v.hi && v.hiHw && !v.hiOff && S.settings.fps === 60 && !isNum(v.vq.fps) &&
+      (isNum(v.vq.br) ? v.vq.br : S.settings.br) >= BOOST_MIN_KBPS;
+  }
+  function syncBoost(v) {
+    v.hiBad = 0;
+    tuneCall(v, 'video');
+    syncCaptureFps('');
+  }
+  function watchBoost(v, s) {
+    if (s.hw === true && !v.hiHw) {
+      v.hiHw = true;
+      if (boosted(v)) syncBoost(v);
+      return;
+    }
+    if (!boosted(v)) return;
+    if (s.hw === false) { v.hiHw = false; syncBoost(v); return; } // the browser went over to a software encoder
+    const limited = S.adapt && v.adapt.step > 0; // 60 fps then, whatever is captured
+    const lags = !limited && (s.lim === 'cpu' || (isNum(s.cfps) && isNum(s.fps) && s.cfps > 80 && s.fps < 0.7 * s.cfps && s.lim !== 'bandwidth'));
+    v.hiBad = lags ? v.hiBad + 1 : 0;
+    if (v.hiBad < BOOST_BAD) return;
+    v.hiOff = true;
+    log('This computer cannot encode 120 fps for ' + vLabel(v) + ': back to 60.');
+    syncBoost(v);
+  }
+
   // What this viewer's video may use: as set here or by the viewer (vq), and no more than its connection can take (SPEC 23).
   function videoParamsFor(v, unlimited) {
     const st = S.settings;
@@ -4587,6 +4624,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (isNum(v.vq.br)) br = v.vq.br;
     if (isNum(v.vq.fps)) fps = v.vq.fps;
     if (isNum(v.vq.sc)) sc = Math.max(1, v.vq.sc);
+    if (boosted(v)) fps = BOOST_FPS;
     const step = !unlimited && S.adapt ? RD.ADAPT_STEPS[v.adapt.step] : null;
     if (step) {
       br = Math.min(br, step.br);
@@ -4723,7 +4761,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   function captureFpsWanted() {
     let fps = S.settings.fps, by = null;
     for (const v of S.viewers.values()) {
-      const f = v.vq.fps;
+      const f = boosted(v) ? BOOST_FPS : v.vq.fps;
       if (v.closed || !isNum(f) || f <= fps) continue;
       if (S.capture && !v.calls.video && !v.retryTimer.video) continue;
       fps = f;
@@ -4934,6 +4972,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       log('Video to ' + vLabel(v) + (step ? ': limited to ' + step.res + 'p for its slow connection.' : ': full quality again.'));
       tuneCall(v, 'video');
     }
+    if (s) watchBoost(v, s);
     if (v.statreq && s) sendConn(v.ctl, s);
     updateViewerStats(v);
   }
@@ -6455,6 +6494,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       S.adapt = $('adapt').checked;
       log(S.adapt ? 'Viewers with a slow connection get a smaller picture.' : 'The picture does not follow the connection.');
       for (const v of S.viewers.values()) { v.adapt = RD.adaptStart(); tuneCall(v, 'video'); }
+    });
+    $('boost').addEventListener('change', () => {
+      S.boost = $('boost').checked;
+      log(S.boost ? 'Viewers get up to 120 fps where both computers can.' : 'Viewers get the frame rate that is set.');
+      for (const v of S.viewers.values()) { v.hiOff = false; syncBoost(v); }
     });
     $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat(); });
     window.addEventListener('focus', () => { S.chatNew = 0; renderChatNew(); });

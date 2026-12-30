@@ -1868,6 +1868,10 @@ details[open] summary::before { transform: rotate(90deg); }
     statreq: function (m) {
       return (m.on === true || m.on === false) ? { t: 'statreq', on: m.on } : null;
     },
+    // on:true = this viewer's decoder can take 120 fps where 60 are set (SPEC section 24).
+    hifps: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);
@@ -6614,6 +6618,7 @@ details[open] summary::before { transform: rotate(90deg); }
       pending: { video: null, audio: null },   // calls that arrived before welcome
       timers: [], intervals: [], pcListeners: [], pings: {}, pingSeq: 0, lastPong: 0, lastTick: 0,
       sigRetry: 0, sigTimer: null, rtTimer: null, rtTries: 0, connectTimer: null, staleTimer: null, vqKey: null, stateSeen: false,
+      hiSent: false,          // last hifps{on} sent this session
       statReq: null,          // last statreq{on} sent this session (null = none yet)
       hstats: null, hstatsAt: 0,   // last validated hstats (broadcaster encoder stats) and when it arrived
       direct: null,           // RD.directSignaling of this session's peer (null: this PeerJS cannot do it)
@@ -6939,9 +6944,10 @@ details[open] summary::before { transform: rotate(90deg); }
     var iv = setInterval(function () {
       if (s === sess && !s.closed) pingTick(s);
       syncStatReq(s); // retries a statreq that ctl could not take
-      if (s === sess && !s.closed) watchPicture(s);
+      if (s === sess && !s.closed) { watchPicture(s); syncHi(s); watchHi(s); }
     }, PING_MS);
     s.intervals.push(iv);
+    syncHi(s);
     openRt(s);
     createController();
     syncGameMouse(false); // Game mode lasts through a reconnect: the next click on the video captures the mouse again
@@ -8769,7 +8775,45 @@ details[open] summary::before { transform: rotate(90deg); }
   function refreshHz() { return refresh.forced !== null ? refresh.forced : refresh.hz; }
   function gameFps() {
     var hz = refreshHz();
-    return hz !== null && hz >= GAME_FAST_HZ ? 120 : 60;
+    return (hi.ok && refresh.forced === null) || (hz !== null && hz >= GAME_FAST_HZ) ? 120 : 60;
+  }
+  // 120 fps shorten the delay on a 60 Hz screen too: each refresh finds a newer picture (SPEC 24). ok = this browser says that
+  // its decoder does 1080p at 120 fps smoothly in hardware, and it has kept up so far. The broadcaster learns it with hifps.
+  var hi = { ok: false, bad: 0, prev: null };
+  function setHi(ok) {
+    if (hi.ok === ok) return;
+    hi.ok = ok; hi.bad = 0; hi.prev = null;
+    refreshChanged();
+    syncHi(sess);
+  }
+  function checkHi() {
+    try {
+      N.mediaCapabilities.decodingInfo({ type: 'webrtc', video: {
+        contentType: 'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e02a',
+        width: 1920, height: 1080, bitrate: 12000000, framerate: 120
+      } }).then(function (r) { setHi(!!(r && r.supported && r.smooth && r.powerEfficient)); }, function () { /* unknown: 60 fps */ });
+    } catch (e) { /* not in this browser: 60 fps */ }
+  }
+  function syncHi(s) {
+    if (!s || s !== sess || s.closed || !s.authed || s.hiSent === hi.ok || (!hi.ok && !s.hiSent)) return;
+    if (sendMsg({ t: 'hifps', on: hi.ok }, 'ctl')) s.hiSent = hi.ok;
+  }
+  // Now and then: does the decoder keep up? If not (4 times in a row), 60 fps until the page is loaded again.
+  function watchHi(s) {
+    var pc = s.calls.video && s.calls.video.peerConnection;
+    if (!hi.ok || !pc || typeof pc.getStats !== 'function' || D.visibilityState === 'hidden') { hi.prev = null; hi.bad = 0; return; }
+    pc.getStats().then(function (rep) {
+      if (s !== sess || !hi.ok) return;
+      var r = null;
+      rep.forEach(function (x) { if (x.type === 'inbound-rtp' && x.kind === 'video') r = x; });
+      var p = hi.prev;
+      hi.prev = r;
+      if (!r || !p || p.id !== r.id || !isFiniteNum(r.framesReceived) || !isFiniteNum(r.totalDecodeTime)) return;
+      var got = r.framesReceived - p.framesReceived, done = r.framesDecoded - p.framesDecoded, dt = (r.timestamp - p.timestamp) / 1000;
+      var lags = dt > 0 && got / dt > 80 && (done < 0.8 * got || (r.totalDecodeTime - p.totalDecodeTime) / Math.max(1, done) > 0.0075);
+      hi.bad = lags ? hi.bad + 1 : 0;
+      if (hi.bad >= 4) { log('this device cannot decode 120 fps: back to 60'); setHi(false); }
+    }, function () { /* ignore */ });
   }
   // The Gaming preset's fps changed: show it, and send the preset again if it is in effect (once: sendQuality skips a
   // vq that did not change).
@@ -9613,6 +9657,7 @@ details[open] summary::before { transform: rotate(90deg); }
       loadPeerLib().then(null, function () { /* the next attempt tries again */ });
     }
     render();
+    setTimeout(checkHi, 0);
     setTimeout(measureRefresh, REFRESH_DELAY_MS); // this screen's refresh rate, for the Gaming preset (0.4-0.8 s of frames)
     if (!capProblem && !isTouch) { try { el.code.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     bindClip();

@@ -3826,3 +3826,12 @@ test('the quality follows the connection', () => {
   assert.equal(run(1, ok), 0, 'the next try after 60 s');
   assert.equal(RD.adaptNext(RD.adaptStart(), { bwe: null, kbps: 1, max: 1 }, 1, 12000), false);
 });
+
+test('hifps: on must be a boolean, only on ctl after the login', () => {
+  const V = (m, ch = 'ctl', auth = true) => RD.validateViewerMessage(m, ch, auth);
+  assert.deepEqual(V({ t: 'hifps', on: true, x: 1 }), { t: 'hifps', on: true });
+  assert.deepEqual(V({ t: 'hifps', on: false }), { t: 'hifps', on: false });
+  for (const on of [1, 'true', null, undefined, {}]) assert.equal(V({ t: 'hifps', on }), null);
+  assert.equal(V({ t: 'hifps', on: true }, 'rt'), null);
+  assert.equal(V({ t: 'hifps', on: true }, 'ctl', false), null);
+});
