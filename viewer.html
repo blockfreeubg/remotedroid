@@ -1484,7 +1484,7 @@ details[open] summary::before { transform: rotate(90deg); }
   // ---------------------------------------------------------------------------------------------
   var VIDEO_START_KBPS = 6000;
   var VIDEO_BWE_MAX_KBPS = 50000;
-  var BITRATE_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
@@ -1597,7 +1597,7 @@ details[open] summary::before { transform: rotate(90deg); }
     return changed ? lines.join(sp.eol) : sdp;
   }
 
-  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / VP8 / VP9 / AV1
+  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / H265 / VP8 / VP9 / AV1
   // payload type of every m=video section with a non-zero port (a missing a=fmtp line is created
   // right after its a=rtpmap line). Existing x-google-*-bitrate items are replaced. Nothing else
   // changes: session level, other sections, rtx / red / ulpfec / flexfec, EOL style.
@@ -1872,6 +1872,10 @@ details[open] summary::before { transform: rotate(90deg); }
     hifps: function (m) {
       return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
     },
+    // on:true = this viewer decodes H.265 in hardware (SPEC section 25).
+    hevc: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hevc', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);
@@ -2001,7 +2005,7 @@ details[open] summary::before { transform: rotate(90deg); }
     return (isNum(v) && v > 0) ? Math.round(Math.min(v, 100000)) : 0;
   }
 
-  var HSTATS_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var HSTATS_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };
@@ -6619,6 +6623,7 @@ details[open] summary::before { transform: rotate(90deg); }
       timers: [], intervals: [], pcListeners: [], pings: {}, pingSeq: 0, lastPong: 0, lastTick: 0,
       sigRetry: 0, sigTimer: null, rtTimer: null, rtTries: 0, connectTimer: null, staleTimer: null, vqKey: null, stateSeen: false,
       hiSent: false,          // last hifps{on} sent this session
+      hevcSent: false,        // last hevc{on} sent this session
       statReq: null,          // last statreq{on} sent this session (null = none yet)
       hstats: null, hstatsAt: 0,   // last validated hstats (broadcaster encoder stats) and when it arrived
       direct: null,           // RD.directSignaling of this session's peer (null: this PeerJS cannot do it)
@@ -6944,10 +6949,11 @@ details[open] summary::before { transform: rotate(90deg); }
     var iv = setInterval(function () {
       if (s === sess && !s.closed) pingTick(s);
       syncStatReq(s); // retries a statreq that ctl could not take
-      if (s === sess && !s.closed) { watchPicture(s); syncHi(s); watchHi(s); }
+      if (s === sess && !s.closed) { watchPicture(s); syncHi(s); syncHevc(s); watchHi(s); watchHevc(s); }
     }, PING_MS);
     s.intervals.push(iv);
     syncHi(s);
+    syncHevc(s);
     openRt(s);
     createController();
     syncGameMouse(false); // Game mode lasts through a reconnect: the next click on the video captures the mouse again
@@ -8815,6 +8821,37 @@ details[open] summary::before { transform: rotate(90deg); }
       if (hi.bad >= 4) { log('this device cannot decode 120 fps: back to 60'); setHi(false); }
     }, function () { /* ignore */ });
   }
+  // H.265: a better picture for the same data (SPEC 25). ok = this browser decodes it in hardware, and has kept up so far.
+  var hevc = { ok: false, bad: 0, prev: null };
+  function checkHevc() {
+    try {
+      N.mediaCapabilities.decodingInfo({ type: 'webrtc', video: {
+        contentType: 'video/H265;profile-id=1;tier-flag=0;level-id=123;tx-mode=SRST', width: 1920, height: 1080, bitrate: 12000000, framerate: 60
+      } }).then(function (r) { hevc.ok = !!(r && r.supported && r.smooth && r.powerEfficient); syncHevc(sess); }, function () { /* no H.265 */ });
+    } catch (e) { /* not in this browser */ }
+  }
+  function syncHevc(s) {
+    if (!s || s !== sess || s.closed || !s.authed || s.hevcSent === hevc.ok) return;
+    if (sendMsg({ t: 'hevc', on: hevc.ok }, 'ctl')) s.hevcSent = hevc.ok;
+  }
+  // Pictures arrive in H.265 but too few come out, or too slowly (4 times in a row): H.264 until the page is loaded again.
+  function watchHevc(s) {
+    var pc = s.calls.video && s.calls.video.peerConnection;
+    if (!hevc.ok || !pc || typeof pc.getStats !== 'function' || D.visibilityState === 'hidden') { hevc.prev = null; hevc.bad = 0; return; }
+    pc.getStats().then(function (rep) {
+      if (s !== sess || !hevc.ok) return;
+      var r = null, codec = '';
+      rep.forEach(function (x) { if (x.type === 'inbound-rtp' && x.kind === 'video') r = x; });
+      rep.forEach(function (x) { if (r && x.id === r.codecId) codec = String(x.mimeType); });
+      var p = hevc.prev;
+      hevc.prev = /h265/i.test(codec) ? r : null;
+      if (!hevc.prev || !p || p.id !== r.id || !isFiniteNum(r.framesReceived) || !isFiniteNum(r.totalDecodeTime)) { hevc.bad = 0; return; }
+      var got = r.framesReceived - p.framesReceived, done = r.framesDecoded - p.framesDecoded, dt = (r.timestamp - p.timestamp) / 1000;
+      var lags = dt > 0 && got / dt > 5 && (done < 0.8 * got || (r.totalDecodeTime - p.totalDecodeTime) / Math.max(1, done) > Math.min(0.014, 0.9 * dt / got));
+      hevc.bad = lags ? hevc.bad + 1 : 0;
+      if (hevc.bad >= 3) { log('this device cannot keep up with H.265: back to H.264'); hevc.ok = false; hi.bad = 0; syncHevc(s); }
+    }, function () { /* ignore */ });
+  }
   // The Gaming preset's fps changed: show it, and send the preset again if it is in effect (once: sendQuality skips a
   // vq that did not change).
   function refreshChanged() {
@@ -9658,6 +9695,7 @@ details[open] summary::before { transform: rotate(90deg); }
     }
     render();
     setTimeout(checkHi, 0);
+    setTimeout(checkHevc, 0);
     setTimeout(measureRefresh, REFRESH_DELAY_MS); // this screen's refresh rate, for the Gaming preset (0.4-0.8 s of frames)
     if (!capProblem && !isTouch) { try { el.code.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     bindClip();

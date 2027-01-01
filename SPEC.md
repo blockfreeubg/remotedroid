@@ -80,6 +80,8 @@ version change.
 **Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
 relays. No protocol version change.
 
+**Round 16 (H.265 by itself):** optional message `hevc` (§25). No change to a default setting.
+
 **Round 15 (120 fps by itself):** optional message `hifps` (§24), `#boost` on the host page. No change to a default setting.
 
 **Round 14 (tools):** chat, screenshot, recording, small window, shortcuts, saved computers, and a picture that follows slow
@@ -610,8 +612,8 @@ Policy (src/rdcommon.js):
   max 300..100000, min 30..start (30..min(max, 50000) without a start); if max < start then start = max. Unusable
   values are left out; if none is usable the SDP is returned unchanged.
 * Only `m=video` sections whose port is not 0. Only primary payload types: listed on the `m=` line, with exactly one
-  `a=rtpmap:<pt> <name>/…` whose upper-cased name is in {H264, VP8, VP9, AV1}; rtx, red, ulpfec, flexfec and any
-  other codec (e.g. H265) are skipped.
+  `a=rtpmap:<pt> <name>/…` whose upper-cased name is in {H264, H265, VP8, VP9, AV1}; rtx, red, ulpfec, flexfec and any
+  other codec are skipped.
 * A primary PT with an `a=fmtp:<pt> <params>` line in that section: the line becomes the existing params minus any
   `x-google-(start|min|max)-bitrate=` entries, followed by `x-google-start-bitrate=S;x-google-min-bitrate=N;x-google-max-bitrate=M`
   (only the values given), joined with `;` without empty items. A primary PT without one (VP8): `a=fmtp:<pt> <params>`
@@ -1156,6 +1158,8 @@ the extension, without a change there. A running browser ignores the flags of a 
 * macOS gives documents, links and a click on the Dock icon to the instance that was started first, which can be ours. So a normal tab
   is opened with `open -n -a APP --args FILE_URL` while ours runs (else with `open -a APP FILE_URL`, as before).
 * The page logs once whether it runs in this window (`fast=1`); in a normal tab it says that the video has more delay there.
+* `--auto-share` also has `--disable-features=UseSCContentSharingPicker` (round 16): Chrome 159 on a Mac may open the system's own picker, which
+  ignores the flag below and waits for a click for ever.
 * `--auto-share` (round 11) adds two flags: `--auto-select-desktop-capture-source=NAME` takes the screen without the share dialog, and
   `--lang=en-US` makes the browser use the English names that NAME is compared with (Windows; on Linux `LANGUAGE=en_US` does it;
   Chrome on a Mac follows the user's language, and `-AppleLanguages` is no way out: it opens a second tab, which takes the page its focus). NAME is `Entire screen` with one monitor, else
@@ -1610,3 +1614,20 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
 * `boosted(v)`: `#boost` (on at each start), `hifps`, a hardware encoder (`powerEfficientEncoder`; Chrome shows it to a page that shares a screen, not for the test capture), the frame rate setting is 60, no `vq.fps`, at least
   8 Mbit/s. A step of §23.1 still limits to 60. Given up for the session after 4 samples in a row with `cpu` as the limit or less
   than 70 % of the captured frames encoded.
+
+## 25. H.265 by itself (round 16: `hevc`, `CODECS` / `syncCodec()` / `watchCodec()` in host.html)
+
+* Why (VideoToolbox, 1080p, 12 Mbit/s, decoded pictures compared with the drawn ones, PSNR median, two runs each): a moving game-like
+  picture at 120 fps: H.264 Baseline (what Chrome negotiates first) 44.1 dB, H.264 High 45.4, H.265 46.9. At 4 Mbit/s and 60 fps: 41.8, 43.8, 45.9.
+  Drawn → decoded 11.5-11.9 ms at 120 fps in all three: no gain and no loss of delay.
+* V→H `{t:'hevc', on}` on `ctl` after the login: this viewer's browser decodes 1080p60 H.265 smoothly in hardware
+  (`mediaCapabilities.decodingInfo`). An older host ignores it. `on:false` once decoding lagged in 3 checks in a row; then H.264 until
+  the page is loaded again.
+* The call starts as before. Only with the codec setting `auto`, and once a sample showed a hardware encoder (`v.hiHw`, §24), the sender changes over
+  with `encodings[0].codec`, without a new connection: H.265 if the viewer said so, else H.264 High (`6400..`), each only if negotiated.
+  A change costs one pause of 50-95 ms.
+* The first H.265 encoder of a browser takes about 2 s on a Mac, and the picture would stand still that long. So `warmHevc()` encodes one
+  small frame with WebCodecs first, while the video goes on in H.264. No encoder in hardware: H.265 is not tried.
+* Given up for the session, next in line H.264 High, then the negotiated one, after 3 samples in a row with a software encoder, another codec
+  than asked for, `cpu` as the limit, or less than 70 % of the frames. That is one fewer than §24 needs, so the codec goes first and 120 fps stay.
+* Going back to the negotiated codec needs `codec = codecs[0]`: without a `codec` Chrome keeps the last one.

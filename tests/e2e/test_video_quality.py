@@ -33,7 +33,7 @@ VIDEO_START_KBPS = 6000
 VIDEO_BWE_MAX_KBPS = 50000
 HOST_DEFAULT_BR = 12000                     # host.html S.settings.br
 DATA_SAVER_BR = 1500                        # viewer.html QUALITY.saver.br
-PRIMARY_CODECS = ("H264", "VP8", "VP9", "AV1")
+PRIMARY_CODECS = ("H264", "H265", "VP8", "VP9", "AV1")
 SECONDARY_CODECS = ("RTX", "RED", "ULPFEC", "FLEXFEC-03", "FLEXFEC")  # never hinted; other codecs (H265...) unchecked
 XG_RE = re.compile(r"^x-google-(start|min|max)-bitrate$")
 SECURITY_LINE_RE = re.compile(r"fingerprint|^a=setup|^a=ice-ufrag|^a=ice-pwd", re.I)
@@ -47,7 +47,7 @@ FAST_START_MIN_KBPS = 8000
 HSTATS_KEYS = {"t", "codec", "enc", "hw", "w", "h", "fps", "cfps", "kbps", "tgt", "max", "bwe", "qp", "encMs", "pacerMs",
                "rtt", "lim", "path", "hint"}
 HSTATS_ENUMS = {
-    "codec": {"H264", "VP8", "VP9", "AV1", ""},
+    "codec": {"H264", "H265", "VP8", "VP9", "AV1", ""},
     "lim": {"none", "cpu", "bandwidth", "other"},
     "path": {"host", "srflx", "prflx", "relay", ""},
     "hint": {"motion", "detail", "text", ""},

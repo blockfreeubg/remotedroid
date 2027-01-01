@@ -1121,7 +1121,7 @@
   // ---------------------------------------------------------------------------------------------
   var VIDEO_START_KBPS = 6000;
   var VIDEO_BWE_MAX_KBPS = 50000;
-  var BITRATE_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
@@ -1234,7 +1234,7 @@
     return changed ? lines.join(sp.eol) : sdp;
   }
 
-  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / VP8 / VP9 / AV1
+  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / H265 / VP8 / VP9 / AV1
   // payload type of every m=video section with a non-zero port (a missing a=fmtp line is created
   // right after its a=rtpmap line). Existing x-google-*-bitrate items are replaced. Nothing else
   // changes: session level, other sections, rtx / red / ulpfec / flexfec, EOL style.
@@ -1509,6 +1509,10 @@
     hifps: function (m) {
       return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
     },
+    // on:true = this viewer decodes H.265 in hardware (SPEC section 25).
+    hevc: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hevc', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);
@@ -1638,7 +1642,7 @@
     return (isNum(v) && v > 0) ? Math.round(Math.min(v, 100000)) : 0;
   }
 
-  var HSTATS_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var HSTATS_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };

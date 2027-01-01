@@ -521,8 +521,11 @@ OWN_WINDOW_FLAGS = (
 # --auto-share: our own window takes this screen without its share dialog. Chrome compares the name that the dialog would
 # show, so the window has to speak English: --lang does that on Windows, LANGUAGE on Linux; a Mac always uses the user's
 # language. Any page in that window could then see the screen, which is why this is only done on request.
+# On a Mac, Chrome 159 opens the system's own picker instead of its dialog where Google has switched that on. It knows
+# nothing of the first flag and waits for a click for ever, so it is off here.
 def auto_share_flags(screens: int) -> List[str]:
-    return ["--auto-select-desktop-capture-source=" + ("Screen 1" if screens > 1 else "Entire screen"), "--lang=en-US"]
+    return ["--auto-select-desktop-capture-source=" + ("Screen 1" if screens > 1 else "Entire screen"), "--lang=en-US",
+            "--disable-features=UseSCContentSharingPicker"]
 
 
 def _browser_name(cmd: List[str], plat: str) -> str:

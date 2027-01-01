@@ -2140,7 +2140,7 @@ a=ssrc:514285750 cname:{655d616b-8edd-474d-bfe3-97a1d1316883}
 const XG = 'x-google-start-bitrate=6000;x-google-max-bitrate=50000';
 const HINTS = { startKbps: 6000, maxKbps: 50000 };
 const fmtpOf = (sdp, pt) => sdp.split(/\r?\n/).filter((l) => l.startsWith('a=fmtp:' + pt + ' '));
-const PRIMARY_VIDEO = ['H264', 'VP8', 'VP9', 'AV1'];
+const PRIMARY_VIDEO = ['H264', 'H265', 'VP8', 'VP9', 'AV1'];
 
 // Independent check of one sdpVideoBitrate result: per m= section, only the a=fmtp lines of the H264 / VP8 / VP9 / AV1
 // payload types listed on an m=video line with a non-zero port get `;xg` appended (or a new `a=fmtp:<pt> xg` line
@@ -2199,9 +2199,9 @@ test('sdpVideoBitrate: exact a=fmtp results for the Chrome 158 / Firefox 161 ans
   const lines = out.split('\r\n');
   assert.equal(lines[lines.indexOf('a=rtpmap:96 VP8/90000') + 1], 'a=fmtp:96 ' + XG);
   assert.equal(lines.length, CHROME_RECVONLY_ANSWER.split('\r\n').length + 1);
-  // rtx (apt=), red, ulpfec and H265 are untouched; nothing created for them
-  for (const pt of [103, 107, 109, 115, 117, 40, 119, 97, 46, 99, 101, 49, 50, 123]) assert.deepEqual(fmtpOf(out, pt), fmtpOf(CHROME_RECVONLY_ANSWER, pt), 'pt ' + pt);
-  assert.deepEqual(fmtpOf(out, 49), ['a=fmtp:49 level-id=180;profile-id=1;tier-flag=0;tx-mode=SRST']);
+  // rtx (apt=), red and ulpfec are untouched; nothing created for them
+  for (const pt of [103, 107, 109, 115, 117, 40, 119, 97, 46, 99, 101, 50, 123]) assert.deepEqual(fmtpOf(out, pt), fmtpOf(CHROME_RECVONLY_ANSWER, pt), 'pt ' + pt);
+  assert.deepEqual(fmtpOf(out, 49), ['a=fmtp:49 level-id=180;profile-id=1;tier-flag=0;tx-mode=SRST;' + XG]);
   for (const pt of [122, 124]) assert.deepEqual(fmtpOf(out, pt), []);
   // taking the additions away gives the input back, byte for byte
   assert.equal(out.split(';' + XG).join('').replace('\r\na=fmtp:96 ' + XG, ''), CHROME_RECVONLY_ANSWER);
@@ -2297,7 +2297,7 @@ test('sdpVideoBitrate: replaces x-google values, never duplicates; scope (port 0
   const twice = CHROME_RECVONLY_ANSWER.replace('a=rtpmap:96 VP8/90000\r\n', 'a=rtpmap:96 VP8/90000\r\na=rtpmap:96 rtx/90000\r\n');
   assert.deepEqual(fmtpOf(RD.sdpVideoBitrate(twice, HINTS), 96), []);
   assert.equal(fmtpOf(RD.sdpVideoBitrate(twice, HINTS), 102).length, 1);
-  // codec names are case-insensitive; H265 and other codecs are not hinted
+  // codec names are case-insensitive
   const lower = CHROME_RECVONLY_ANSWER.replace('a=rtpmap:96 VP8/90000', 'a=rtpmap:96 vp8/90000');
   assert.deepEqual(fmtpOf(RD.sdpVideoBitrate(lower, HINTS), 96), ['a=fmtp:96 ' + XG]);
 });
@@ -3554,7 +3554,7 @@ test('validateHostMessage: hstats (complete normalized object, whitelisted enums
   const one = (field, value) => H({ t: 'hstats', [field]: value })[field];
   // enumerations
   for (const c of ['H264', 'VP8', 'VP9', 'AV1']) assert.equal(one('codec', c), c);
-  for (const c of ['h264', 'H265', 'VP8 ', 'AV1X', '', 5, null, 'constructor', '__proto__', ['H264']]) assert.equal(one('codec', c), '', String(c));
+  for (const c of ['h264', 'h265', 'VP8 ', 'AV1X', '', 5, null, 'constructor', '__proto__', ['H264']]) assert.equal(one('codec', c), '', String(c));
   for (const p of ['host', 'srflx', 'prflx', 'relay']) assert.equal(one('path', p), p);
   for (const p of ['HOST', 'tcp', 'relay ', '', 1, 'toString']) assert.equal(one('path', p), '', String(p));
   for (const v of ['motion', 'detail', 'text']) assert.equal(one('hint', v), v);
@@ -3825,6 +3825,15 @@ test('the quality follows the connection', () => {
   assert.equal(run(59, ok), 1);
   assert.equal(run(1, ok), 0, 'the next try after 60 s');
   assert.equal(RD.adaptNext(RD.adaptStart(), { bwe: null, kbps: 1, max: 1 }, 1, 12000), false);
+});
+
+test('hevc: on must be a boolean, only on ctl after the login', () => {
+  const V = (m, ch = 'ctl', auth = true) => RD.validateViewerMessage(m, ch, auth);
+  assert.deepEqual(V({ t: 'hevc', on: true, x: 1 }), { t: 'hevc', on: true });
+  assert.deepEqual(V({ t: 'hevc', on: false }), { t: 'hevc', on: false });
+  for (const on of [1, 'true', null, undefined, {}]) assert.equal(V({ t: 'hevc', on }), null);
+  assert.equal(V({ t: 'hevc', on: true }, 'rt'), null);
+  assert.equal(V({ t: 'hevc', on: true }, 'ctl', false), null);
 });
 
 test('hifps: on must be a boolean, only on ctl after the login', () => {

@@ -164,3 +164,58 @@ def test_60_fps_again_if_the_viewer_cannot_decode_120(rd: Any) -> None:
     _fps(rd, hp, 120)
     v.page.evaluate("() => { window.__slow = true; }")
     _fps(rd, hp, 60)
+
+
+def _codec(v: Any) -> str:
+    """What the viewer receives: "H265", "H264 64" (High) or "H264 42" (Baseline)."""
+    return v.page.evaluate("""async () => { let out = ''; for (const pc of window.__pcs || []) {
+      if (pc.connectionState !== 'connected') continue;
+      const all = await pc.getStats(); all.forEach((r) => { const c = r.type === 'inbound-rtp' && r.kind === 'video' && all.get(r.codecId);
+        if (c) out = c.mimeType.replace('video/', '') + (/H264/.test(c.mimeType) ? ' ' + (/profile-level-id=(..)/.exec(c.sdpFmtpLine) || [])[1] : ''); }); }
+      return out; }""")
+
+
+_PCS = """(() => { window.__pcs = []; const P = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends P { constructor(...a) { super(...a); window.__pcs.push(this); } }; })();"""
+
+
+def _codec_session(rd: Any) -> Any:
+    can = """(() => { navigator.mediaCapabilities.decodingInfo = async (q) => ({ supported: true, smooth: true, powerEfficient: !/H264/.test(q.video.contentType) });
+      const g = RTCPeerConnection.prototype.getStats;
+      RTCPeerConnection.prototype.getStats = async function (...a) { const r = await g.apply(this, a); const m = new Map();
+        r.forEach((s, k) => { const c = Object.assign({}, s);
+          if (c.type === 'outbound-rtp' && c.kind === 'video') { c.powerEfficientEncoder = true; c.qualityLimitationReason = window.__cpu ? 'cpu' : 'none'; }
+          if (c.type === 'media-source') { delete c.frames; delete c.framesPerSecond; }
+          if (c.type === 'inbound-rtp' && c.kind === 'video' && window.__slow) c.totalDecodeTime = c.framesDecoded * 0.05;
+          m.set(k, c); }); return m; }; })();"""
+    host = rd.start_host()
+    hp = rd.open_host_page(host, init_scripts=(can,))
+    if not hp.page.evaluate("""async () => { const h = (C, re) => C.getCapabilities('video').codecs.some((c) => re.test(c.mimeType + c.sdpFmtpLine));
+            return h(RTCRtpSender, /H265/) && h(RTCRtpReceiver, /H265/) && h(RTCRtpSender, /H264.*id=6400/)
+              && (await VideoEncoder.isConfigSupported({ codec: 'hvc1.1.6.L93.B0', width: 640, height: 360, hardwareAcceleration: 'prefer-hardware' })).supported; }"""):
+        pytest.skip("this computer has no H.265 in hardware")
+    hp.start_share()
+    v = rd.open_viewer(init_scripts=(can, _PCS))
+    v.connect(host.code)
+    v.wait_connected()
+    return hp, v
+
+
+def test_h265_by_itself_until_the_encoder_lags(rd: Any) -> None:
+    hp, v = _codec_session(rd)
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H265", 30, "H.265")
+    hp.page.evaluate("() => { window.__cpu = true; }")
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H264 64", 20, "H.264 High")
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H264 42", 20, "H.264 as negotiated")
+    hp.page.evaluate("() => { window.__cpu = false; }")
+    hp.page.select_option("#codec", "VP8")
+    rd.wait_for(lambda: _codec(v), lambda c: c == "VP8", 20, "the codec that was chosen")
+    hp.page.select_option("#codec", "auto")
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H265", 30, "H.265 again")
+
+
+def test_h264_again_if_the_viewer_cannot_keep_up_with_h265(rd: Any) -> None:
+    hp, v = _codec_session(rd)
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H265", 30, "H.265")
+    v.page.evaluate("() => { window.__slow = true; }")
+    rd.wait_for(lambda: _codec(v), lambda c: c == "H264 64", 20, "H.264 High")

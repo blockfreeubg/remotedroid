@@ -181,6 +181,7 @@ def test_auto_share_flags_only_on_request(monkeypatch, tmp_path):
     hostmod.remove_launch_files()
     assert not any("auto-select" in a for a in started[0]) and "share=1" not in urls[0]
     assert "--auto-select-desktop-capture-source=Entire screen" in started[1] and urls[1].endswith("&fast=1") and "&share=1" in urls[1]
+    assert "--disable-features=UseSCContentSharingPicker" in started[1]  # macOS: its own picker would wait for a click
     assert "Screen 1" in hostmod.auto_share_flags(2)[0]
     folders = {hostmod._own_profile(["/x/Google Chrome.app"], "macos", tuple(e)) for e in
                ((), hostmod.auto_share_flags(1), hostmod.auto_share_flags(2))}

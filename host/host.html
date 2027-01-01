@@ -198,7 +198,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       </label>
       <label class="field"><span>Codec</span>
         <select id="codec">
-          <option value="auto" selected>Auto (H.264 &rsaquo; VP8 &rsaquo; VP9 &rsaquo; AV1)</option>
+          <option value="auto" selected>Auto (H.265 where both can, else H.264)</option>
           <option value="H264">H.264</option>
           <option value="VP8">VP8</option>
           <option value="VP9">VP9</option>
@@ -1382,7 +1382,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // ---------------------------------------------------------------------------------------------
   var VIDEO_START_KBPS = 6000;
   var VIDEO_BWE_MAX_KBPS = 50000;
-  var BITRATE_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
@@ -1495,7 +1495,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return changed ? lines.join(sp.eol) : sdp;
   }
 
-  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / VP8 / VP9 / AV1
+  // Merge x-google-start/min/max-bitrate (kbit/s) into the a=fmtp line of every H264 / H265 / VP8 / VP9 / AV1
   // payload type of every m=video section with a non-zero port (a missing a=fmtp line is created
   // right after its a=rtpmap line). Existing x-google-*-bitrate items are replaced. Nothing else
   // changes: session level, other sections, rtx / red / ulpfec / flexfec, EOL style.
@@ -1770,6 +1770,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     hifps: function (m) {
       return (m.on === true || m.on === false) ? { t: 'hifps', on: m.on } : null;
     },
+    // on:true = this viewer decodes H.265 in hardware (SPEC section 25).
+    hevc: function (m) {
+      return (m.on === true || m.on === false) ? { t: 'hevc', on: m.on } : null;
+    },
     // Show me another of the shared screens (SPEC section 17). sc as in vq, for that screen.
     screen: function (m) {
       var sc = optNum(m.sc, 1, 8);
@@ -1899,7 +1903,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return (isNum(v) && v > 0) ? Math.round(Math.min(v, 100000)) : 0;
   }
 
-  var HSTATS_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  var HSTATS_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var HSTATS_LIMITS = { none: true, cpu: true, bandwidth: true, other: true };
   var HSTATS_PATHS = { host: true, srflx: true, prflx: true, relay: true };
   var HSTATS_HINTS = { motion: true, detail: true, text: true };
@@ -3974,6 +3978,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       fileDc: null, lastFiles: null, fileId: 0, filePut: false, fileSent: 0, // its file channel, the last "ok", its transfer (SPEC 21)
       adapt: RD.adaptStart(), chatTold: false, chatRate: RD.rateLimit(5, 1), // SPEC 23
       hi: false, hiHw: false, hiBad: 0, hiOff: false, // its decoder can take 120 fps; our encoder is hardware; samples that lag; given up (SPEC 24)
+      hevc: false, codec: '', codecBad: 0, codecOff: {}, // it decodes H.265 in hardware; CODECS key in use ('': as negotiated); samples that lag; given up (SPEC 25)
       clip: false, lastClip: '', // it wants to share the clipboard; the last "ok" it was sent (SPEC 20)
       mic: null, lastMic: '', // the call with its microphone (acceptMic), and the last mic message it was sent
       tuning: { video: null, audio: null }, tuneAgain: { video: false, audio: false },
@@ -4059,6 +4064,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'screen': handleScreen(v, m); break;
       case 'statreq': handleStatReq(v, m); break;
       case 'hifps': v.hi = m.on === true; syncBoost(v); break;
+      case 'hevc':
+        v.hevc = m.on === true;
+        if (!v.hevc && v.codec === 'H265' && !v.calls.video) v.codec = '';
+        syncCodec(v);
+        break;
       case 'wake': handleWake(v); break;
       case 'clip': handleViewerClip(v, m); break;
       case 'chat': handleViewerChat(v, m); break;
@@ -4613,6 +4623,93 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     syncBoost(v);
   }
 
+  // A better codec for the same data and delay (SPEC 25). The call starts with what was negotiated first (H.264 Baseline). Once
+  // the browser says that its encoder is hardware, the sender changes over without a new connection, and back if it lags.
+  const CODECS = {
+    H265: { name: 'H.265', re: /^video\/H265$/i, fmtp: /(?:^|;)profile-id=1(?:;|$)/i },
+    H264: { name: 'H.264 High', re: /^video\/H264$/i, fmtp: /(?=.*packetization-mode=1)(?=.*profile-level-id=6400)/i }
+  };
+  const CODEC_BAD = 3; // fewer than BOOST_BAD: the codec goes first, then the 120 fps
+  const HEVC_WARM = {  // like WARM_CONFIG
+    codec: 'hvc1.1.6.L93.B0', width: 640, height: 360, bitrate: 1000000, framerate: 30,
+    latencyMode: 'realtime', hardwareAcceleration: 'prefer-hardware'
+  };
+  let hevcReady = null; // a promise of: this computer has an H.265 encoder in hardware, and it has been started once
+
+  // The first H.265 encoder of a browser takes about 2 s on a Mac: started here, while the picture goes on in H.264.
+  function warmHevc() {
+    if (!hevcReady) {
+      hevcReady = (async () => {
+        let enc = null;
+        try {
+          const known = await VideoEncoder.isConfigSupported(HEVC_WARM);
+          if (!known || known.supported !== true) return false;
+          let failed = false;
+          enc = new VideoEncoder({ output: () => {}, error: () => { failed = true; } });
+          enc.configure(HEVC_WARM);
+          const w = HEVC_WARM.width, h = HEVC_WARM.height;
+          const frame = new VideoFrame(new Uint8Array(w * h * 3 / 2), { format: 'I420', codedWidth: w, codedHeight: h, timestamp: 0 });
+          try { enc.encode(frame, { keyFrame: true }); } finally { frame.close(); }
+          await enc.flush();
+          return !failed;
+        } catch (e) {
+          return false;
+        } finally {
+          try { if (enc && enc.state !== 'closed') enc.close(); } catch (e) { /* ignore */ }
+        }
+      })();
+    }
+    return hevcReady;
+  }
+
+  // The negotiated codec for a CODECS key, or null.
+  function senderCodec(params, key) {
+    const c = CODECS[key];
+    return (c && Array.isArray(params.codecs) &&
+      params.codecs.find((x) => c.re.test(x.mimeType || '') && c.fmtp.test(x.sdpFmtpLine || ''))) || null;
+  }
+
+  function syncCodec(v) {
+    const rec = v.calls.video;
+    let params = null;
+    try { params = rec && rec.checked && rec.sender.getParameters(); } catch (e) { /* gone */ }
+    if (!params || v.closed) return;
+    const ok = (key) => S.settings.codec === 'auto' && v.hiHw && !v.codecOff[key] && !!senderCodec(params, key);
+    const set = (key) => {
+      if (v.codec === key) return;
+      v.codec = key;
+      v.codecBad = 0;
+      if (key) log('Video to ' + vLabel(v) + ': ' + CODECS[key].name + ', a better picture for the same data.');
+      tuneCall(v, 'video');
+    };
+    const other = ok('H264') ? 'H264' : '';
+    if (!v.hevc || !ok('H265')) { set(other); return; }
+    if (v.codec === 'H265') return;
+    warmHevc().then((can) => {
+      if (v.closed || v.calls.video !== rec) return;
+      if (!can) v.codecOff.H265 = true;
+      set(can && v.hevc && ok('H265') ? 'H265' : other);
+    });
+  }
+
+  // One sample. -> true: the codec was given up because of it.
+  function watchCodec(v, s) {
+    if (!v.codec) {
+      if (s.hw === true && v.hiHw) syncCodec(v); // hiHw: from the sample before (watchBoost)
+      return false;
+    }
+    const most = Math.min(isNum(s.cfps) ? s.cfps : 0, videoParamsFor(v).maxFramerate);
+    const lags = s.hw === false || (s.codec !== '' && s.codec !== v.codec) || s.lim === 'cpu' ||
+      (most > 20 && isNum(s.fps) && s.fps < 0.7 * most && s.lim !== 'bandwidth');
+    v.codecBad = lags ? v.codecBad + 1 : 0;
+    if (v.codecBad < CODEC_BAD) return s.hw === false; // it may be this codec only: 120 fps wait for the next one
+    v.codecOff[v.codec] = true;
+    v.hiBad = 0;
+    log(CODECS[v.codec].name + ' does not keep up for ' + vLabel(v) + ': changing back.');
+    syncCodec(v);
+    return true;
+  }
+
   // What this viewer's video may use: as set here or by the viewer (vq), and no more than its connection can take (SPEC 23).
   function videoParamsFor(v, unlimited) {
     const st = S.settings;
@@ -4675,6 +4772,10 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         enc.scaleResolutionDownBy = want.scaleResolutionDownBy;
         if (attempt === 0) params.degradationPreference = want.degradationPreference;
         else delete params.degradationPreference;
+        const codec = attempt === 0 && v.codec ? senderCodec(params, v.codec) : null;
+        if (codec) enc.codec = codec;
+        else if (attempt === 1) delete enc.codec;
+        else if (enc.codec && params.codecs && params.codecs[0]) enc.codec = params.codecs[0]; // without one Chrome keeps the last
       }
       try {
         await sender.setParameters(params);
@@ -4865,7 +4966,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // RD.videoVerdict) and sent as hstats to viewers that asked for it (statreq). Only this page can read the
   // encoder's implementation, hardware use and quality limitation. Never includes IPs, keys or SDP.
   // ===================================================================================
-  const HSTATS_CODECS = { H264: true, VP8: true, VP9: true, AV1: true };
+  const HSTATS_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   const PATH_TYPES = { host: true, srflx: true, prflx: true, relay: true };
 
   function sampleVideoStats() {
@@ -4972,7 +5073,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       log('Video to ' + vLabel(v) + (step ? ': limited to ' + step.res + 'p for its slow connection.' : ': full quality again.'));
       tuneCall(v, 'video');
     }
-    if (s) watchBoost(v, s);
+    if (s && !watchCodec(v, s)) watchBoost(v, s);
     if (v.statreq && s) sendConn(v.ctl, s);
     updateViewerStats(v);
   }
@@ -6554,11 +6655,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     $('codec').addEventListener('change', () => {
       readSettingsFromUI();
       saveSettings();
+      for (const v of S.viewers.values()) v.codec = ''; // the choice of SPEC 25 is only for "auto"
       if (!S.capture) return;
       log('Video codec preference: ' + S.settings.codec + '; reconnecting video for every viewer.');
       for (const v of S.viewers.values()) {
         resetRetry(v, 'video');
         dropCall(v, 'video', false);
+        v.codecOff = {};
         callKind(v, 'video');
       }
     });

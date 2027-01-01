@@ -942,7 +942,11 @@ Biggest wins first:
    router. Avoid 2.4 GHz, Wi-Fi extenders and VPNs. On the same network the connection should be direct (`host` in
    the [stats](#stats-overlay)), which is the fastest. If the stats say `relay` there, see
    [Same network, but `relay`](#same-network-but-relay).
-2. **Codec.** *Auto* prefers H.264 (then VP8, VP9, AV1). Most devices encode and decode H.264 in hardware, which
+2. **Codec.** *Auto* starts with H.264 and goes over to **H.265** by itself, about 2 to 5 s after connecting, if the
+   broadcaster encodes and the viewer decodes it in hardware: a clearly better picture for the same data, with the same
+   delay. Where only the broadcaster's chip is good enough it uses H.264's *High* profile, which is also better than the
+   basic one. If either side can't keep up, it goes back by itself. The stats overlay shows the codec; choose *H.264* to
+   turn this off. Most devices encode and decode H.264 in hardware, which
    usually means the lowest latency. Chrome and Edge usually encode VP8, VP9 and AV1 in software: that costs CPU, and
    in our tests all three gave lower frame rates and resolutions than H.264 while windows moved. Try VP8 only if a
    viewer device shows glitches with H.264.
@@ -1042,7 +1046,7 @@ bitrate setting.
 | FPS | Frames per second being received and decoded; "shown" counts the frames actually painted, where the browser can report it | Near the frame rate you chose |
 | Resolution | Size of the video being received | - |
 | Bitrate | Current video bitrate | - |
-| Codec | Negotiated video codec | H264 for the lowest latency on most devices |
+| Codec | The video codec in use | H265 or H264 |
 | Jitter buffer | How long the browser holds frames to smooth out network jitter | 1-3 ms with the [low-delay window](#the-low-delay-window), else 10-30 ms; rising values mean a jittery network |
 | Decode | Average time to decode one frame | A few ms; high values mean lower the resolution or change the codec |
 | Packet loss | Share of packets lost | 0%. Anything above ~1% means lower the bitrate or fix the network. |
@@ -1051,7 +1055,7 @@ bitrate setting.
 | Sender | Size and frame rate the broadcaster encodes. `capture` is the frame rate the screen capture delivers; it can drop towards 0 while nothing on the screen changes, which is normal | Near your settings while something moves |
 | Target / network | The bitrate the encoder aims at, its cap (bitrate setting or preset) and the bandwidth the broadcaster's browser estimates | `network` well above the target while something moves |
 | Limit | `bandwidth`: the network estimate holds the quality back. `cpu`: the encoder can't keep up. `none`: nothing does | `none` |
-| QP | How strongly frames are compressed: higher is blurrier. Scales differ: H.264 0-51, VP8 0-127, VP9 and AV1 0-255 | H.264: below about 30 |
+| QP | How strongly frames are compressed: higher is blurrier. Scales differ: H.264 and H.265 0-51, VP8 0-127, VP9 and AV1 0-255 | H.264: below about 30 |
 | Encode | Time the broadcaster needs to encode one frame | A few ms. Close to the frame time (17 ms at 60 fps) means the encoder can't keep up |
 
 ### Broadcaster stats
