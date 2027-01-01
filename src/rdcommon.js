@@ -1123,6 +1123,35 @@
   var VIDEO_BWE_MAX_KBPS = 50000;
   var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
+  // ----- what an Xbox reads on its channel `input` (SPEC section 27), little endian -----
+  // Our button numbers (standard gamepad) -> bits of the Xbox. 6 and 7 are the triggers, which have values of their own.
+  var XBOX_BITS = [16, 32, 64, 128, 4096, 8192, 0, 0, 8, 4, 16384, 32768, 256, 512, 1024, 2048, 2];
+  // pads: [{n: player 0..3, b, lt, rt, a: [lx, ly, rx, ry]}]; without pads: the greeting. -> ArrayBuffer
+  function xboxInput(seq, now, pads) {
+    var d = new DataView(new ArrayBuffer(pads ? 15 + 23 * pads.length : 15));
+    d.setUint16(0, pads ? 2 : 8, true);
+    d.setUint32(2, seq, true);
+    d.setFloat64(6, now, true);
+    d.setUint8(14, pads ? pads.length : 1); // greeting: number of touch points
+    (pads || []).forEach(function (p, i) {
+      var o = 15 + 23 * i, bits = 0;
+      XBOX_BITS.forEach(function (x, k) { if (p.b & (1 << k)) bits |= x; });
+      var axis = function (v) { return Math.round(Math.max(-1, Math.min(1, v || 0)) * 32767); };
+      var trigger = function (v, k) { return Math.round(Math.max(0, Math.min(1, Math.max(v || 0, p.b & (1 << k) ? 1 : 0))) * 65535); };
+      d.setUint8(o, p.n);
+      d.setUint16(o + 1, bits, true);
+      d.setInt16(o + 3, axis(p.a[0]), true);
+      d.setInt16(o + 5, axis(-p.a[1]), true); // up is positive there
+      d.setInt16(o + 7, axis(p.a[2]), true);
+      d.setInt16(o + 9, axis(-p.a[3]), true);
+      d.setUint16(o + 11, trigger(p.lt, 6), true);
+      d.setUint16(o + 13, trigger(p.rt, 7), true);
+      d.setUint32(o + 15, 1, true);  // a real controller
+      d.setUint32(o + 19, 1, false); // and a virtual one
+    });
+    return d.buffer;
+  }
+
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
   var SDP_GUARD_RE = /fingerprint|^a=setup|^a=ice-|^a=candidate|^m=/i;
@@ -1681,10 +1710,12 @@
       return r;
     },
     state: function (m) {
-      return {
+      var st = {
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+      if (m.console === 'xbox' || m.console === 'ps') st.console = m.console; // SPEC section 27
+      return st;
     },
     // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
     screens: function (m) {
@@ -1861,11 +1892,13 @@
   ];
   var ADAPT_FULL = 8000;          // the most that "as set" can need
   var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
-  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
-  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_TRY_MS = 10000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 90000;
+  var ADAPT_RAMP_MS = 8000;       // after a try the estimate needs this long to grow: being behind is no failure yet
+  var ADAPT_NEAR_MS = 6;          // a direct way this short is the same house: what looks slow there is a hiccup of the Wi-Fi
   var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
 
-  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS, top: 0, rtt: Infinity }; }
   function adaptStepFor(kbps, want) {
     if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
     for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
@@ -1878,8 +1911,13 @@
     var tgt = isNum(s.tgt) ? s.tgt : s.max;
     var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
     var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
-    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
-    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    if (s.path === 'relay') a.rtt = Infinity;
+    else if (isNum(s.rtt) && s.rtt > 0) a.rtt = Math.min(a.rtt, s.rtt);
+    a.top = a.bad ? Math.max(a.top, s.bwe) : s.bwe; // the best of the bad samples: one moment of nothing is no slow network
+    var low = adaptStepFor(a.top, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    if (s.path === 'host' || a.rtt <= ADAPT_NEAR_MS) low = Math.min(low, 1);
+    var ramp = a.triedAt !== null && nowMs - a.triedAt < ADAPT_RAMP_MS;
+    a.bad = tight && low > a.step && !ramp ? a.bad + 1 : 0;
     a.good = !tight && high < a.step ? a.good + 1 : 0;
     if (a.bad >= ADAPT_DOWN) {
       a.step = low;
@@ -2282,6 +2320,7 @@
     // SDP
     sdpPreferVideoCodec: sdpPreferVideoCodec,
     sdpTuneOpus: sdpTuneOpus,
+    xboxInput: xboxInput,
     sdpVideoBitrate: sdpVideoBitrate,
     videoBitrateHints: videoBitrateHints,
     snapVideoScale: snapVideoScale,

@@ -125,6 +125,28 @@ details[open] summary::before { transform: rotate(90deg); }
   font-weight: 700; font-size: 17px; display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
   box-shadow: 0 10px 30px rgba(0,0,0,.5);
 }
+/* the controller on a touch screen (SPEC 27) */
+#pad { position: absolute; inset: 0; z-index: 17; pointer-events: none; --u: clamp(28px, min(9vw, 13vh), 62px); touch-action: none; user-select: none; -webkit-user-select: none; }
+#pad button, #pad .stick { position: absolute; pointer-events: auto; touch-action: none; padding: 0; color: #fff; background: rgba(20,26,36,.42); border: 1.5px solid rgba(255,255,255,.38);
+  border-radius: 50%; width: var(--u); height: var(--u); font: 600 calc(var(--u) * .34)/1 system-ui, sans-serif; text-shadow: 0 1px 2px #000; -webkit-tap-highlight-color: transparent; }
+#pad button.on { background: rgba(91,140,255,.75); border-color: #fff; }
+#pad .stick { width: calc(var(--u) * 2.3); height: calc(var(--u) * 2.3); }
+#pad .stick i { position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%; background: rgba(255,255,255,.45); pointer-events: none; }
+#pad { --l: calc(var(--sal) + 14px); --r: calc(var(--sar) + 14px); --b: calc(var(--sab) + 14px); }
+#pad .ls { left: var(--l); bottom: calc(var(--b) + var(--u) * 2.2); }
+#pad .rs { right: calc(var(--r) + var(--u) * 2.5); bottom: var(--b); }
+#pad .du { left: calc(var(--l) + var(--u) * 3.3); bottom: calc(var(--b) + var(--u) * 1.7); } #pad .dd { left: calc(var(--l) + var(--u) * 3.3); bottom: var(--b); }
+#pad .dl { left: calc(var(--l) + var(--u) * 2.4); bottom: calc(var(--b) + var(--u) * .85); } #pad .dr { left: calc(var(--l) + var(--u) * 4.2); bottom: calc(var(--b) + var(--u) * .85); }
+#pad .fy { right: calc(var(--r) + var(--u) * 1); bottom: calc(var(--b) + var(--u) * 4.5); } #pad .fa { right: calc(var(--r) + var(--u) * 1); bottom: calc(var(--b) + var(--u) * 2.5); }
+#pad .fx { right: calc(var(--r) + var(--u) * 2); bottom: calc(var(--b) + var(--u) * 3.5); } #pad .fb { right: var(--r); bottom: calc(var(--b) + var(--u) * 3.5); }
+#pad .lt, #pad .lb, #pad .rt, #pad .rb { border-radius: 12px; width: calc(var(--u) * 1.3); height: calc(var(--u) * .8); }
+#pad .lt { left: var(--l); bottom: calc(var(--b) + var(--u) * 5.8); } #pad .lb { left: calc(var(--l) + var(--u) * 1.5); bottom: calc(var(--b) + var(--u) * 5.8); }
+#pad .rt { right: var(--r); bottom: calc(var(--b) + var(--u) * 5.8); } #pad .rb { right: calc(var(--r) + var(--u) * 1.5); bottom: calc(var(--b) + var(--u) * 5.8); }
+#pad .sv, #pad .sh, #pad .sm { border-radius: 10px; width: calc(var(--u) * 1.15); height: calc(var(--u) * .6); font-size: calc(var(--u) * .25); top: calc(var(--sat) + 56px); bottom: auto; }
+#pad .sv { left: calc(50% - var(--u) * 1.85); } #pad .sh { left: calc(50% - var(--u) * .575); } #pad .sm { left: calc(50% + var(--u) * .7); }
+#pad .l3, #pad .r3 { width: calc(var(--u) * .75); height: calc(var(--u) * .75); font-size: calc(var(--u) * .27); }
+#pad .l3 { left: var(--l); bottom: calc(var(--b) + var(--u) * 1.1); } #pad .r3 { right: calc(var(--r) + var(--u) * .9); bottom: var(--b); }
+
 #badges { position: absolute; top: calc(var(--sat) + 72px); right: calc(var(--sar) + 8px); z-index: 18; display: flex; gap: 6px; pointer-events: none; }
 .badge { padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(255,182,72,.16); color: var(--warn); border: 1px solid rgba(255,182,72,.5); }
 .badge.live { background: #c62828; color: #fff; border-color: #ff8a80; }
@@ -205,6 +227,14 @@ details[open] summary::before { transform: rotate(90deg); }
 }
 .key[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
 .key.wide { padding: 0 16px; }
+#map-dialog { left: 50%; top: calc(var(--sat) + 60px); transform: translateX(-50%); width: min(620px, calc(100% - 16px)); max-height: calc(100% - 76px); overflow: auto; padding: 14px; }
+#map-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; margin: 10px 0; }
+#map-rows .btn { display: flex; justify-content: space-between; gap: 8px; margin: 0; min-height: 40px; font-size: 14px; }
+#map-rows .btn[aria-pressed="true"] { border-color: #5b8cff; }
+#map-dialog label { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; }
+#map-sens { flex: 1; }
+#map-dialog .row { display: flex; gap: 8px; margin-top: 12px; }
+#map-dialog .row .btn { flex: 1 1 0; margin: 0; }
 #paste-dialog { left: 50%; top: calc(var(--sat) + 76px); transform: translateX(-50%); width: min(460px, calc(100% - 16px)); padding: 14px; }
 #paste-dialog label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
 #paste-dialog .row { display: flex; gap: 8px; margin-top: 10px; }
@@ -319,6 +349,7 @@ details[open] summary::before { transform: rotate(90deg); }
     <button id="tb-mouse" class="tb" type="button" title="Mouse mode"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg><span class="tl" id="tb-mouse-v">Absolute</span></button>
     <button id="tb-touch" class="tb" type="button" title="Touch mode"><svg class="icon" aria-hidden="true"><use href="#i-touch"/></svg><span class="tl" id="tb-touch-v">Trackpad</span></button>
     <button id="tb-gamepad" class="tb" type="button" title="Controller mode"><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><span class="tl" id="tb-gamepad-v">Pad: mouse</span></button>
+    <button id="tb-pad" class="tb" type="button" aria-pressed="false" title="Controller buttons on the screen" hidden><svg class="icon" aria-hidden="true"><use href="#i-pad"/></svg><span class="tl">Buttons</span></button>
     <button id="tb-zoom" class="tb" type="button" title="Reset zoom"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg><span class="tl">Reset zoom</span></button>
     <div class="tb-sep" aria-hidden="true"></div>
     <button id="tb-screen" class="tb" type="button" aria-pressed="false" aria-haspopup="true" title="Choose which monitor you see" hidden><svg class="icon" aria-hidden="true"><use href="#i-screens"/></svg><span class="tl">Monitors</span></button>
@@ -353,6 +384,14 @@ details[open] summary::before { transform: rotate(90deg); }
     <label for="paste-text">Text to type on the remote computer</label>
     <textarea id="paste-text" class="field" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
     <div class="row"><button id="paste-send" class="btn primary" type="button">Type it</button><button id="paste-cancel" class="btn" type="button">Cancel</button></div>
+  </div>
+  <div id="map-dialog" class="panel" role="dialog" aria-label="Keyboard and mouse as Xbox controller" hidden>
+    <div class="menu-head">Keyboard and mouse as Xbox controller</div>
+    <p class="muted small">Click a button, then press the key or mouse button for it. In Game mode the mouse is the right stick (camera).</p>
+    <div id="map-rows"></div>
+    <label>Mouse speed <input id="map-sens" type="range" min="0.2" max="4" step="0.1"></label>
+    <label><input id="map-invert" type="checkbox"> Turn the camera up and down the other way round</label>
+    <div class="row"><button id="map-reset" class="btn" type="button">Reset</button><button id="map-close" class="btn primary" type="button">Done</button></div>
   </div>
   <textarea id="kbd-input" tabindex="-1" aria-label="Keyboard input for the remote computer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
 </div>
@@ -1486,6 +1525,35 @@ details[open] summary::before { transform: rotate(90deg); }
   var VIDEO_BWE_MAX_KBPS = 50000;
   var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
+  // ----- what an Xbox reads on its channel `input` (SPEC section 27), little endian -----
+  // Our button numbers (standard gamepad) -> bits of the Xbox. 6 and 7 are the triggers, which have values of their own.
+  var XBOX_BITS = [16, 32, 64, 128, 4096, 8192, 0, 0, 8, 4, 16384, 32768, 256, 512, 1024, 2048, 2];
+  // pads: [{n: player 0..3, b, lt, rt, a: [lx, ly, rx, ry]}]; without pads: the greeting. -> ArrayBuffer
+  function xboxInput(seq, now, pads) {
+    var d = new DataView(new ArrayBuffer(pads ? 15 + 23 * pads.length : 15));
+    d.setUint16(0, pads ? 2 : 8, true);
+    d.setUint32(2, seq, true);
+    d.setFloat64(6, now, true);
+    d.setUint8(14, pads ? pads.length : 1); // greeting: number of touch points
+    (pads || []).forEach(function (p, i) {
+      var o = 15 + 23 * i, bits = 0;
+      XBOX_BITS.forEach(function (x, k) { if (p.b & (1 << k)) bits |= x; });
+      var axis = function (v) { return Math.round(Math.max(-1, Math.min(1, v || 0)) * 32767); };
+      var trigger = function (v, k) { return Math.round(Math.max(0, Math.min(1, Math.max(v || 0, p.b & (1 << k) ? 1 : 0))) * 65535); };
+      d.setUint8(o, p.n);
+      d.setUint16(o + 1, bits, true);
+      d.setInt16(o + 3, axis(p.a[0]), true);
+      d.setInt16(o + 5, axis(-p.a[1]), true); // up is positive there
+      d.setInt16(o + 7, axis(p.a[2]), true);
+      d.setInt16(o + 9, axis(-p.a[3]), true);
+      d.setUint16(o + 11, trigger(p.lt, 6), true);
+      d.setUint16(o + 13, trigger(p.rt, 7), true);
+      d.setUint32(o + 15, 1, true);  // a real controller
+      d.setUint32(o + 19, 1, false); // and a virtual one
+    });
+    return d.buffer;
+  }
+
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
   var SDP_GUARD_RE = /fingerprint|^a=setup|^a=ice-|^a=candidate|^m=/i;
@@ -2044,10 +2112,12 @@ details[open] summary::before { transform: rotate(90deg); }
       return r;
     },
     state: function (m) {
-      return {
+      var st = {
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+      if (m.console === 'xbox' || m.console === 'ps') st.console = m.console; // SPEC section 27
+      return st;
     },
     // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
     screens: function (m) {
@@ -2224,11 +2294,13 @@ details[open] summary::before { transform: rotate(90deg); }
   ];
   var ADAPT_FULL = 8000;          // the most that "as set" can need
   var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
-  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
-  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_TRY_MS = 10000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 90000;
+  var ADAPT_RAMP_MS = 8000;       // after a try the estimate needs this long to grow: being behind is no failure yet
+  var ADAPT_NEAR_MS = 6;          // a direct way this short is the same house: what looks slow there is a hiccup of the Wi-Fi
   var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
 
-  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS, top: 0, rtt: Infinity }; }
   function adaptStepFor(kbps, want) {
     if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
     for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
@@ -2241,8 +2313,13 @@ details[open] summary::before { transform: rotate(90deg); }
     var tgt = isNum(s.tgt) ? s.tgt : s.max;
     var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
     var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
-    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
-    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    if (s.path === 'relay') a.rtt = Infinity;
+    else if (isNum(s.rtt) && s.rtt > 0) a.rtt = Math.min(a.rtt, s.rtt);
+    a.top = a.bad ? Math.max(a.top, s.bwe) : s.bwe; // the best of the bad samples: one moment of nothing is no slow network
+    var low = adaptStepFor(a.top, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    if (s.path === 'host' || a.rtt <= ADAPT_NEAR_MS) low = Math.min(low, 1);
+    var ramp = a.triedAt !== null && nowMs - a.triedAt < ADAPT_RAMP_MS;
+    a.bad = tight && low > a.step && !ramp ? a.bad + 1 : 0;
     a.good = !tight && high < a.step ? a.good + 1 : 0;
     if (a.bad >= ADAPT_DOWN) {
       a.step = low;
@@ -2645,6 +2722,7 @@ details[open] summary::before { transform: rotate(90deg); }
     // SDP
     sdpPreferVideoCodec: sdpPreferVideoCodec,
     sdpTuneOpus: sdpTuneOpus,
+    xboxInput: xboxInput,
     sdpVideoBitrate: sdpVideoBitrate,
     videoBitrateHints: videoBitrateHints,
     snapVideoScale: snapVideoScale,
@@ -6145,8 +6223,8 @@ details[open] summary::before { transform: rotate(90deg); }
     'advanced', 'pad-help', 'settings-server', 'settings-key', 'settings-ice', 'settings-reset', 'ios-hint', 'viewer', 'stage', 'video', 'audio',
     'overlay', 'overlay-spinner', 'overlay-text', 'overlay-wake', 'overlay-cancel', 'media-unlock', 'media-unlock-text', 'badge-mic', 'badge-viewonly', 'stats',
     'tb-handle', 'toolbar', 'tb-keyboard', 'tb-keys', 'tb-mouse', 'tb-mouse-v', 'tb-touch', 'tb-touch-v', 'tb-gamepad', 'tb-gamepad-v',
-    'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-devices', 'tb-fullscreen',
-    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'files-input', 'tb-files', 'tb-tools', 'tb-tools-v', 'tools-menu', 'chat-menu', 'chat-log', 'chat-form', 'chat-text', 'badge-rec', 'saved', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'kbd-input', 'toasts'];
+    'tb-pad', 'tb-zoom', 'tb-screen', 'tb-game', 'tb-quality', 'tb-stats', 'tb-mute', 'tb-mute-icon', 'tb-mute-v', 'tb-volume', 'tb-volume-wrap', 'tb-devices', 'tb-fullscreen',
+    'disconnect', 'quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'files-input', 'tb-files', 'tb-tools', 'tb-tools-v', 'tools-menu', 'chat-menu', 'chat-log', 'chat-form', 'chat-text', 'badge-rec', 'saved', 'keysbar', 'paste-dialog', 'paste-text', 'paste-send', 'paste-cancel', 'map-dialog', 'map-rows', 'map-sens', 'map-invert', 'map-reset', 'map-close', 'kbd-input', 'toasts'];
   var el = {};
   ids.forEach(function (id) { el[id] = $(id); });
 
@@ -6214,6 +6292,12 @@ details[open] summary::before { transform: rotate(90deg); }
     return (Array.isArray(v) ? v : []).filter(function (c) { return isObj(c) && typeof c.code === 'string' && c.code; }).slice(0, SAVED_MAX)
       .map(function (c) { return { name: str(c.name, 64), code: str(c.code, 128) }; });
   }
+  function clampSens(v) { return isFiniteNum(v) ? Math.min(4, Math.max(0.2, v)) : 1; }
+  function savedKeys(o) { // {what: key}
+    var out = {};
+    if (isObj(o)) Object.keys(o).slice(0, 40).forEach(function (k) { if (/^[a-z0-9]{1,8}$/.test(k) && /^[A-Za-z0-9]{1,24}$/.test(o[k])) out[k] = o[k]; });
+    return out;
+  }
   function loadSettings() {
     var o = null;
     try { o = JSON.parse(W.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { o = null; }
@@ -6225,6 +6309,7 @@ details[open] summary::before { transform: rotate(90deg); }
       quality: (typeof o.quality === 'string' && hasOwn(QUALITY, o.quality)) ? o.quality : 'host',
       volume: (isFiniteNum(o.volume) && o.volume >= 0 && o.volume <= 1) ? o.volume : 1,
       muted: o.muted === true, stats: o.stats === true,
+      padKeys: savedKeys(o.padKeys), padSens: clampSens(o.padSens), padInvert: o.padInvert === true, // Xbox with keyboard and mouse (SPEC 27)
       // Devices (SPEC 18). micAuto: the microphone is switched on by itself; micHinted: this browser has said once that it can
       // be used; mic / out: the chosen ones {id, name}, null = the system's default; pad: the controller mode the user chose,
       // '' = automatic.
@@ -6599,7 +6684,253 @@ details[open] summary::before { transform: rotate(90deg); }
     renderToolbar();
   }
 
+  // ===================================================================================
+  // Console on the screen (SPEC 27): buttons for touch screens, and for an Xbox the keyboard as a controller. Both
+  // together are one controller, number 3, next to a real one; the broadcaster's side makes one player of them.
+  // ===================================================================================
+  var PAD_I = 3, PAD_MS = 250;
+  // What a key or mouse button does: [name, label, key, button number | 'lt' | 'rt' | [axis, direction] | 'shot'].
+  var PAD_MAP = [
+    ['lu', 'Move forward', 'KeyW', [1, -1]], ['ld', 'Move back', 'KeyS', [1, 1]], ['ll', 'Move left', 'KeyA', [0, -1]], ['lr', 'Move right', 'KeyD', [0, 1]],
+    ['a', 'A', 'Space', 0], ['b', 'B', 'KeyC', 1], ['x', 'X', 'KeyR', 2], ['y', 'Y', 'KeyF', 3],
+    ['rt', 'RT (right trigger)', 'Mouse0', 'rt'], ['lt', 'LT (left trigger)', 'Mouse2', 'lt'], ['lb', 'LB', 'KeyQ', 4], ['rb', 'RB', 'KeyE', 5],
+    ['l3', 'L3 (press left stick)', 'ShiftLeft', 10], ['r3', 'R3 (press right stick)', 'KeyV', 11],
+    ['du', 'D-pad up', 'ArrowUp', 12], ['dd', 'D-pad down', 'ArrowDown', 13], ['dl', 'D-pad left', 'ArrowLeft', 14], ['dr', 'D-pad right', 'ArrowRight', 15],
+    ['view', 'View', 'Tab', 8], ['menu', 'Menu', 'KeyM', 9], ['home', 'Xbox button', 'KeyH', 16], ['shot', 'Xbox screenshot', 'KeyP', 'shot']
+  ];
+  // Work too, as long as the key is not used above. The stick keys are for playing without a mouse.
+  var PAD_MORE = { Enter: 0, NumpadEnter: 0, Escape: 1, Backspace: 1, KeyX: 2, KeyY: 3, Digit1: 'lt', Digit3: 'rt', Mouse1: 11,
+    KeyJ: [2, -1], KeyL: [2, 1], KeyI: [3, -1], KeyK: [3, 1] };
+  var MOUSE_TICK = 16, MOUSE_FULL = 1.5, MOUSE_MIN = 0.2; // px per ms for a full stick; games ignore the first part of a stick
+  var pad = { keys: {}, touch: {}, sticks: [0, 0, 0, 0], seq: 0, on: false, last: '', buttons: '', timer: null, shown: null, box: null, kind: '',
+    map: null, mouse: { x: 0, y: 0, vx: 0, vy: 0, still: 0, at: 0, timer: null, a: [0, 0] } };
+
+  function padKeyOf(row) { return settings.padKeys[row[0]] === undefined ? row[2] : settings.padKeys[row[0]]; }
+  function padMap() {
+    if (!pad.map) {
+      pad.map = Object.assign({}, PAD_MORE);
+      PAD_MAP.forEach(function (row) { if (padKeyOf(row)) pad.map[padKeyOf(row)] = row[3]; });
+    }
+    return pad.map;
+  }
+  function padWanted() { return !!S.console && gamepadAvailable() && S.streaming; }
+  function padSend() {
+    var b = 0, lt = 0, rt = 0, a = pad.sticks.slice();
+    a[2] += pad.mouse.a[0]; a[3] += pad.mouse.a[1];
+    var add = function (k) {
+      if (k === 'lt') lt = 1;
+      else if (k === 'rt') rt = 1;
+      else if (Array.isArray(k)) a[k[0]] += k[1];
+      else if (typeof k === 'number') b |= 1 << k;
+    };
+    Object.keys(pad.touch).forEach(function (id) { add(pad.touch[id]); });
+    Object.keys(pad.keys).forEach(function (c) { add(pad.keys[c]); });
+    a = a.map(function (v) { return Math.round(Math.max(-1, Math.min(1, v)) * 1000) / 1000; });
+    var busy = !!(b || lt || rt || a[0] || a[1] || a[2] || a[3]), key = JSON.stringify([b, lt, rt, a]), buttons = b + '/' + lt + '/' + rt;
+    if (!busy && !pad.on) return;
+    pad.on = busy;
+    // Over ctl when a button changed or everything was let go: lost, that would be a stuck button. Sticks alone take the fast way.
+    var sure = buttons !== pad.buttons || (!busy && key !== pad.last);
+    if (canControl() && padWanted()) sendMsg({ t: 'gp', i: PAD_I, s: ++pad.seq, b: b, lt: lt, rt: rt, a: a }, sure ? 'ctl' : 'rt');
+    pad.last = key;
+    pad.buttons = buttons;
+    clearTimeout(pad.timer);
+    pad.timer = busy ? setTimeout(padSend, PAD_MS) : null; // the other side lets go after 3 s without a message
+  }
+  function padRelease() {
+    pad.keys = {}; pad.touch = {}; pad.sticks = [0, 0, 0, 0];
+    mouseStop();
+    if (pad.box) pad.box.querySelectorAll('.on').forEach(function (n) { n.classList.remove('on'); });
+    if (pad.box) pad.box.querySelectorAll('.stick i').forEach(function (n) { n.style.transform = ''; });
+    padSend();
+  }
+  // The mouse as the right stick: a stick says how fast to turn, so it follows the speed of the mouse.
+  function mouseStop() {
+    clearInterval(pad.mouse.timer);
+    pad.mouse = { x: 0, y: 0, vx: 0, vy: 0, still: 0, at: 0, timer: null, a: [0, 0] };
+  }
+  function mouseMoved(dx, dy) {
+    var m = pad.mouse;
+    m.x += dx; m.y += dy;
+    if (m.timer === null) { m.at = now() - MOUSE_TICK; m.timer = setInterval(mouseTick, MOUSE_TICK); mouseTick(); }
+  }
+  function mouseTick() {
+    var m = pad.mouse, t = now(), dt = Math.max(4, t - m.at);
+    m.still = m.x || m.y ? 0 : m.still + dt;
+    m.vx = (m.vx + m.x / dt) / 2; m.vy = (m.vy + m.y / dt) / 2;
+    m.x = m.y = 0; m.at = t;
+    if (m.still > 45) { mouseStop(); padSend(); return; }
+    var v = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+    if (v > 0.005) {
+      var size = MOUSE_MIN + (1 - MOUSE_MIN) * Math.min(1, v * settings.padSens / MOUSE_FULL);
+      m.a = [m.vx / v * size, m.vy / v * size * (settings.padInvert ? -1 : 1)];
+    }
+    padSend();
+  }
+  // An Xbox takes a screenshot with Y in its guide. Its protocol has no Share button.
+  function xboxShot() {
+    if (pad.touch.shot !== undefined) return;
+    var step = function (k, ms, next) {
+      pad.touch.shot = k; padSend();
+      setTimeout(function () { pad.touch.shot = null; padSend(); setTimeout(next, ms); }, 110);
+    };
+    step(16, 900, function () { step(3, 200, function () { delete pad.touch.shot; }); });
+  }
+  function padKey(code, down) {
+    var k = padMap()[code];
+    if (k === undefined) return;
+    if (k === 'shot') { if (down) xboxShot(); return; }
+    if (down) pad.keys[code] = k; else delete pad.keys[code];
+    padSend();
+  }
+  // What the input module sends, before it goes out. -> true: it was for the controller
+  function padTakes(m) {
+    if (S.console !== 'xbox' || !padWanted()) return false;
+    if (m.t === 'rel') { padRelease(); return false; }
+    if (m.t === 'k') { if (!m.r) padKey(m.c, m.d); return true; }
+    // The mouse only while it is captured (Game mode): a free pointer clicks in our menu.
+    if (m.t === 'mr') { mouseMoved(m.dx, m.dy); return true; }
+    if (m.t === 'mb' && currentModes().mouseMode === 'relative') { padKey('Mouse' + m.b, m.d); return true; }
+    return m.t === 'txt' || (m.t === 'ws' && currentModes().mouseMode === 'relative');
+  }
+
+  // ----- which key does what -----
+  function keyName(c) {
+    if (!c) return 'none';
+    var mouse = { Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5' };
+    return mouse[c] || c.replace(/^(Key|Digit)/, '').replace(/^Arrow/, 'Arrow ').replace(/(Left|Right)$/, function (x) { return c.indexOf('Arrow') ? ' ' + x.toLowerCase() : x; });
+  }
+  var mapWait = null; // the row that waits for a key
+  function renderMap() {
+    var box = el['map-rows'];
+    box.textContent = '';
+    PAD_MAP.forEach(function (row) {
+      var b = D.createElement('button'), n = D.createElement('span'), k = D.createElement('b');
+      b.type = 'button'; b.className = 'btn'; b.setAttribute('data-map', row[0]);
+      n.textContent = row[1]; k.textContent = mapWait === row ? 'press a key\u2026' : keyName(padKeyOf(row));
+      b.appendChild(n); b.appendChild(k);
+      b.setAttribute('aria-pressed', mapWait === row ? 'true' : 'false');
+      b.addEventListener('click', function (e) { if (e.detail === 0 && mapWait) return; mapWait = row; renderMap(); });
+      box.appendChild(b);
+    });
+    el['map-sens'].value = settings.padSens;
+    el['map-invert'].checked = settings.padInvert;
+  }
+  function mapSet(code) {
+    var row = mapWait;
+    mapWait = null;
+    // A key does one thing: whatever had it before gets this row's old key.
+    var old = padKeyOf(row);
+    PAD_MAP.forEach(function (o) { if (o !== row && padKeyOf(o) === code) settings.padKeys[o[0]] = old; });
+    settings.padKeys[row[0]] = code;
+    pad.map = null;
+    saveSettings();
+    renderMap();
+  }
+  function mapListen(e) {
+    if (!mapWait || el['map-dialog'].hidden) return;
+    if (e.type === 'mousedown' && e.target && e.target.closest && e.target.closest('#map-dialog .row')) { mapWait = null; renderMap(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.type === 'contextmenu') return;
+    if (e.type === 'keydown' && e.code === 'Escape') { mapWait = null; renderMap(); return; } // Esc ends Game mode, so it can't be chosen
+    var code = e.type === 'mousedown' ? 'Mouse' + e.button : e.code;
+    if (!/^[A-Za-z0-9]{1,24}$/.test(code || '')) return;
+    if (e.type === 'mousedown') { // the click that follows must not start the next one
+      var eat = function (x) { x.preventDefault(); x.stopImmediatePropagation(); };
+      W.addEventListener('click', eat, true);
+      setTimeout(function () { W.removeEventListener('click', eat, true); }, 350);
+    }
+    mapSet(code);
+  }
+  function openMap() { mapWait = null; renderMap(); showPanel(el['map-dialog']); }
+  function closeMap() { mapWait = null; hidePanel(el['map-dialog']); }
+  function wireMap() {
+    ['keydown', 'mousedown', 'contextmenu'].forEach(function (t) { W.addEventListener(t, mapListen, true); });
+    el['map-sens'].addEventListener('input', function () { settings.padSens = clampSens(Number(el['map-sens'].value)); saveSettings(); });
+    el['map-invert'].addEventListener('change', function () { settings.padInvert = el['map-invert'].checked; saveSettings(); });
+    el['map-reset'].addEventListener('click', function () { settings.padKeys = {}; settings.padSens = 1; settings.padInvert = false; pad.map = null; saveSettings(); mapWait = null; renderMap(); });
+    el['map-close'].addEventListener('click', closeMap);
+  }
+
+  function padBuild() {
+    var box = D.createElement('div'), ps = S.console === 'ps';
+    box.id = 'pad';
+    var button = function (cls, label, k, name) {
+      var n = D.createElement('button');
+      n.type = 'button';
+      n.className = cls;
+      n.textContent = label;
+      n.setAttribute('aria-label', name || label);
+      n.tabIndex = -1;
+      var up = function (e) { if (pad.touch[e.pointerId] === undefined) return; delete pad.touch[e.pointerId]; n.classList.remove('on'); padSend(); };
+      n.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        try { n.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+        pad.touch[e.pointerId] = k; n.classList.add('on'); padSend();
+        try { if (N.vibrate) N.vibrate(8); } catch (x) { /* ignore */ }
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { n.addEventListener(t, up); });
+      box.appendChild(n);
+    };
+    var stick = function (cls, ax, name) {
+      var n = D.createElement('div'), dot = D.createElement('i'), id = null;
+      n.className = 'stick ' + cls;
+      n.setAttribute('role', 'img');
+      n.setAttribute('aria-label', name);
+      n.appendChild(dot);
+      var move = function (e) {
+        if (e.pointerId !== id) return;
+        e.preventDefault(); e.stopPropagation();
+        var r = n.getBoundingClientRect(), max = r.width * 0.36;
+        var x = (e.clientX - r.left - r.width / 2) / max, y = (e.clientY - r.top - r.height / 2) / max, d = Math.sqrt(x * x + y * y);
+        if (d > 1) { x /= d; y /= d; }
+        dot.style.transform = 'translate(' + (x * max) + 'px,' + (y * max) + 'px)';
+        pad.sticks[ax] = Math.round(x * 1000) / 1000; pad.sticks[ax + 1] = Math.round(y * 1000) / 1000;
+        padSend();
+      };
+      var up = function (e) { if (e.pointerId !== id) return; id = null; dot.style.transform = ''; pad.sticks[ax] = pad.sticks[ax + 1] = 0; padSend(); };
+      n.addEventListener('pointerdown', function (e) {
+        if (id !== null) return;
+        id = e.pointerId;
+        try { n.setPointerCapture(id); } catch (x) { /* ignore */ }
+        move(e);
+      });
+      n.addEventListener('pointermove', move);
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { n.addEventListener(t, up); });
+      box.appendChild(n);
+    };
+    stick('ls', 0, 'Left stick'); stick('rs', 2, 'Right stick');
+    button('lt', ps ? 'L2' : 'LT', 'lt'); button('lb', ps ? 'L1' : 'LB', 4); button('rt', ps ? 'R2' : 'RT', 'rt'); button('rb', ps ? 'R1' : 'RB', 5);
+    button('fa', ps ? '\u2715' : 'A', 0, ps ? 'Cross' : 'A'); button('fb', ps ? '\u25CB' : 'B', 1, ps ? 'Circle' : 'B');
+    button('fx', ps ? '\u25A1' : 'X', 2, ps ? 'Square' : 'X'); button('fy', ps ? '\u25B3' : 'Y', 3, ps ? 'Triangle' : 'Y');
+    button('du', '\u25B2', 12, 'Up'); button('dd', '\u25BC', 13, 'Down'); button('dl', '\u25C0', 14, 'Left'); button('dr', '\u25B6', 15, 'Right');
+    button('sv', ps ? 'Create' : 'View', 8); button('sh', ps ? 'PS' : 'Xbox', 16); button('sm', ps ? 'Options' : 'Menu', 9);
+    button('l3', 'L3', 10); button('r3', 'R3', 11);
+    box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    el.viewer.insertBefore(box, el.overlay);
+    return box;
+  }
+  function padRender() {
+    var want = padWanted();
+    if (S.console !== pad.kind) {
+      if (pad.box) { padRelease(); pad.box.remove(); pad.box = null; }
+      pad.kind = S.console || '';
+      pad.shown = null;
+      if (want && pad.kind === 'xbox' && !isTouch) toast('Xbox: use a controller, or keyboard and mouse: Game mode makes the mouse the camera. Tools \u2192 Xbox keys shows and changes the keys.', 9000);
+    }
+    if (pad.shown === null && want) pad.shown = isTouch;
+    if (want && pad.shown && !pad.box) pad.box = padBuild();
+    if (pad.box) {
+      var hide = !(want && pad.shown && S.control);
+      if (hide && !pad.box.hidden) padRelease();
+      pad.box.hidden = hide;
+    }
+    el['tb-pad'].hidden = !want;
+    el['tb-pad'].setAttribute('aria-pressed', want && pad.shown ? 'true' : 'false');
+  }
+
   function renderToolbar() {
+    padRender();
     var m = currentModes();
     var has = !!controller;
     el['tb-mouse-v'].textContent = m.mouseMode === 'relative' ? 'Relative' : 'Absolute';
@@ -7081,6 +7412,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.authed = true;
     S.control = S.features.control;
     S.gamepadAllowed = S.features.gamepad;
+    S.console = '';
     S.streaming = false; S.audioOn = false; S.hostW = 0; S.hostH = 0;
     S.error = null;
     var wasRecon = !!recon, micEnded = wasRecon && recon.micEnded;
@@ -7187,6 +7519,7 @@ details[open] summary::before { transform: rotate(90deg); }
     S.audioOn = msg.audio === true;
     S.control = msg.control === true;
     S.gamepadAllowed = msg.gamepad === true;
+    S.console = msg.console || '';
     var w = isFiniteNum(msg.w) ? clampInt(msg.w, 0, 65535) : 0;
     var h = isFiniteNum(msg.h) ? clampInt(msg.h, 0, 65535) : 0;
     var sizeChanged = w !== S.hostW || h !== S.hostH;
@@ -8693,7 +9026,8 @@ details[open] summary::before { transform: rotate(90deg); }
     if (rec) button('rec', 'Stop recording', 'and save it', stopRecording);
     else if (recordType()) button('rec', 'Record', 'picture and sound', startRecording);
     if (pipSupported()) button('pip', D.pictureInPictureElement ? 'Close the small window' : 'Small window', D.pictureInPictureElement ? '' : 'stays on top', togglePip);
-    if (!controller || !canControl()) return;
+    if (S.console === 'xbox' && !isTouch) button('map', 'Xbox keys', 'keyboard and mouse', openMap);
+    if (!controller || !canControl() || S.console === 'xbox') return;
     head('On the remote computer');
     shortcuts().forEach(function (k, i) {
       button('key' + i, k[0], '', function () { if (controller) { try { controller.keyCombo(k[1]); } catch (e) { warn(errText(e)); } } });
@@ -9040,7 +9374,7 @@ details[open] summary::before { transform: rotate(90deg); }
         stage: el.stage,
         video: el.video,
         kbdInput: el['kbd-input'],
-        send: function (msg, ch) { return mine() ? sendMsg(msg, ch) : false; },
+        send: function (msg, ch) { return mine() ? padTakes(msg) || sendMsg(msg, ch) : false; },
         canControl: function () { return mine() && canControl(); },
         features: function () { return { gamepad: gamepadAvailable() }; },
         notify: function (text) { if (mine()) toast(String(text)); },
@@ -9202,11 +9536,12 @@ details[open] summary::before { transform: rotate(90deg); }
   var tbHover = false;
   var MENUS = ['quality-menu', 'screen-menu', 'devices-menu', 'files-menu', 'tools-menu', 'chat-menu'];
   function openMenus() { return MENUS.filter(function (id) { return !el[id].hidden; }); }
-  function anyPanelOpen() { return openMenus().length > 0 || !el['paste-dialog'].hidden; }
+  function isModal(p) { return p === el['paste-dialog'] || p === el['map-dialog']; }
+  function anyPanelOpen() { return openMenus().length > 0 || coreModalOpen(); }
   // The paste dialog is modal: while it is open canControl() is false and RDInput.uiNav drives it with a controller.
-  function coreModalOpen() { return !el['paste-dialog'].hidden; }
+  function coreModalOpen() { return !el['paste-dialog'].hidden || !el['map-dialog'].hidden; }
   function showPanel(p) {
-    if (p === el['paste-dialog'] && p.hidden && canControl()) {
+    if (isModal(p) && p.hidden && canControl()) {
       // RDInput forgets held keys/buttons without sending anything once canControl() turns false, so release
       // them on the broadcaster first (like on focus loss: passthrough pads are neutralised, not unplugged).
       sendMsg({ t: 'rel' }, 'ctl');
@@ -9221,10 +9556,11 @@ details[open] summary::before { transform: rotate(90deg); }
     armToolbarHide();
     // Game mode: while the dialog had the input, the module dropped its "click the video to capture" arm (no
     // control). Arm it again, or the next click on the video would reach the remote computer.
-    if (p === el['paste-dialog'] && gameMode) setTimeout(function () { syncGameMouse(false); }, 0);
+    if (isModal(p) && gameMode) setTimeout(function () { syncGameMouse(false); }, 0);
   }
   function hidePanels() {
-    MENUS.concat('paste-dialog', 'keysbar').forEach(function (id) { el[id].hidden = true; });
+    mapWait = null;
+    MENUS.concat('paste-dialog', 'map-dialog', 'keysbar').forEach(function (id) { el[id].hidden = true; });
   }
   // The toolbar's drop-down menus: one at a time.
   function closeMenus() {
@@ -9601,6 +9937,7 @@ details[open] summary::before { transform: rotate(90deg); }
     if (!e || (e.key !== 'Escape' && e.code !== 'Escape')) return;
     if (e.defaultPrevented && e.isTrusted && !coreModalOpen()) return; // RDInput sent it to the remote computer
     if (!el['paste-dialog'].hidden) { el['paste-text'].value = ''; hidePanel(el['paste-dialog']); }
+    if (!el['map-dialog'].hidden) closeMap();
     else if (S.phase !== 'connected' && S.phase !== 'reconnecting') {
       // connect screen: close the open section (Advanced settings, controller help) holding the focus, else the first
       var open = [el.advanced, el['pad-help']].filter(function (d) { return d && d.open; });
@@ -9752,6 +10089,8 @@ details[open] summary::before { transform: rotate(90deg); }
       if (!el['files-menu'].hidden) askFileList();
     });
     bindFiles();
+    wireMap();
+    el['tb-pad'].addEventListener('click', function () { pad.shown = !pad.shown; renderToolbar(); });
     el['tb-tools'].addEventListener('click', function () { toggleMenu(el['tools-menu'], buildToolsMenu); });
     el['chat-form'].addEventListener('submit', function (e) { e.preventDefault(); sendChat(); });
     el['tb-stats'].addEventListener('click', function () { setStats(!settings.stats); });

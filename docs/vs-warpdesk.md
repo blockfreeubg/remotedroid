@@ -110,8 +110,7 @@ F1 to F12 in a bar of special keys. It also works in the Xbox's Edge browser, wi
 * **Strict networks:** every plan comes with a relay, for 25 to 150 GB a month. RemoteDesk falls back to one small
   relay that everybody shares, or to [your own](../README.md#ice-servers-stun--turn).
 * **Consoles and cloud games:** Plus and Pro also stream PlayStation, Xbox, Xbox Cloud Gaming and GeForce NOW. RemoteDesk
-  only shares computers; at most you can run the console's own remote play there
-  ([how](../README.md#play-your-playstation-or-xbox), not tested).
+  streams your own Xbox since 1.7 and a PlayStation in beta ([how](../README.md#play-your-playstation-or-xbox)), but no cloud games.
 * **Less data:** in our test its free plan needed about half as much data as RemoteDesk, for a slightly larger picture. For
   slow connections, RemoteDesk's viewer has the setting *Low bandwidth* (720p, up to 4 Mbps).
 * **Clipboard:** Pro can sync it (beta). RemoteDesk shares text in both directions, once you switch that

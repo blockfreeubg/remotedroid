@@ -95,8 +95,12 @@ def test_saved_computers(rd: Any) -> None:
 def test_picture_follows_a_slow_connection(rd: Any) -> None:
     """The estimate of the network is replaced; everything after it is real."""
     slow = """(() => { const g = RTCPeerConnection.prototype.getStats; window.__bwe = 0;
-      RTCPeerConnection.prototype.getStats = async function (...a) { const r = await g.apply(this, a); if (!window.__bwe) return r;
+      RTCPeerConnection.prototype.getStats = async function (...a) { const r = await g.apply(this, a);
         const m = new Map(); r.forEach((s, k) => { const c = Object.assign({}, s);
+          if (/-candidate$/.test(c.type)) c.candidateType = 'srflx'; // somewhere else: in the same house it stays at 720p
+          if (c.type === 'candidate-pair' && 'currentRoundTripTime' in c) c.currentRoundTripTime = 0.05;
+          if ('roundTripTime' in c) c.roundTripTime = 0.05;
+          if (!window.__bwe) { m.set(k, c); return; }
           if (c.type === 'candidate-pair' && 'availableOutgoingBitrate' in c) c.availableOutgoingBitrate = window.__bwe * 1000;
           if (c.type === 'outbound-rtp' && c.kind === 'video' && window.__tight) { c.qualityLimitationReason = 'bandwidth'; c.targetBitrate = 1; }
           if (c.type === 'outbound-rtp' && c.kind === 'video' && !window.__tight) { c.qualityLimitationReason = 'none'; c.targetBitrate = 1e9; }

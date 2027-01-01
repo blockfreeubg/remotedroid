@@ -695,32 +695,54 @@ and on Ethernet it isn't needed.
 
 ### Play your PlayStation or Xbox
 
-**RemoteDesk itself does not stream consoles.** It shows and controls a computer. But PlayStation and Xbox have their own
-remote play, and you can run that on the broadcaster's computer and control it through RemoteDesk. **We have not tested
-this**, with either console.
+Your own console, on any device that can open the viewer. The console must be on (or in its sleep mode) with remote play
+switched on, and the broadcaster page needs **Allow viewers to control this computer** and **Allow gamepads**.
 
-1. Turn on remote play in the console's settings.
-2. On the broadcaster's computer, open the console maker's own program or website and sign in there:
-   * **PlayStation:** Sony's *PS Remote Play* app for Windows or Mac, or [chiaki-ng](https://github.com/streetpea/chiaki-ng), an
-     open source program that also runs on Linux and says it supports Xbox controllers.
-   * **Xbox:** the *Xbox* app on Windows, or xbox.com/play in a browser.
-3. Check on that computer that the game runs, with picture, sound and controller, before you add RemoteDesk.
-4. Share the screen that shows the game, with sound (see [Broadcaster setup per OS](#broadcaster-setup-per-os)), and connect
-   with the viewer.
-5. For a controller on the viewer, use [passthrough](#game-controllers-passthrough-mode). In mouse mode it only moves the
-   pointer, clicks and presses keys.
+When the broadcaster page opens, it looks for consoles on your network and names the ones it finds (**Search again** repeats that). A switched-off Xbox does not answer.
 
-What to expect:
+**Xbox (Series X|S or One).** New in 1.7. RemoteDesk is the player itself: no Xbox app, no Microsoft web player. Tried with a real Xbox Series S.
 
-* **The controller may not work, above all with PlayStation.** Passthrough always makes a virtual *Xbox 360* controller,
-  also when you hold a PlayStation one. Sony names DualSense and DUALSHOCK 4 controllers for PS Remote Play, so its app may
-  ignore it; chiaki-ng is the better try. An Xbox controller is the closer match for Xbox remote play, but that is not tested either.
-* **More delay than a game on the computer.** The picture is streamed twice: from the console to the computer, then from
-  the computer to you. Your input goes the same way back. If the device in your hand can run the console's own remote
-  play, use that directly.
-* **The picture could stay black** if the console's program doesn't allow its window to be captured. RemoteDesk can't
-  change that.
-* The console maker's rules, account and network requirements still apply.
+1. On the Xbox: Settings → Devices & connections → Remote features → switch remote features on.
+2. On the broadcaster page click **Play my Xbox**. The first time it shows a code: open microsoft.com/link, enter it and sign in with the
+   Microsoft account of your Xbox. An Xbox accepts nobody without that. RemoteDesk never sees your password, and viewers never see the code.
+3. With one Xbox it starts by itself. With several, choose one on the page or in the viewer: click it, or use the D-pad and A.
+4. Play. A controller on the viewer works at once. Without one, a phone or tablet shows **buttons on the screen** (**Buttons** in the
+   toolbar shows or hides them), and a computer uses the keyboard and mouse.
+
+**Keyboard and mouse as a controller.** Click **Game mode**: the mouse is then captured and is the right stick (the camera). Hold Esc to leave.
+
+| Xbox | Key | Xbox | Key |
+|---|---|---|---|
+| Left stick | W A S D | Right stick | mouse (or I J K L) |
+| RT / LT | left / right click (or 3 / 1) | LB / RB | Q / E |
+| A | Space (or Enter) | B | C (or Backspace, Esc) |
+| X | R (or X) | Y | F (or Y) |
+| L3 / R3 | left Shift / V (or middle click) | D-pad | arrow keys |
+| View / Menu | Tab / M | Xbox button | H |
+| Xbox screenshot | P (opens the guide and presses Y) | | |
+
+**Tools → Xbox keys** changes every key, the mouse speed and the up/down direction; this browser remembers it. A stick says how fast to turn, not
+how far, so the mouse feels slower than in a PC game: turn up the game's own stick sensitivity too.
+
+* Picture, sound and controllers go directly between the Xbox and the broadcaster page; Microsoft's servers only arrange the connection. No virtual
+  controller, driver or sound cable is needed, also on a Mac. Your computer's screen is not shared meanwhile.
+* Up to 4 viewers can play, each as a player of their own. There is no vibration.
+* The sign-in is kept as a token in `xbox.json` in RemoteDesk's data folder, readable by your user only. Whoever has that file can use your Xbox
+  account's services: don't share it. **Sign out of Xbox** deletes it.
+* **This is not made or approved by Microsoft.** It uses the undocumented protocol of the Xbox website and signs in under that website's ID, as
+  the open-source program [Greenlight](https://github.com/unknownskl/greenlight) does. Microsoft can change or block it at any time.
+
+**PlayStation (beta).** Sony has no website for remote play, so this goes through the free program
+[chiaki-ng](https://streetpea.github.io/chiaki-ng/), which you install and connect to your PlayStation once. Not tested with a real console.
+
+1. Click **Play my PlayStation (beta)**: chiaki-ng starts, and the browser asks which screen to share. Connect in chiaki-ng and make it
+   fullscreen. Sound works as for any [screen share](#broadcaster-setup-per-os).
+2. On Windows and Linux with [virtual controllers](#game-controllers-passthrough-mode) chiaki-ng gets a real one. Otherwise, as on most
+   Macs, RemoteDesk presses chiaki-ng's keyboard keys: sticks are all or nothing then, and chiaki-ng must stay the front window.
+   Keep its key settings as they are, except on a Mac: set *Left Stick Up* to **I** (a Mac has no Insert key).
+
+Both stream the picture twice, from the console to the broadcaster and from there to you, which adds delay. If your device can run the
+console's own remote play, that is faster. The console maker's rules and requirements still apply.
 
 ### What delay to expect
 
@@ -1351,6 +1373,8 @@ host/
   rdpower.py                 keeps the computer and its screen awake while host.py runs, turns a sleeping screen on
   rdclip.py                  the clipboard of this computer, shared with viewers
   rdfiles.py                 files that viewers send and get, through one folder
+  rdconsole.py               consoles: search on the network, PlayStation through chiaki-ng
+  rdxbox.py                  Xbox: sign-in, list of consoles, asking for the stream
   rdmic.py                   the virtual microphone on Linux, also usable by itself
   rdapi.py                   the API for other programs on this computer (--api)
   rdinput/                   OS input injection: windows.py, macos.py, linux.py (X11),

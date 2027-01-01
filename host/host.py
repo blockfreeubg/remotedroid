@@ -42,6 +42,7 @@ if HERE not in sys.path:
 
 import rdproto  # noqa: E402
 from rdfiles import FOLDER_NAME, FileBox  # noqa: E402
+from rdconsole import ConsolePads, Consoles, find_consoles  # noqa: E402
 from rdclip import ClipboardSync, NoClipboard, create_clipboard  # noqa: E402
 from rdinput import (  # noqa: E402
     BACKEND_KINDS,
@@ -137,6 +138,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--api", action="store_true",
                    help="let other programs on this computer ask for the status and switch things, see docs/API.md")
     p.add_argument("--test-mode", action="store_true", help="allow the page's synthetic test capture")
+    p.add_argument("--console-url", help=argparse.SUPPRESS)  # tests: a server instead of Microsoft's (with --test-mode)
+    p.add_argument("--console-profile", help=argparse.SUPPRESS)
     p.add_argument("-v", "--verbose", action="store_true", help="debug logging")
     return p
 
@@ -1035,7 +1038,9 @@ def _main(argv: Optional[List[str]]) -> int:
     backend_kind = args.backend
     worker = InputWorker(
         lambda: create_backend(backend_kind, record_file=args.record_file, monitors_file=args.record_monitors),
-        lambda: create_gamepad_manager(backend_kind, record_file=args.record_file, enabled=not args.no_gamepad),
+        lambda: ConsolePads(
+            create_gamepad_manager(backend_kind, record_file=args.record_file, enabled=not args.no_gamepad),
+            lambda code, down: worker.backend.key(code, down), plat == "macos"),
     )
     worker.start()
     try:
@@ -1078,6 +1083,10 @@ def _main(argv: Optional[List[str]]) -> int:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     app = HostApp(cfg, worker, info, power)
+    if not args.view_only and not args.no_gamepad:
+        test = args.console_url if args.test_mode else ""
+        app.use_consoles(Consoles(plat, args.console_profile or _data_folder(plat), test or "",
+                                  (lambda: []) if args.test_mode else find_consoles))
     if not args.no_clipboard and not args.view_only:
         try:
             app.use_clipboard(ClipboardSync(create_clipboard(backend_kind, plat, args.record_file)))

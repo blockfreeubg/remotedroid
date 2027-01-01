@@ -3819,12 +3819,31 @@ test('the quality follows the connection', () => {
   // Stuck estimate: the next step is tried, and after a failure less and less often.
   run(4, { bwe: 6000, tgt: 6000, kbps: 5000 });
   const ok = { bwe: 6000, tgt: 3600, max: 3600, kbps: 3000 };
-  assert.equal(run(29, ok), 1);
-  assert.equal(run(1, ok), 0, 'tried after 30 s');
-  assert.equal(run(4, { bwe: 6000, tgt: 6000, kbps: 5000 }), 1, 'failed');
-  assert.equal(run(59, ok), 1);
-  assert.equal(run(1, ok), 0, 'the next try after 60 s');
+  assert.equal(run(9, ok), 1);
+  assert.equal(run(1, ok), 0, 'tried after 10 s');
+  const slow = { bwe: 6000, tgt: 6000, kbps: 5000 };
+  assert.equal(run(10, slow), 0, 'the estimate gets time to grow');
+  assert.equal(run(1, slow), 1, 'failed');
+  assert.equal(run(19, ok), 1);
+  assert.equal(run(1, ok), 0, 'the next try after 20 s');
   assert.equal(RD.adaptNext(RD.adaptStart(), { bwe: null, kbps: 1, max: 1 }, 1, 12000), false);
+});
+
+test('a hiccup of the Wi-Fi does not ruin the picture', () => {
+  const at = (path, rtt) => {
+    const a = RD.adaptStart();
+    let t = 0;
+    return (n, bwe, max) => { for (let i = 0; i < n; i++) { t += 1000; RD.adaptNext(a, { bwe, kbps: bwe * 0.9, tgt: bwe * 0.95, max, lim: 'bandwidth', path, rtt }, t, 12000); } return a.step; };
+  };
+  let go = at('srflx', 40);
+  go(1, 200, 12000);
+  assert.equal(go(3, 4000, 12000), 1, 'the best of the samples counts, not the worst');
+  go = at('host', 5);
+  assert.equal(go(60, 300, 12000), 1, 'in the same house: never below 720p');
+  go = at('prflx', 3);
+  assert.equal(go(60, 300, 12000), 1);
+  go = at('relay', 3);
+  assert.equal(go(60, 300, 12000), RD.ADAPT_STEPS.length - 1, 'a slow way outside still gets what it can carry');
 });
 
 test('hevc: on must be a boolean, only on ctl after the login', () => {

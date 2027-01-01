@@ -671,6 +671,7 @@ class HostApp:
         self._question = 0
         self.clipboard = None  # type: Any  # rdclip.ClipboardSync (SPEC section 20); None: not shared
         self.files = None  # type: Any  # rdfiles.FileBox (SPEC section 21); None: no file transfer
+        self.consoles = None  # type: Any
         worker.on_notice = self._notice_threadsafe
         self.power = power  # keeps this computer awake (SPEC section 15); None: not managed
         if power is not None:
@@ -680,6 +681,28 @@ class HostApp:
         self.clipboard = clipboard
         clipboard.on_text = lambda text, long: self._to_page_threadsafe({"t": "clip", "s": text, "long": long})
         clipboard.start()
+
+    def use_consoles(self, consoles: Any) -> None:
+        """Xbox and PlayStation (rdconsole.py). The worker's pad manager is a ConsolePads then."""
+        self.consoles = consoles
+        consoles.send = lambda msg: self._to_page_threadsafe(dict(msg, t="console"))
+
+        def use_pads(kind: str) -> None:
+            self.worker.call(lambda: self.worker.use_console(kind))
+            self._call_soon(self._check_pads)
+
+        consoles.use_pads = use_pads
+
+    def _call_soon(self, fn: Callable[[], None]) -> None:
+        try:
+            if self._loop is not None:
+                self._loop.call_soon_threadsafe(fn)
+        except RuntimeError:
+            pass  # loop closed
+
+    def _check_pads(self) -> None:
+        if self.session is not None:
+            asyncio.ensure_future(self._check_computer(self.session))
 
     def use_files(self, files: Any) -> None:
         self.files = files
@@ -707,6 +730,8 @@ class HostApp:
         """Stop serving, close the page bridge (1001), release everything, stop the worker.
         Returns True if the input worker released everything and closed the backend."""
         self._closing = True
+        if self.consoles is not None:
+            self.consoles.stop()
         if self.clipboard is not None:
             self.clipboard.stop()
         if self.files is not None:
@@ -894,6 +919,8 @@ class HostApp:
                 self.session = None
                 log.info("broadcaster page disconnected; releasing all input")
                 self._release_everything()
+                if self.consoles is not None:
+                    self.consoles.stop()
             if not ws.close_sent:
                 ws.close(1000)
 
@@ -970,6 +997,7 @@ class HostApp:
             "testMode": cfg.test_mode,
             "viewerUrl": cfg.viewer_url,
             "updates": cfg.updates,
+            "consoles": self.consoles is not None,
             "clipboard": self.clipboard is not None,
             "files": self.files.folder if self.files is not None else None,
         }
@@ -1141,6 +1169,9 @@ class HostApp:
             self._on_clip(sess, msg)
         elif t == "file":
             self._on_file(sess, msg)
+        elif t == "console":
+            if self.consoles is not None:
+                self.consoles.on_page(msg)
         elif t == "settings":
             awake = rdproto.as_flag(msg.get("keepAwake"))
             if awake is not None and self.power is not None:

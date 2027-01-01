@@ -80,6 +80,8 @@ version change.
 **Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
 relays. No protocol version change.
 
+**Round 18 (consoles):** `state.console`, `consoles` in `config`, message `console` between host page and host.py (§27). Older viewers still get the picture.
+
 **Round 17 (QR code, update note):** `updates` in `config` (§6, §26). No change between viewer and host page.
 
 **Round 16 (H.265 by itself):** optional message `hevc` (§25). No change to a default setting.
@@ -125,6 +127,7 @@ host/rdpower.py                server agent         (keeps the computer awake, t
 host/rdmic.py                  round 8              (Linux: the virtual microphone; also a command of its own, see §18.2)
 host/rdclip.py                 round 11             (the clipboard of this computer, see §20)
 host/rdfiles.py                round 12             (file transfer, see §21)
+host/rdconsole.py, rdxbox.py   round 18             (Xbox and PlayStation, see §27)
 host/rdapi.py                  round 8              (the API for other programs on this computer, see §19)
 docs/API.md                    round 8              (its documentation, and that of rdmic.py)
 docs/logo.svg, -wide.svg, .png round 9              (the logo; the pages have their own inline copy)
@@ -1576,7 +1579,11 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
   540p with 1.8 and 360p with 0.9 Mbit/s, all 60 fps. A step only limits: it never raises what was set or what the viewer asked for (`vq`).
 * Down: 4 samples in a row in which the encoder is held back by the network and the estimate is too low for the step; then as many steps as
   needed. A still picture never counts. Up: 6 samples with enough room. As the estimate hardly grows beyond what is sent, the next step is
-  also just tried after 30 s of motion; each failure (down again within 20 s) doubles that pause, up to 8 minutes.
+  also just tried after 10 s of motion; each failure (down again within 20 s) doubles that pause, up to 90 s. A try gets 8 s before being behind
+  counts (1.7; before: 30 s, 8 minutes, no grace: a viewer in the same house stayed at 360p for an hour after one bad moment).
+* The best estimate of the bad samples decides how far down. On a direct way with a round trip of at most 6 ms, or between two local addresses, never
+  below 720p: there it is a hiccup of the Wi-Fi, and the browser itself sends less for that moment.
+* Measured (simulated link, 15 s of 0.9 Mbit/s, then 40): full quality again after 25 s; before, not within 55 s.
 * `#adapt` (on at each start of the page) switches it off.
 * Why (tests/perf/bench.py, median delay in ms while a window moves, last phase, simulated link; 6 Mbit/s one run, the others two):
 
@@ -1643,3 +1650,24 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
 * `checkUpdate()`: `config.updates` (off with `--no-update-check` and `--test-mode`), at most one successful request in 24 h (`rd-update` in localStorage)
   to GitHub's `releases/latest`, without cookies or referrer. Only `tag_name` is used, only if `RD.newerVersion` can read it. "Not now" silences
   that version. Nothing is downloaded by itself.
+
+## 27. Consoles (round 18: host/rdconsole.py, host/rdxbox.py, message `console`)
+
+* **Xbox, who does what:** `XboxLive` (rdxbox.py) signs in and asks for the stream over HTTPS; the host page (`startGame`) is the WebRTC player and shares the tracks like a
+  capture (`cap.console`). Learned from xal-node and greenlight (MIT). An earlier design drove Microsoft's web player in a browser window; the user wanted none of it.
+* **Sign-in:** OAuth device code (`{state:'signin',code,url}`), then user token → XSTS (`gssv.xboxlive.com`) → `gsToken` and the region's `baseUri`. Only the refresh token is stored
+  (`xbox.json`, mode 0600, replaced atomically). No token reaches the page. `gsToken` goes only to `https://*.xboxlive.com`.
+* **Session:** `GET v6/servers/home`, `POST v5/sessions/home/play`, `state` until `Provisioned` (`ReadyToConnect` wants `connect` with a transfer token), then `sdp` and `ice`: POST, and GET until
+  it is not 204. `keepalive` every 30 s, `DELETE` at every end, also when host.py stops.
+* **Page → host:** `{op: start|stop|scan|choose|offer|ice|leave|signout}`. **Host → page:** `{found}`, `{state: open|signin|busy|ready|failed|closed|error}`, `{consoles}`, `{answer}`, `{ice}`.
+* **Channels:** `message` (handshake, then configuration), `control` (authorization, `gamepadChanged`), `input` (binary, `RD.xboxInput`), `chat` (unused). H.264 main profile first. Teredo addresses
+  are also tried as the IPv4 address inside them.
+* **Controllers** go from the viewer's message straight to `input`, at once and every 30 ms, not through the input worker. All pads of one viewer are one player; a pad that was silent for 3 s is let go.
+  Everything else a viewer sends while it looks at `cap.console` is dropped or used in our menu: nothing reaches this computer's desktop. `ConsolePads` only reports that controllers work.
+* **Menu:** a canvas drawn by the page, so viewers see it and choose in it. It never shows the sign-in code.
+* **H→V `state.console`:** `xbox` or `ps`, left out otherwise. The viewer then shows `#pad` on touch screens and, for an Xbox, turns keys into pad number 3.
+* **Keyboard and mouse (viewer):** `PAD_MAP` with the user's changes (`settings.padKeys`) turns `k` and, while the mouse is captured, `mb` into the pad; `mr` becomes the right stick by the
+  speed of the mouse (`mouseTick`, every 16 ms, from 20 % on because games ignore the first part). Changes of buttons go over `ctl`, sticks over `rt`. The screenshot key is a macro: guide, 0.9 s, Y.
+* **PlayStation (beta):** `find_chiaki()` starts chiaki-ng. Without virtual controllers `PadKeys` presses its default keys (its `GetControllerMapping`).
+* **Search:** `find_consoles()` broadcasts the questions of the makers' phone apps (UDP 9302 PS5, 987 PS4, 5050 Xbox) for 3 s. Only names reach the page; viewers get nothing. Not with `--test-mode`.
+* `--console-url` (only with `--test-mode`) / `--console-profile` (hidden): tests/fake_xbox.py plays Microsoft's servers and the Xbox.

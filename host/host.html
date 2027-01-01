@@ -34,6 +34,10 @@ header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; a
 .banner.error { background: #2a1416; border-color: #6b2a2f; color: #ffd6d6; }
 .banner.info { background: #142033; border-color: #2a4670; color: #d7e6ff; }
 .banner button { margin-left: 10px; }
+#console-box { margin: 12px 0; }
+#console-signin { margin: 10px 0; }
+#console-code { font: 700 22px ui-monospace, Menlo, monospace; letter-spacing: .08em; user-select: all; }
+#console-info { display: inline-block; margin-top: 6px; }
 #qr { display: block; width: 220px; margin: 10px 0 6px; border-radius: 8px; image-rendering: pixelated; }
 #warnings { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
 #warnings li { border-radius: 10px; padding: 9px 12px; border: 1px solid; font-size: 13.5px; }
@@ -156,6 +160,19 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       <p id="share-hint" role="status" hidden></p>
       <div id="capture-info" class="muted">Not sharing.</div>
       <div id="screens" hidden></div>
+      <div id="console-box" hidden>
+        <div class="row">
+          <button type="button" id="console-xbox">Play my Xbox</button>
+          <button type="button" id="console-ps">Play my PlayStation (beta)</button>
+          <button type="button" id="console-stop" hidden>Stop the console</button>
+          <button type="button" class="slim" id="console-signout" hidden>Sign out of Xbox</button>
+        </div>
+        <div id="console-signin" hidden>Open <a id="console-link" class="link" target="_blank" rel="noopener noreferrer"></a> here or on your phone and enter <b id="console-code"></b></div>
+        <div class="row" id="console-list"></div>
+        <div class="muted small" role="status"><span id="console-found"></span> <button type="button" class="slim" id="console-scan">Search again</button></div>
+        <div class="muted small" role="status"><span id="console-info"></span>
+          <a id="console-get" class="link" href="https://streetpea.github.io/chiaki-ng/" target="_blank" rel="noopener noreferrer" hidden>Get chiaki-ng</a></div>
+      </div>
       <label class="check" id="keep-awake-label"><input type="checkbox" id="keep-awake" checked disabled> Keep this computer and its screen awake while RemoteDesk runs</label>
       <div id="power-info" class="muted small" style="margin-top:4px"></div>
       <label class="field"><span>Audio</span>
@@ -1392,6 +1409,35 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   var VIDEO_BWE_MAX_KBPS = 50000;
   var BITRATE_CODECS = { H264: true, H265: true, VP8: true, VP9: true, AV1: true };
   var BITRATE_START = 'x-google-start-bitrate', BITRATE_MIN = 'x-google-min-bitrate', BITRATE_MAX = 'x-google-max-bitrate';
+  // ----- what an Xbox reads on its channel `input` (SPEC section 27), little endian -----
+  // Our button numbers (standard gamepad) -> bits of the Xbox. 6 and 7 are the triggers, which have values of their own.
+  var XBOX_BITS = [16, 32, 64, 128, 4096, 8192, 0, 0, 8, 4, 16384, 32768, 256, 512, 1024, 2048, 2];
+  // pads: [{n: player 0..3, b, lt, rt, a: [lx, ly, rx, ry]}]; without pads: the greeting. -> ArrayBuffer
+  function xboxInput(seq, now, pads) {
+    var d = new DataView(new ArrayBuffer(pads ? 15 + 23 * pads.length : 15));
+    d.setUint16(0, pads ? 2 : 8, true);
+    d.setUint32(2, seq, true);
+    d.setFloat64(6, now, true);
+    d.setUint8(14, pads ? pads.length : 1); // greeting: number of touch points
+    (pads || []).forEach(function (p, i) {
+      var o = 15 + 23 * i, bits = 0;
+      XBOX_BITS.forEach(function (x, k) { if (p.b & (1 << k)) bits |= x; });
+      var axis = function (v) { return Math.round(Math.max(-1, Math.min(1, v || 0)) * 32767); };
+      var trigger = function (v, k) { return Math.round(Math.max(0, Math.min(1, Math.max(v || 0, p.b & (1 << k) ? 1 : 0))) * 65535); };
+      d.setUint8(o, p.n);
+      d.setUint16(o + 1, bits, true);
+      d.setInt16(o + 3, axis(p.a[0]), true);
+      d.setInt16(o + 5, axis(-p.a[1]), true); // up is positive there
+      d.setInt16(o + 7, axis(p.a[2]), true);
+      d.setInt16(o + 9, axis(-p.a[3]), true);
+      d.setUint16(o + 11, trigger(p.lt, 6), true);
+      d.setUint16(o + 13, trigger(p.rt, 7), true);
+      d.setUint32(o + 15, 1, true);  // a real controller
+      d.setUint32(o + 19, 1, false); // and a virtual one
+    });
+    return d.buffer;
+  }
+
   // Lines sdpVideoBitrate must leave byte-identical and in order (else it returns its input):
   // DTLS fingerprints and role (SPEC section 3), ICE credentials and candidates, m= lines.
   var SDP_GUARD_RE = /fingerprint|^a=setup|^a=ice-|^a=candidate|^m=/i;
@@ -1950,10 +1996,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       return r;
     },
     state: function (m) {
-      return {
+      var st = {
         t: 'state', streaming: m.streaming === true, audio: m.audio === true, control: m.control === true,
         gamepad: m.gamepad === true, w: dimension(m.w), h: dimension(m.h)
       };
+      if (m.console === 'xbox' || m.console === 'ps') st.console = m.console; // SPEC section 27
+      return st;
     },
     // The screens this viewer can choose from (SPEC section 17). Entries without a usable id are left out.
     screens: function (m) {
@@ -2130,11 +2178,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   ];
   var ADAPT_FULL = 8000;          // the most that "as set" can need
   var ADAPT_DOWN = 4, ADAPT_UP = 6; // samples in a row (about one a second)
-  var ADAPT_TRY_MS = 30000;       // the estimate grows only with what is sent, so now and then the next step is just tried
-  var ADAPT_TRY_MAX_MS = 480000;
+  var ADAPT_TRY_MS = 10000;       // the estimate grows only with what is sent, so now and then the next step is just tried
+  var ADAPT_TRY_MAX_MS = 90000;
+  var ADAPT_RAMP_MS = 8000;       // after a try the estimate needs this long to grow: being behind is no failure yet
+  var ADAPT_NEAR_MS = 6;          // a direct way this short is the same house: what looks slow there is a hiccup of the Wi-Fi
   var ADAPT_JUDGE_MS = 20000;     // a step down this soon after a try means that it failed
 
-  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS }; }
+  function adaptStart() { return { step: 0, bad: 0, good: 0, triedAt: null, since: 0, wait: ADAPT_TRY_MS, top: 0, rtt: Infinity }; }
   function adaptStepFor(kbps, want) {
     if (kbps >= Math.min(ADAPT_FULL, want * 0.75)) return 0;
     for (var i = 1; i < ADAPT_STEPS.length - 1; i++) if (kbps >= ADAPT_STEPS[i].from) return i;
@@ -2147,8 +2197,13 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     var tgt = isNum(s.tgt) ? s.tgt : s.max;
     var busy = s.kbps > 0.3 * tgt; // a still picture says nothing about the network
     var tight = busy && (s.lim === 'bandwidth' || tgt < 0.75 * s.max);
-    var low = adaptStepFor(s.bwe, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
-    a.bad = tight && low > a.step ? a.bad + 1 : 0;
+    if (s.path === 'relay') a.rtt = Infinity;
+    else if (isNum(s.rtt) && s.rtt > 0) a.rtt = Math.min(a.rtt, s.rtt);
+    a.top = a.bad ? Math.max(a.top, s.bwe) : s.bwe; // the best of the bad samples: one moment of nothing is no slow network
+    var low = adaptStepFor(a.top, want), high = adaptStepFor(s.bwe / 1.2, want), old = a.step;
+    if (s.path === 'host' || a.rtt <= ADAPT_NEAR_MS) low = Math.min(low, 1);
+    var ramp = a.triedAt !== null && nowMs - a.triedAt < ADAPT_RAMP_MS;
+    a.bad = tight && low > a.step && !ramp ? a.bad + 1 : 0;
     a.good = !tight && high < a.step ? a.good + 1 : 0;
     if (a.bad >= ADAPT_DOWN) {
       a.step = low;
@@ -2551,6 +2606,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     // SDP
     sdpPreferVideoCodec: sdpPreferVideoCodec,
     sdpTuneOpus: sdpTuneOpus,
+    xboxInput: xboxInput,
     sdpVideoBitrate: sdpVideoBitrate,
     videoBitrateHints: videoBitrateHints,
     snapVideoScale: snapVideoScale,
@@ -2969,6 +3025,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       case 'status': handleStatusMsg(m); break;
       case 'input': handleInputHealth(m); break;
       case 'gamepad': handleGamepadHealth(m); break;
+      case 'console': handleConsole(m); break;
       case 'api': handleApi(m); break;
       case 'power': handlePower(m); break;
       case 'clip': handleClip(m); break;
@@ -3047,6 +3104,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       testMode: m.testMode === true,
       viewerUrl: viewerUrl,
       updates: m.updates === true,
+      consoles: m.consoles === true,
       clipboard: m.clipboard === true,
       files: typeof m.files === 'string' ? m.files : ''
     };
@@ -3125,6 +3183,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     broadcastState();
     syncClipWatch();
     autoShare();
+    $('console-box').hidden = !cfg.consoles;
+    if (firstConfig || !CON.kind) conInfo($('console-info').textContent);
+    if (firstConfig) scanConsoles();
   }
 
   function handleMonitorMsg(m) {
@@ -4255,6 +4316,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       if (isNum(e.s) && e.s > v.gpSeq[e.i]) v.gpSeq[e.i] = e.s;
     }
     if (!canForward(v)) return;
+    if (consoleInput(v, e)) return;
     if ((e.t === 'gp' || e.t === 'gpd') && !gamepadAvailable()) return;
     if (e.t === 'gp') v.pads.add(e.i);
     else if (e.t === 'gpd') v.pads.delete(e.i);
@@ -4408,7 +4470,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   function stateFor(v) {
     const ctl = canForward(v);
     const cap = capFor(v);
+    const con = consoleFor(v);
     return {
+      ...(con ? { console: con } : {}),
       t: 'state',
       streaming: !!cap,
       audio: !!(cap && S.audioTrack),
@@ -5047,6 +5111,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // browser refused is asked for again only after a change of the setting.
   function syncCapFps(cap, how) {
     const runs = () => S.caps.indexOf(cap) >= 0;
+    if (cap.console) return; // as many as the console sends
     if (cap.fpsBusy) {
       cap.fpsAgain = cap.fpsAgain === 'user' || how === 'user' ? 'user' : (how || cap.fpsAgain || 'yes');
       return;
@@ -5114,7 +5179,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 
   // A screen capture runs faster only if the browser restarts its capturer for it: say so when it did not.
   function checkCaptureFps(cap) {
-    if (cap.test || cap.fpsChecked) return;
+    if (cap.test || cap.console || cap.fpsChecked) return;
     let st = null;
     try { st = cap.videoTrack.getSettings(); } catch (e) { st = null; }
     const got = st && isNum(st.frameRate) ? st.frameRate : 0;
@@ -5430,7 +5495,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // A share dialog brought a new screen. test: what a test capture stands for ({id, w, h, src}, w x h = the size of the
   // monitor), else null. asked: the {fps, v} of captureFpsWanted() the capture was started with, or null (no frame rate
   // asked for).
-  async function onCaptureStream(stream, test, cleanup, asked, add) {
+  async function onCaptureStream(stream, test, cleanup, asked, add, con) {
     const stops = S.stops;
     const vt = stream.getVideoTracks()[0];
     if (!vt) {
@@ -5451,7 +5516,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       nativeH: size ? size.h : (isNum(st.height) ? Math.round(st.height) : (test ? 720 : 0)),
       // oldChoice: the control screen was chosen by hand before this share, whose size is not known yet.
       sized: !!(size || test), stale: true, waiting: false, oldChoice: false,
-      surface: test ? 'monitor' : (typeof st.displaySurface === 'string' ? st.displaySurface : 'unknown'),
+      console: !!con,
+      surface: con ? 'console' : test ? 'monitor' : (typeof st.displaySurface === 'string' ? st.displaySurface : 'unknown'),
       // Which monitor it is (matchCaps): src = the browser's number of it; manual = chosen by hand (null: automatic;
       // for the main screen S.manualMonitor counts); mon = the result, '' = none; sure = no guess; matched = the size then.
       src: test ? test.src : RD.screenSource(vt.label), manual: null, mon: '', sure: false, could: [], matched: '',
@@ -5511,6 +5577,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   // The new share joins the others, or takes the place of `old`.
   function startCap(cap, old) {
     const first = !S.capture;
+    if (!cap.console && CON.kind === 'xbox') bridgeSend({ t: 'console', op: 'stop' }); // a screen is shown instead
     if (first || old) {
       dropOldChoice(cap);
       cap.oldChoice = !cap.sized && S.manualMonitor !== null;
@@ -5599,7 +5666,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 
   function reportCapture() {
     const cap = S.capture;
-    if (!cap) return;
+    if (!cap || cap.console) return; // it is on none of this computer's monitors
     const size = monitorSize(cap);
     const msg = { t: 'capture', w: size.w, h: size.h, surface: cap.surface };
     if (cap.src) msg.src = cap.src;
@@ -5869,7 +5936,374 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     if (s === 'monitor') return 'whole screen';
     if (s === 'window') return 'window';
     if (s === 'browser') return 'browser tab';
+    if (s === 'console') return 'console';
     return 'surface';
+  }
+
+  // ===================================================================================
+  // Consoles (SPEC 27). Xbox: rdxbox.py signs in and asks for the stream, this page plays it and passes it on.
+  // PlayStation: chiaki-ng on the shared screen.
+  // ===================================================================================
+  const CON = { kind: '', game: null, canvas: null, redraw: 0, text: '', list: [], sel: 0, auto: true, near: [] };
+
+  function startConsole(kind) {
+    if (!S.bridgeReady || !S.config.consoles || !canShare()) return;
+    conInfo(kind === 'xbox' ? 'Connecting to Microsoft…' : 'Starting chiaki-ng…');
+    bridgeSend({ t: 'console', op: 'start', kind: kind });
+    if (kind === 'ps' && !S.capture) askForScreen(false); // at once: the browser wants it right after the click
+  }
+  function conInfo(text, link) {
+    $('console-info').textContent = text;
+    $('console-get').hidden = !link;
+    const on = CON.kind !== '';
+    $('console-stop').hidden = !on;
+    $('console-signout').hidden = CON.kind !== 'xbox';
+    $('console-xbox').disabled = $('console-ps').disabled = on || !S.bridgeReady;
+  }
+
+  // Consoles that answered on the local network: their names go on the buttons.
+  function scanConsoles() {
+    if (!S.bridgeReady || !S.config.consoles || CON.kind) return;
+    $('console-scan').disabled = true;
+    $('console-found').textContent = 'Looking for consoles on your network…';
+    bridgeSend({ t: 'console', op: 'scan' });
+  }
+  function foundConsoles(list) {
+    const ok = list.filter((c) => c && typeof c.name === 'string' && (c.kind === 'xbox' || c.kind === 'ps')).slice(0, 8);
+    const label = (c) => RD.cleanText(c.name, 40) + (c.kind === 'ps' ? ' (PlayStation' : ' (Xbox') + (c.on === false ? ', asleep)' : ')');
+    $('console-scan').disabled = false;
+    CON.near = ok.filter((c) => c.kind === 'xbox').map((c) => c.name);
+    $('console-found').textContent = ok.length ? 'Found: ' + ok.map(label).join(', ') + '.'
+      : 'No console found. Switch it on and connect it to the same network; the buttons may work anyway.';
+    $('console-xbox').classList.toggle('primary', ok.some((c) => c.kind === 'xbox'));
+    $('console-ps').classList.toggle('primary', ok.some((c) => c.kind === 'ps'));
+  }
+
+  function handleConsole(m) {
+    if (Array.isArray(m.found)) { foundConsoles(m.found); return; }
+    const x = CON.kind === 'xbox';
+    if (m.state === 'open') {
+      CON.kind = m.kind;
+      CON.list = []; CON.sel = 0; CON.auto = true;
+      if (m.kind === 'xbox') {
+        showMenu('Connecting to Xbox…');
+        conInfo('Connecting to Microsoft…');
+      } else {
+        log('chiaki-ng was started.');
+        conInfo('Connect to your PlayStation in chiaki-ng and share this screen. Keep chiaki-ng in front: controllers press its keys' +
+          (S.config.platform === 'macos' ? '. Once, in chiaki-ng\'s settings under Keys: set "Left Stick Up" to I.' : ' if this computer has no virtual controllers.'));
+      }
+    } else if (x && m.state === 'signin' && typeof m.code === 'string' && /^https:\/\//.test(m.url)) {
+      const link = $('console-link');
+      link.href = m.url + (m.url.indexOf('?') < 0 ? '?otc=' : '&otc=') + encodeURIComponent(m.code);
+      link.textContent = m.url.replace(/^https:\/\/(www\.)?/, '');
+      $('console-code').textContent = m.code;
+      $('console-signin').hidden = false;
+      conInfo('Once only: sign in with the Microsoft account of your Xbox.');
+      menuText('Sign in on the computer that runs RemoteDesk'); // the code itself is never shown to viewers
+      log('Xbox: waiting for the sign-in.');
+    } else if (x && m.state === 'busy') {
+      conInfo(RD.cleanText(m.text, 100));
+      menuText(RD.cleanText(m.text, 100));
+    } else if (x && Array.isArray(m.consoles)) {
+      CON.list = m.consoles.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string').slice(0, 8);
+      CON.sel = 0;
+      if (!CON.list.length) {
+        menuText('No Xbox found on this account');
+        conInfo('This account has no Xbox with remote features. On the Xbox: Settings → Devices & connections → Remote features → switch them on. Then stop and try again.');
+      } else {
+        // Only one, or only one that also answered on this network: that is the one.
+        const near = CON.list.filter((c) => CON.near.indexOf(c.name) >= 0);
+        const one = CON.list.length === 1 ? CON.list[0] : near.length === 1 ? near[0] : null;
+        menuText('');
+        conInfo('Choose the Xbox here, or in the viewer.');
+        if (CON.auto && one) chooseXbox(one.id);
+      }
+      CON.auto = false;
+    } else if (x && m.state === 'ready') {
+      startGame(RD.cleanText(m.name, 40));
+    } else if (x && typeof m.answer === 'string') {
+      if (CON.game) CON.game.answer(m.answer);
+    } else if (x && Array.isArray(m.ice)) {
+      if (CON.game) CON.game.ice(m.ice);
+    } else if (m.state === 'failed') {
+      const text = RD.cleanText(m.msg, 300);
+      log('Xbox: ' + text, 'error');
+      closeGame();
+      if (x) { showMenu(CON.list.length ? '' : 'The Xbox could not be reached'); conInfo(text); }
+    } else if (m.state === 'closed') {
+      CON.kind = '';
+      closeGame();
+      if (S.capture && S.capture.console) stopCapture('the console was stopped');
+      conInfo('');
+    } else if (m.state === 'error') {
+      CON.kind = '';
+      if (m.need === 'chiaki') conInfo('The free program chiaki-ng is needed for a PlayStation. Install it, connect it to your PlayStation once, then click here again.', true);
+      else conInfo('That did not work: ' + RD.cleanText(m.msg, 300));
+    }
+    if (m.state !== 'signin') $('console-signin').hidden = true;
+    drawList();
+    broadcastState();
+  }
+
+  function chooseXbox(id) {
+    if (CON.game || !CON.list.some((c) => c.id === id)) return;
+    bridgeSend({ t: 'console', op: 'choose', id: id });
+  }
+  function drawList() {
+    const box = $('console-list');
+    box.textContent = '';
+    if (CON.kind !== 'xbox' || CON.game || CON.text) return;
+    CON.list.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = RD.cleanText(c.name, 40) + (c.on ? '' : ' (asleep)');
+      b.addEventListener('click', () => chooseXbox(c.id));
+      box.appendChild(b);
+    });
+  }
+
+  // The share becomes this stream; viewers keep their calls.
+  function consoleCap(stream, cleanup) {
+    if (S.caps.length > 1 || (S.capture && !S.capture.console)) stopCapture('the Xbox is shown instead');
+    return onCaptureStream(stream, null, cleanup || null, null, false, true);
+  }
+
+  // Our menu, drawn: viewers choose the console in it with a click, a finger or a controller.
+  const TILE = { w: 420, h: 150, gap: 30, top: 250 };
+  function showMenu(text) {
+    const c = CON.canvas = document.createElement('canvas');
+    c.width = 1280; c.height = 720;
+    menuText(text);
+    clearInterval(CON.redraw);
+    // A canvas gives a picture only when something is drawn: somebody who joins later needs one too.
+    const timer = CON.redraw = setInterval(paintMenu, 500);
+    consoleCap(c.captureStream(30), () => clearInterval(timer));
+  }
+  function menuText(text) { CON.text = text; paintMenu(); }
+  function tile(i) {
+    const n = CON.list.length, row = Math.floor(i / 2), last = row === Math.floor((n - 1) / 2), cols = last && n % 2 ? 1 : 2;
+    return { x: 640 - (cols * TILE.w + (cols - 1) * TILE.gap) / 2 + (i % 2) * (TILE.w + TILE.gap), y: TILE.top + row * (TILE.h + TILE.gap) * (n > 4 ? 0.62 : 1), h: n > 4 ? TILE.h * 0.62 : TILE.h };
+  }
+  function paintMenu() {
+    const c = CON.canvas;
+    if (!c) return;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0b0d12';
+    g.fillRect(0, 0, c.width, c.height);
+    g.textAlign = 'center';
+    g.fillStyle = '#e8ecf3';
+    g.font = '600 34px system-ui, sans-serif';
+    if (CON.text || !CON.list.length) { g.fillText(CON.text || '', 640, 350); return; }
+    g.fillText('Choose your Xbox', 640, 170);
+    CON.list.forEach((x, i) => {
+      const t = tile(i);
+      g.fillStyle = i === CON.sel ? '#5b8cff' : '#1a2130';
+      g.beginPath(); g.roundRect(t.x, t.y, TILE.w, t.h, 18); g.fill();
+      g.fillStyle = '#fff';
+      g.font = '600 28px system-ui, sans-serif';
+      g.fillText(RD.cleanText(x.name, 24), t.x + TILE.w / 2, t.y + t.h / 2);
+      g.font = '18px system-ui, sans-serif';
+      g.fillText(x.on ? 'On' : 'Asleep', t.x + TILE.w / 2, t.y + t.h / 2 + 30);
+    });
+  }
+  function menuPad(b) { // buttons that were just pressed
+    const n = CON.list.length;
+    if (!n || CON.text) return;
+    const step = b & (1 << 15) ? 1 : b & (1 << 14) ? -1 : b & (1 << 13) ? 2 : b & (1 << 12) ? -2 : 0;
+    if (step && CON.sel + step >= 0 && CON.sel + step < n) { CON.sel += step; paintMenu(); }
+    if (b & 1) chooseXbox(CON.list[CON.sel].id);
+  }
+
+  function closeGame() {
+    const g = CON.game;
+    CON.game = null;
+    if (g) g.close();
+  }
+
+  // The stream itself: this page is the player. Four channels, as the Xbox wants them.
+  function startGame(name) {
+    closeGame();
+    const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
+    const stream = new MediaStream(), local = [];
+    let sink = null, shown = false, seq = 0, timer = 0, open = false, waitIce = null, connectTimer = 0;
+    const ch = {};
+    [['input', '1.0'], ['control', 'controlV1'], ['message', 'messageV1'], ['chat', 'chatV1']].forEach((c) => {
+      ch[c[0]] = pc.createDataChannel(c[0], { ordered: true, protocol: c[1] });
+    });
+    const say = (c, o) => { if (ch[c].readyState === 'open') ch[c].send(JSON.stringify(o)); };
+    const tell = (target, content) => say('message', { type: 'Message', content: JSON.stringify(content), id: crypto.randomUUID(), target: target, cv: '' });
+    const me = CON.game = {
+      pc: pc, players: [], // viewer ids, null = free
+      send: (pads) => { if (open && ch.input.readyState === 'open') ch.input.send(RD.xboxInput(++seq, performance.now(), pads)); },
+      player: (n, on) => { if (open) say('control', { message: 'gamepadChanged', gamepadIndex: n, wasAdded: on }); },
+      close: () => {
+        clearInterval(timer); clearTimeout(connectTimer);
+        if (sink) sink.srcObject = null;
+        pc.onconnectionstatechange = null;
+        try { pc.close(); } catch (e) { /* ignore */ }
+      },
+      answer: async (sdp) => {
+        try {
+          await pc.setRemoteDescription({ type: 'answer', sdp: sdp });
+          await waitIce;
+          if (me === CON.game) bridgeSend({ t: 'console', op: 'ice', list: local });
+        } catch (e) { lost('The Xbox answered something this browser does not understand: ' + errMsg(e)); }
+      },
+      ice: (list) => list.forEach((c) => {
+        if (/end-of-candidates/.test(c.candidate)) return;
+        xboxCandidates(c).forEach((x) => pc.addIceCandidate(x).catch((e) => log('Xbox address not usable: ' + errMsg(e))));
+      })
+    };
+    const lost = (why) => {
+      if (me !== CON.game) return;
+      log(why, 'error');
+      closeGame();
+      showMenu('');
+      conInfo(why);
+      bridgeSend({ t: 'console', op: 'leave' });
+      broadcastState();
+    };
+    connectTimer = setTimeout(() => lost('No connection to the Xbox came about. Is it on the same network as this computer?'), 40000);
+
+    ch.message.onopen = () => say('message', { type: 'Handshake', version: 'messageV1', id: crypto.randomUUID(), cv: '0' });
+    ch.message.onmessage = (e) => {
+      let d;
+      try { d = JSON.parse(e.data); } catch (x) { return; }
+      if (d.type === 'HandshakeAck' && !open) {
+        open = true;
+        // Not a secret: the same for every player of this protocol.
+        say('control', { message: 'authorizationRequest', accessKey: '4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E' });
+        me.player(0, true); // the first controller stays: the console asks for one otherwise
+        ch.input.send(RD.xboxInput(seq, performance.now(), null));
+        tell('/streaming/systemUi/configuration', { version: [0, 2, 0], systemUis: [] });
+        tell('/streaming/properties/clientappinstallidchanged', { clientAppInstallId: crypto.randomUUID() });
+        tell('/streaming/characteristics/orientationchanged', { orientation: 0 });
+        tell('/streaming/characteristics/touchinputenabledchanged', { touchInputEnabled: false });
+        tell('/streaming/characteristics/clientdevicecapabilities', {});
+        tell('/streaming/characteristics/dimensionschanged', {
+          horizontal: 1920, vertical: 1080, preferredWidth: 1920, preferredHeight: 1080,
+          safeAreaLeft: 0, safeAreaTop: 0, safeAreaRight: 1920, safeAreaBottom: 1080, supportsCustomResolution: true
+        });
+        timer = setInterval(padTick, 30);
+      } else if (d.type === 'TransactionStart' && typeof d.id === 'string') {
+        say('message', { type: 'TransactionComplete', content: JSON.stringify(''), id: d.id, cv: '' });
+        if (/serverInitiatedDisconnect$/.test(d.target)) lost('The Xbox has ended the stream.');
+      }
+    };
+    pc.ontrack = (e) => {
+      stream.addTrack(e.track);
+      try { e.receiver.jitterBufferTarget = 0; } catch (x) { /* unsupported */ }
+      try { e.receiver.playoutDelayHint = 0; } catch (x) { /* unsupported */ }
+    };
+    pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) local.push(JSON.stringify(e.candidate.toJSON())); };
+    pc.onconnectionstatechange = () => {
+      if (me !== CON.game) return;
+      if (pc.connectionState === 'failed') lost('The connection to the Xbox was lost.');
+      if (pc.connectionState !== 'connected' || shown) return;
+      shown = true;
+      clearTimeout(connectTimer);
+      // Chrome delivers the sound of a connection only while some element plays it.
+      if (stream.getAudioTracks().length) { sink = new Audio(); sink.muted = true; sink.srcObject = stream; sink.play().catch(() => { /* ignore */ }); }
+      log('Connected to the Xbox.');
+      conInfo('Playing on ' + name + '. Viewers use their controller, the buttons on their touch screen or their keyboard.');
+      consoleCap(stream);
+      broadcastState();
+    };
+    (async () => {
+      try {
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+        const video = pc.addTransceiver('video', { direction: 'recvonly' });
+        const all = RTCRtpReceiver.getCapabilities('video').codecs, h264 = (p) => all.filter((c) => c.mimeType === 'video/H264' && (c.sdpFmtpLine || '').indexOf('profile-level-id=' + p) >= 0);
+        const want = [].concat(h264('4d'), h264('42e'), h264('420'), all.filter((c) => /rtx|ulpfec|flexfec|red$/i.test(c.mimeType)));
+        if (want.some((c) => c.mimeType === 'video/H264')) video.setCodecPreferences(want);
+        waitIce = new Promise((done) => {
+          pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') done(); };
+          setTimeout(done, 2000);
+        });
+        const offer = await pc.createOffer();
+        offer.sdp = offer.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;stereo=1');
+        await pc.setLocalDescription(offer);
+        if (me === CON.game) bridgeSend({ t: 'console', op: 'offer', sdp: offer.sdp });
+      } catch (e) { lost('This browser could not prepare the stream: ' + errMsg(e)); }
+    })();
+  }
+
+  // An Xbox behind a router gives a Teredo address (IPv6): its public IPv4 address and port are inside, inverted.
+  function xboxCandidates(c) {
+    const out = [{ candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: Number(c.sdpMLineIndex) || 0 }];
+    const ip = c.candidate.split(' ')[4] || '', p = ip.split(':');
+    if (/^2001:(0{0,4}):/i.test(ip) && p.length === 8) {
+      const inv = (h) => parseInt(h, 16) ^ 0xffff, hi = inv(p[6]), lo = inv(p[7]);
+      const v4 = [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+      [9002, inv(p[5])].forEach((port, i) => out.push({ candidate: 'candidate:' + (10 + i) + ' 1 UDP 1 ' + v4 + ' ' + port + ' typ host', sdpMid: out[0].sdpMid, sdpMLineIndex: out[0].sdpMLineIndex }));
+    }
+    return out;
+  }
+
+  // ----- controllers: every viewer is one player -----
+  const PAD_OLD_MS = 3000; // as in the input worker: a viewer that is gone holds nothing down
+  function padOf(v) {
+    const now = performance.now(), p = { b: 0, lt: 0, rt: 0, a: [0, 0, 0, 0] };
+    (v.conPads || new Map()).forEach((e, i, all) => {
+      if (now - e.at > PAD_OLD_MS) { all.delete(i); return; }
+      p.b |= e.b; p.lt = Math.max(p.lt, e.lt); p.rt = Math.max(p.rt, e.rt);
+      e.a.forEach((x, k) => { if (Math.abs(x) > Math.abs(p.a[k])) p.a[k] = x; });
+    });
+    return p;
+  }
+  function playerOf(v) { // -> number, or -1: four are playing
+    const pl = CON.game.players, have = pl.indexOf(v.id);
+    if (have >= 0) return have;
+    let n = 0;
+    while (pl[n]) n++;
+    if (n > 3) return -1;
+    pl[n] = v.id;
+    if (n) CON.game.player(n, true);
+    return n;
+  }
+  function padTick() {
+    const g = CON.game;
+    if (!g) return;
+    const pads = [];
+    g.players.forEach((id, n) => {
+      const v = id && Array.from(S.viewers.values()).find((x) => x.id === id);
+      const on = v && !v.closed && canForward(v) && capFor(v) && capFor(v).console;
+      pads.push(Object.assign({ n: n }, on ? padOf(v) : { b: 0, lt: 0, rt: 0, a: [0, 0, 0, 0] }));
+      if (id && !on) { g.players[n] = null; if (n) g.player(n, false); }
+    });
+    if (!g.players.length) pads.push({ n: 0, b: 0, lt: 0, rt: 0, a: [0, 0, 0, 0] });
+    g.send(pads);
+  }
+
+  // Everything of a viewer that looks at the Xbox: nothing may reach this computer's own screen. -> true: handled
+  function consoleInput(v, e) {
+    const cap = capFor(v);
+    if (!cap || !cap.console) return false;
+    if (e.t === 'gp' || e.t === 'gpd' || e.t === 'rel') {
+      if (!v.conPads) v.conPads = new Map();
+      const before = padOf(v).b;
+      if (e.t === 'gp') v.conPads.set(e.i, { b: e.b, lt: e.lt, rt: e.rt, a: e.a.slice(), at: performance.now() });
+      else if (e.t === 'gpd') v.conPads.delete(e.i);
+      else v.conPads.clear();
+      const p = padOf(v);
+      if (!CON.game) menuPad(p.b & ~before);
+      else {
+        const n = playerOf(v);
+        if (n >= 0) CON.game.send([Object.assign({ n: n }, p)]); // at once, not at the next tick
+      }
+      return e.t !== 'rel'; // keys that were held on the real screen before
+    }
+    if (isNum(e.x)) v.conAt = { x: e.x, y: e.y };
+    if (!CON.game && !CON.text && e.t === 'mb' && e.b === 0 && e.d && v.conAt) {
+      const x = v.conAt.x * 1280, y = v.conAt.y * 720;
+      CON.list.forEach((c, i) => { const t = tile(i); if (x >= t.x && x <= t.x + TILE.w && y >= t.y && y <= t.y + t.h) chooseXbox(c.id); });
+    }
+    return true;
+  }
+  function consoleFor(v) {
+    const cap = capFor(v);
+    return cap && cap.console ? 'xbox' : (cap && CON.kind === 'ps' ? 'ps' : '');
   }
 
   // ----- audio source (display / input device / none) -----
@@ -6404,7 +6838,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     start.hidden = n > 1; // each screen has its own row then
     start.textContent = S.starting === 'start' ? busy : (cap ? 'Share a different screen' : 'Start sharing');
     start.classList.toggle('primary', !(cap && more > 0));
-    add.disabled = off || !!S.autoShare;
+    add.disabled = off || !!S.autoShare || !!(cap && cap.console);
     add.hidden = !cap || n >= RD.MAX_SCREENS || (allMonitorsKnown() && !more);
     add.textContent = S.starting === 'add' ? busy : 'Add another monitor';
     add.classList.toggle('primary', more > 0);
@@ -6698,7 +7132,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       list.push(['error', 'Sharing ended because this computer was locked or its screen went to sleep: the browser never ' +
         'shares a locked screen. Click "Start sharing" to share it again.']);
     }
-    const part = S.caps.find((c) => !wholeScreen(c));
+    const part = S.caps.find((c) => !wholeScreen(c) && !c.console);
     if (part) {
       list.push(['warn', 'You are sharing a ' + surfaceName(part.surface) + ', not an entire screen. Share an entire screen ' +
         'for remote control (pointer positions only match a whole screen).']);
@@ -6714,7 +7148,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       list.push(['warn', 'host.py controls ' + (used ? monitorText(used) : 'another screen') + ', not the screen you chose (' +
         (want ? monitorText(want) : S.manualMonitor) + '). If that screen was disconnected, choose the control screen again.']);
     }
-    if (cap) {
+    if (cap && !cap.console) {
       const sel = $('audio-source').value;
       if (sel === 'display' && !S.audioTrack) {
         list.push(['info', 'No audio track: tick "Share system audio" in the share dialog when it is offered. Where the ' +
@@ -6774,7 +7208,17 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
   function wireUI() {
     $('start-share').addEventListener('click', () => askForScreen(false));
     $('add-share').addEventListener('click', () => askForScreen(true));
-    $('stop-share').addEventListener('click', () => { S.stops++; noteStopped(true); stopCapture('stopped by you'); });
+    $('stop-share').addEventListener('click', () => {
+      S.stops++;
+      noteStopped(true);
+      if (S.capture && S.capture.console) bridgeSend({ t: 'console', op: 'stop' });
+      stopCapture('stopped by you');
+    });
+    $('console-scan').addEventListener('click', scanConsoles);
+    $('console-xbox').addEventListener('click', () => startConsole('xbox'));
+    $('console-ps').addEventListener('click', () => startConsole('ps'));
+    $('console-signout').addEventListener('click', () => bridgeSend({ t: 'console', op: 'signout' }));
+    $('console-stop').addEventListener('click', () => bridgeSend({ t: 'console', op: 'stop' }));
     $('reload-page').addEventListener('click', () => location.reload());
     $('copy-code').addEventListener('click', () => { if (S.keys) copyText(RD.formatCode(S.keys.norm), 'Code copied.'); });
     $('show-qr').addEventListener('click', () => {

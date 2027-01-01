@@ -672,6 +672,13 @@ class InputWorker:
 
     # ----- gamepads ---------------------------------------------------------------------
 
+    def use_console(self, kind: str) -> None:
+        """The controllers belong to a console from now on, or to this computer again (''). Worker thread only."""
+        self._unplug_all()
+        use = getattr(self.pads, "use", None)
+        if use is not None:
+            use(kind)
+
     def _gamepad(self, v: str, e: Dict[str, Any]) -> None:
         assert self.pads is not None
         slot = "%s:%d" % (v, e["i"])
