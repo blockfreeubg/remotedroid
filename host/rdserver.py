@@ -569,6 +569,7 @@ class HostConfig:
     ice_servers: Optional[List[Any]] = None
     test_mode: bool = False
     viewer_url: Optional[str] = None
+    updates: bool = False  # the page may ask GitHub once a day for a newer release
     html_path: str = ""
     header_timeout: float = HEADER_TIMEOUT
     tick_interval: float = TICK_INTERVAL
@@ -968,6 +969,7 @@ class HostApp:
             "iceServers": cfg.ice_servers,
             "testMode": cfg.test_mode,
             "viewerUrl": cfg.viewer_url,
+            "updates": cfg.updates,
             "clipboard": self.clipboard is not None,
             "files": self.files.folder if self.files is not None else None,
         }

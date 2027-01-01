@@ -3844,3 +3844,25 @@ test('hifps: on must be a boolean, only on ctl after the login', () => {
   assert.equal(V({ t: 'hifps', on: true }, 'rt'), null);
   assert.equal(V({ t: 'hifps', on: true }, 'ctl', false), null);
 });
+
+test('qrCode: sizes, fixed patterns, too long', () => {
+  for (const [len, v] of [[1, 1], [17, 1], [18, 2], [78, 4], [79, 5], [134, 6], [135, 7], [230, 9], [231, 10], [271, 10]]) {
+    const q = RD.qrCode('x'.repeat(len));
+    assert.equal(q.length, v * 4 + 17, len + ' bytes');
+    assert.ok(q.every((r) => r.length === q.length && r.every((m) => typeof m === 'boolean')));
+    for (const [x, y] of [[0, 0], [q.length - 7, 0], [0, q.length - 7]]) {
+      assert.ok(q[y].slice(x, x + 7).every(Boolean) && q[y + 3][x + 3] && !q[y + 1][x + 1], 'finder pattern');
+    }
+    assert.equal(q[q.length - 8][8], true);
+  }
+  assert.equal(RD.qrCode('x'.repeat(272)), null);
+  assert.equal(RD.qrCode('\u00e9'.repeat(136)), null, 'bytes count, not characters');
+});
+
+test('newerVersion', () => {
+  for (const [a, b] of [['v1.6', '1.5.0'], ['1.10', '1.9.9'], ['v2', '1.6.0'], ['1.6.1', 'v1.6']]) {
+    assert.equal(RD.newerVersion(a, b), true, a + ' > ' + b);
+    assert.equal(RD.newerVersion(b, a), false, b + ' < ' + a);
+  }
+  for (const a of ['v1.6', '', 'undefined', null, 'v9-beta', '9 <b>']) assert.equal(RD.newerVersion(a, '1.6.0'), false, String(a));
+});

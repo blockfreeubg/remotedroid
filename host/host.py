@@ -131,6 +131,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--peer-key", metavar="KEY", default="peerjs", help="PeerJS server key (default %(default)s)")
     p.add_argument("--ice-servers", metavar="FILE.json", help="JSON array of RTCIceServer objects (STUN/TURN)")
     p.add_argument("--viewer-url", metavar="URL", help="public URL of viewer.html (shown with a #code= link)")
+    p.add_argument("--no-update-check", action="store_true",
+                   help="do not ask GitHub once a day whether there is a newer RemoteDesk")
     p.add_argument("--lan-viewer", action="store_true", help="also serve viewer.html read-only on 0.0.0.0:<port+1>")
     p.add_argument("--api", action="store_true",
                    help="let other programs on this computer ask for the status and switch things, see docs/API.md")
@@ -1059,6 +1061,7 @@ def _main(argv: Optional[List[str]]) -> int:
         ice_servers=ice_servers,
         test_mode=args.test_mode,
         viewer_url=viewer_url,
+        updates=not (args.no_update_check or args.test_mode),
         html_path=HOST_HTML,
     )
     power = PowerManager(lambda: create_power_backend(backend_kind, record_file=args.record_file),

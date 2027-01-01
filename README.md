@@ -207,8 +207,10 @@ Only use a copy that **you** host or trust: whoever controls the site could chan
 
 Then, on the device, open the address, type the code and press **Connect**. Bookmark it or add it to the home screen.
 
-**Tip:** start the host with `--viewer-url https://<your-site>/viewer.html`. The broadcaster page then shows a
-ready-made link with the code included (`…#code=…`). That link is as secret as the code itself.
+**Quickest on a phone:** press **Connect a phone** on the broadcaster page and point the phone's camera at the QR code. The
+viewer opens and connects by itself. The QR code and the link next to it contain the connection code, so they are as
+secret as the code. They open the project's own copy of the viewer; with `--viewer-url https://<your-site>/viewer.html`
+they open yours. With your own `--peer-server` or `--ice-servers` they appear only together with `--viewer-url` or `--lan-viewer`.
 
 ### Why HTTPS?
 
@@ -1242,7 +1244,8 @@ standard WebRTC `RTCIceServer` objects:
 | `--peer-server URL` | PeerJS cloud | Your own PeerJS server, e.g. `http://127.0.0.1:9000/rd` or `https://peer.example.com/rd`. |
 | `--peer-key KEY` | `peerjs` | PeerJS server API key: 1-128 characters from `A-Z a-z 0-9 . _ ~ -` (the viewer accepts the same set). |
 | `--ice-servers FILE.json` | Google's STUN server and [the project's relay](#ice-servers-stun--turn) | STUN/TURN servers as a JSON array of `RTCIceServer` objects. |
-| `--viewer-url URL` | none | Address of your hosted viewer. The broadcaster page then shows a link to it with `#code=` filled in (plus `?server=`/`key=` when `--peer-server` is used). |
+| `--no-update-check` | off | Don't ask GitHub whether there is a newer RemoteDesk. Without it the broadcaster page asks once a day and shows a note; GitHub sees your IP address, nothing is installed. |
+| `--viewer-url URL` | the project's viewer | Address of your hosted viewer. The broadcaster page's link and QR code then open it with `#code=` filled in (plus `?server=`/`key=` when `--peer-server` is used). |
 | `--lan-viewer` | off | Also serve `viewer.html` (read-only, plain HTTP) to the local network on port + 1 (another free port if that one is busy). See [Same-network shortcut](#same-network-shortcut-lan-viewer). |
 | `--test-mode` | off | For automated tests only: allows the broadcaster page's synthetic test capture. |
 | `-v`, `--verbose` | off | More (debug) logging. |

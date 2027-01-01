@@ -573,7 +573,7 @@ def test_config_message(tmp_path):
             assert cfg["testMode"] is True and cfg["viewerUrl"] == "https://x.example/viewer.html"
             assert set(cfg) == {"t", "v", "code", "norm", "peerId", "hostName", "platform", "version", "input", "gamepad",
                                 "monitors", "monitor", "settings", "power", "peerServer", "iceServers", "testMode",
-                                "viewerUrl", "clipboard", "files"}
+                                "viewerUrl", "updates", "clipboard", "files"}
             assert cfg["files"] is None  # see test_rdfiles.py
             assert cfg["clipboard"] is False  # no ClipboardSync in this harness (see test_rdclip.py)
             await ws.close()

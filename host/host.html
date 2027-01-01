@@ -34,6 +34,7 @@ header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; a
 .banner.error { background: #2a1416; border-color: #6b2a2f; color: #ffd6d6; }
 .banner.info { background: #142033; border-color: #2a4670; color: #d7e6ff; }
 .banner button { margin-left: 10px; }
+#qr { display: block; width: 220px; margin: 10px 0 6px; border-radius: 8px; image-rendering: pixelated; }
 #warnings { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
 #warnings li { border-radius: 10px; padding: 9px 12px; border: 1px solid; font-size: 13.5px; }
 #warnings li.warn { background: #2b2214; border-color: #6a4c1c; color: #ffe2b3; }
@@ -108,6 +109,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
 <div class="wrap">
   <div id="fatal" class="banner error" role="alert" hidden></div>
   <div id="dormant" class="banner info" hidden><span id="dormant-text"></span><button type="button" id="reload-page" class="slim">Reload page</button></div>
+  <div id="update-note" class="banner info" role="status" hidden><span id="update-text"></span>
+    <a id="update-link" class="link" target="_blank" rel="noopener noreferrer">Download it</a><button type="button" id="update-later" class="slim">Not now</button></div>
   <ul id="warnings" aria-live="polite"></ul>
 
   <div class="grid">
@@ -123,6 +126,11 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
         <div class="row" style="margin-top:4px">
           <a id="viewer-link" class="link" target="_blank" rel="noopener noreferrer"></a>
           <button type="button" id="copy-link" class="slim">Copy link</button>
+          <button type="button" id="show-qr" class="slim" aria-expanded="false" aria-controls="qr-box">Connect a phone</button>
+        </div>
+        <div id="qr-box" hidden>
+          <canvas id="qr" role="img" aria-label="QR code of the viewer link"></canvas>
+          <div class="muted small">Point the phone's camera at it: the viewer opens and connects. It contains the code, so don't show it to others.</div>
         </div>
       </div>
       <p class="muted small" style="margin:12px 0 0">Viewers open <b>viewer.html</b> on any device and enter this code.</p>
@@ -2343,6 +2351,157 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     return { rank: rank, name: mic ? audioDevice(mic.label).name : end, id: mic ? mic.deviceId : '' };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // QR code (SPEC section 26): text -> rows of booleans (true = dark) without the quiet zone, or null if it is too long.
+  // Bytes, error correction L, versions 1-10 (up to 271 bytes), ISO/IEC 18004.
+  // ---------------------------------------------------------------------------------------------
+  var QR_RAW = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];  // codewords of a version
+  var QR_ECC = [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18];          // ... for error correction, per block
+  var QR_BLOCKS = [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4];
+  var QR_ALIGN = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+
+  function qrMul(a, b) { // in GF(256), polynomial 0x11D
+    var r = 0;
+    for (var i = 7; i >= 0; i--) { r = (r << 1) ^ ((r >>> 7) * 0x11D); r ^= ((b >>> i) & 1) * a; }
+    return r;
+  }
+  function qrRemainder(data, n) {
+    var gen = [], root = 1, i, j, rem = [];
+    for (i = 0; i < n; i++) { gen.push(i === n - 1 ? 1 : 0); rem.push(0); }
+    for (i = 0; i < n; i++) {
+      for (j = 0; j < n; j++) gen[j] = qrMul(gen[j], root) ^ (j + 1 < n ? gen[j + 1] : 0);
+      root = qrMul(root, 2);
+    }
+    data.forEach(function (b) {
+      var f = b ^ rem.shift();
+      rem.push(0);
+      for (var k = 0; k < n; k++) rem[k] ^= qrMul(gen[k], f);
+    });
+    return rem;
+  }
+  function qrMask(m, x, y) {
+    switch (m) {
+      case 0: return (x + y) % 2 === 0;
+      case 1: return y % 2 === 0;
+      case 2: return x % 3 === 0;
+      case 3: return (x + y) % 3 === 0;
+      case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+      case 5: return x * y % 2 + x * y % 3 === 0;
+      case 6: return (x * y % 2 + x * y % 3) % 2 === 0;
+      default: return ((x + y) % 2 + x * y % 3) % 2 === 0;
+    }
+  }
+  function qrPenalty(g) { // long runs, 2x2 blocks, balance: enough to choose a mask, any of them can be read
+    var n = g.length, p = 0, dark = 0;
+    for (var a = 0; a < n; a++) {
+      var rowRun = 0, colRun = 0;
+      for (var b = 0; b < n; b++) {
+        if (g[a][b]) dark++;
+        rowRun = b && g[a][b] === g[a][b - 1] ? rowRun + 1 : 1;
+        colRun = b && g[b][a] === g[b - 1][a] ? colRun + 1 : 1;
+        p += (rowRun === 5 ? 3 : rowRun > 5 ? 1 : 0) + (colRun === 5 ? 3 : colRun > 5 ? 1 : 0);
+        if (a && b && g[a][b] === g[a - 1][b] && g[a][b] === g[a][b - 1] && g[a][b] === g[a - 1][b - 1]) p += 3;
+      }
+    }
+    return p + 10 * Math.floor(Math.abs(dark * 20 - n * n * 10) / (n * n));
+  }
+
+  function qrCode(text) {
+    var bytes = unescape(encodeURIComponent(String(text))).split('').map(function (c) { return c.charCodeAt(0); });
+    var v = 1, cap, i, j, x, y;
+    for (; v <= 10; v++) {
+      cap = QR_RAW[v] - QR_ECC[v] * QR_BLOCKS[v];
+      if (bytes.length + (v < 10 ? 2 : 3) <= cap) break; // mode (4 bits), length, and room to end on a byte
+    }
+    if (v > 10) return null;
+    // The data: mode, length, bytes, end, padding
+    var bits = [];
+    var put = function (val, len) { for (var k = len - 1; k >= 0; k--) bits.push((val >>> k) & 1); };
+    put(4, 4);
+    put(bytes.length, v < 10 ? 8 : 16);
+    bytes.forEach(function (b) { put(b, 8); });
+    put(0, 4);
+    for (i = 0; bits.length < cap * 8; i++) put(i % 2 ? 0x11 : 0xEC, 8);
+    var data = [];
+    for (i = 0; i < cap; i++) data.push(parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2));
+    // Blocks (the later ones may be one longer), interleaved
+    var nb = QR_BLOCKS[v], small = Math.floor(cap / nb), blocks = [], at = 0, all = [];
+    for (i = 0; i < nb; i++) {
+      var len = small + (i >= nb - cap % nb ? 1 : 0), d = data.slice(at, at + len);
+      at += len;
+      blocks.push({ d: d, e: qrRemainder(d, QR_ECC[v]) });
+    }
+    for (i = 0; i <= small; i++) for (j = 0; j < nb; j++) if (i < blocks[j].d.length) all.push(blocks[j].d[i]);
+    for (i = 0; i < QR_ECC[v]; i++) for (j = 0; j < nb; j++) all.push(blocks[j].e[i]);
+    // The fixed patterns
+    var n = v * 4 + 17, g = [], fixed = [];
+    for (i = 0; i < n; i++) { g.push([]); fixed.push([]); for (j = 0; j < n; j++) { g[i].push(false); fixed[i].push(false); } }
+    var set = function (cx, cy, on) { if (cx >= 0 && cy >= 0 && cx < n && cy < n) { g[cy][cx] = !!on; fixed[cy][cx] = true; } };
+    for (i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(function (c) {
+      for (y = -4; y <= 4; y++) for (x = -4; x <= 4; x++) {
+        var r = Math.max(Math.abs(x), Math.abs(y));
+        set(c[0] + x, c[1] + y, r !== 2 && r !== 4);
+      }
+    });
+    var al = QR_ALIGN[v], last = al.length - 1;
+    for (i = 0; i <= last; i++) for (j = 0; j <= last; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue;
+      for (y = -2; y <= 2; y++) for (x = -2; x <= 2; x++) set(al[i] + x, al[j] + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+    }
+    if (v >= 7) {
+      var vr = v;
+      for (i = 0; i < 12; i++) vr = (vr << 1) ^ ((vr >>> 11) * 0x1F25);
+      var vb = v << 12 | vr;
+      for (i = 0; i < 18; i++) {
+        set(n - 11 + i % 3, Math.floor(i / 3), (vb >>> i) & 1);
+        set(Math.floor(i / 3), n - 11 + i % 3, (vb >>> i) & 1);
+      }
+    }
+    var format = function (mask) {
+      var f = 1 << 3 | mask, r = f; // 1 = level L
+      for (var k = 0; k < 10; k++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      var b = (f << 10 | r) ^ 0x5412, bit = function (k2) { return (b >>> k2) & 1; };
+      for (k = 0; k < 6; k++) set(8, k, bit(k));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (k = 9; k < 15; k++) set(14 - k, 8, bit(k));
+      for (k = 0; k < 8; k++) set(n - 1 - k, 8, bit(k));
+      for (k = 8; k < 15; k++) set(8, n - 15 + k, bit(k));
+      set(8, n - 8, true);
+    };
+    format(0);
+    // The data in its zigzag: two columns at a time from the right
+    i = 0;
+    for (var right = n - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var k = 0; k < n; k++) for (j = 0; j < 2; j++) {
+        x = right - j;
+        y = ((right + 1) & 2) === 0 ? n - 1 - k : k;
+        if (!fixed[y][x] && i < all.length * 8) { g[y][x] = ((all[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; }
+      }
+    }
+    var flip = function (mask) {
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) if (!fixed[y][x] && qrMask(mask, x, y)) g[y][x] = !g[y][x];
+    };
+    var best = 0, least = Infinity;
+    for (var m = 0; m < 8; m++) {
+      flip(m); format(m);
+      var pen = qrPenalty(g);
+      if (pen < least) { least = pen; best = m; }
+      flip(m);
+    }
+    flip(best); format(best);
+    return g;
+  }
+
+  // Is version a ("v1.6", "1.6.0") newer than b? Anything else than numbers and dots: no.
+  function newerVersion(a, b) {
+    var p = [a, b].map(function (s) { var m = /^v?(\d{1,5}(?:\.\d{1,5}){0,3})$/.exec(String(s)); return m && m[1].split('.').map(Number); });
+    if (!p[0] || !p[1]) return false;
+    for (var i = 0; i < 4; i++) { var d = (p[0][i] || 0) - (p[1][i] || 0); if (d) return d > 0; }
+    return false;
+  }
+
   return {
     VERSION: VERSION,
     PROTO: PROTO,
@@ -2417,6 +2576,8 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     videoVerdict: videoVerdict,
     audioDevice: audioDevice,
     audioCable: audioCable,
+    qrCode: qrCode,
+    newerVersion: newerVersion,
     cleanText: cleanText,
     clamp: clamp,
     isNum: isNum,
@@ -2885,6 +3046,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       iceServers: Array.isArray(m.iceServers) ? m.iceServers : null,
       testMode: m.testMode === true,
       viewerUrl: viewerUrl,
+      updates: m.updates === true,
       clipboard: m.clipboard === true,
       files: typeof m.files === 'string' ? m.files : ''
     };
@@ -2949,6 +3111,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     else if (S.manualMonitor !== null && S.manualMonitor !== S.monitor) bridgeSend({ t: 'monitor', id: S.manualMonitor });
     log('Connected to host.py' + (cfg.version ? ' ' + cfg.version : '') + ' on "' + cfg.hostName + '" (' + cfg.platform +
       '); input backend: ' + cfg.input.backend + (cfg.input.ok ? '' : ' (not available)'));
+    if (firstConfig && cfg.updates) checkUpdate();
     if (firstConfig) {
       log(S.fastWindow ? 'This is the low-delay window: viewers get the video with the least delay.'
         : 'This is an ordinary browser window: the video has about 10 to 40 ms more delay here than in the low-delay window ' +
@@ -6144,10 +6307,16 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     else setPeerStatus('Signaling: connecting…', 'warn');
   }
 
-  function viewerLink() {
-    if (!(S.mode === 'bridge' && S.config && S.config.viewerUrl && S.keys)) return '';
+  // The project's own copy of the viewer, for hosts without --viewer-url (SPEC 26). Only with the default signaling server:
+  // an HTTPS page may not be able to reach another one.
+  const PUBLIC_VIEWER = 'https://blockfreeubg.github.io/remotedroid/viewer.html';
+
+  function viewerLink(auto) {
+    const base = S.config && (S.config.viewerUrl || (S.config.peerServer || S.config.iceServers ? '' : PUBLIC_VIEWER));
+    if (!(S.mode === 'bridge' && base && S.keys)) return '';
     try {
-      const u = new URL(S.config.viewerUrl);
+      const u = new URL(base);
+      if (auto) u.searchParams.set('autoconnect', '1');
       // A custom PeerJS server must be used by the viewer too: pass it as the SPEC section 11 ?server=&key= parameters.
       const ps = S.config.peerServer;
       if (ps) {
@@ -6178,6 +6347,52 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
       a.removeAttribute('href');
       a.textContent = '';
     }
+    drawQr();
+  }
+
+  function drawQr() {
+    const link = viewerLink(true), code = link && RD.qrCode(link), box = $('qr-box'), c = $('qr');
+    $('show-qr').hidden = !code;
+    if (!code) { box.hidden = true; $('show-qr').setAttribute('aria-expanded', 'false'); }
+    if (box.hidden) { c.width = 1; return; }
+    const n = code.length + 8, px = 8; // 4 light modules around it
+    c.width = c.height = n * px;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, n * px, n * px);
+    g.fillStyle = '#000';
+    code.forEach((row, y) => row.forEach((on, x) => { if (on) g.fillRect((x + 4) * px, (y + 4) * px, px, px); }));
+  }
+
+  // Is there a newer release? Asked at most once a day, without cookies; GitHub sees the IP address and nothing else (SPEC 26).
+  const RELEASES = 'https://api.github.com/repos/blockfreeubg/remotedroid/releases/latest';
+  const UPDATE_EVERY = 24 * 3600 * 1000;
+  async function checkUpdate() {
+    const mine = S.config && S.config.version;
+    if (!mine) return;
+    let known = null;
+    try { known = JSON.parse(localStorage.getItem('rd-update')); } catch (e) { /* none */ }
+    if (!isObj(known)) known = {};
+    const age = Date.now() - known.at;
+    if (!(age >= 0 && age < UPDATE_EVERY)) {
+      let tag = '';
+      try {
+        const r = await fetch(RELEASES, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+        if (r.ok) tag = String((await r.json()).tag_name);
+      } catch (e) { /* offline: the next start asks again */ }
+      if (!RD.newerVersion(tag, '0')) return;
+      known = { at: Date.now(), tag: tag, later: known.later };
+      try { localStorage.setItem('rd-update', JSON.stringify(known)); } catch (e) { /* ignore */ }
+    }
+    if (!RD.newerVersion(known.tag, mine) || known.later === known.tag) return;
+    $('update-text').textContent = 'RemoteDesk ' + known.tag.replace(/^v/, '') + ' is out. This is ' + mine + '. ';
+    $('update-link').href = 'https://github.com/blockfreeubg/remotedroid/releases/latest';
+    $('update-note').hidden = false;
+    $('update-later').onclick = () => {
+      $('update-note').hidden = true;
+      known.later = known.tag;
+      try { localStorage.setItem('rd-update', JSON.stringify(known)); } catch (e) { /* ignore */ }
+    };
   }
 
   function updateShareUI() {
@@ -6562,6 +6777,12 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); m
     $('stop-share').addEventListener('click', () => { S.stops++; noteStopped(true); stopCapture('stopped by you'); });
     $('reload-page').addEventListener('click', () => location.reload());
     $('copy-code').addEventListener('click', () => { if (S.keys) copyText(RD.formatCode(S.keys.norm), 'Code copied.'); });
+    $('show-qr').addEventListener('click', () => {
+      const box = $('qr-box');
+      box.hidden = !box.hidden;
+      $('show-qr').setAttribute('aria-expanded', String(!box.hidden));
+      drawQr();
+    });
     $('copy-link').addEventListener('click', () => { const l = viewerLink(); if (l) copyText(l, 'Link copied.'); });
     $('fallback-form').addEventListener('submit', onFallbackSubmit);
     $('fallback-generate').addEventListener('click', () => {

@@ -2082,6 +2082,157 @@
     return { rank: rank, name: mic ? audioDevice(mic.label).name : end, id: mic ? mic.deviceId : '' };
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // QR code (SPEC section 26): text -> rows of booleans (true = dark) without the quiet zone, or null if it is too long.
+  // Bytes, error correction L, versions 1-10 (up to 271 bytes), ISO/IEC 18004.
+  // ---------------------------------------------------------------------------------------------
+  var QR_RAW = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];  // codewords of a version
+  var QR_ECC = [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18];          // ... for error correction, per block
+  var QR_BLOCKS = [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4];
+  var QR_ALIGN = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+
+  function qrMul(a, b) { // in GF(256), polynomial 0x11D
+    var r = 0;
+    for (var i = 7; i >= 0; i--) { r = (r << 1) ^ ((r >>> 7) * 0x11D); r ^= ((b >>> i) & 1) * a; }
+    return r;
+  }
+  function qrRemainder(data, n) {
+    var gen = [], root = 1, i, j, rem = [];
+    for (i = 0; i < n; i++) { gen.push(i === n - 1 ? 1 : 0); rem.push(0); }
+    for (i = 0; i < n; i++) {
+      for (j = 0; j < n; j++) gen[j] = qrMul(gen[j], root) ^ (j + 1 < n ? gen[j + 1] : 0);
+      root = qrMul(root, 2);
+    }
+    data.forEach(function (b) {
+      var f = b ^ rem.shift();
+      rem.push(0);
+      for (var k = 0; k < n; k++) rem[k] ^= qrMul(gen[k], f);
+    });
+    return rem;
+  }
+  function qrMask(m, x, y) {
+    switch (m) {
+      case 0: return (x + y) % 2 === 0;
+      case 1: return y % 2 === 0;
+      case 2: return x % 3 === 0;
+      case 3: return (x + y) % 3 === 0;
+      case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+      case 5: return x * y % 2 + x * y % 3 === 0;
+      case 6: return (x * y % 2 + x * y % 3) % 2 === 0;
+      default: return ((x + y) % 2 + x * y % 3) % 2 === 0;
+    }
+  }
+  function qrPenalty(g) { // long runs, 2x2 blocks, balance: enough to choose a mask, any of them can be read
+    var n = g.length, p = 0, dark = 0;
+    for (var a = 0; a < n; a++) {
+      var rowRun = 0, colRun = 0;
+      for (var b = 0; b < n; b++) {
+        if (g[a][b]) dark++;
+        rowRun = b && g[a][b] === g[a][b - 1] ? rowRun + 1 : 1;
+        colRun = b && g[b][a] === g[b - 1][a] ? colRun + 1 : 1;
+        p += (rowRun === 5 ? 3 : rowRun > 5 ? 1 : 0) + (colRun === 5 ? 3 : colRun > 5 ? 1 : 0);
+        if (a && b && g[a][b] === g[a - 1][b] && g[a][b] === g[a][b - 1] && g[a][b] === g[a - 1][b - 1]) p += 3;
+      }
+    }
+    return p + 10 * Math.floor(Math.abs(dark * 20 - n * n * 10) / (n * n));
+  }
+
+  function qrCode(text) {
+    var bytes = unescape(encodeURIComponent(String(text))).split('').map(function (c) { return c.charCodeAt(0); });
+    var v = 1, cap, i, j, x, y;
+    for (; v <= 10; v++) {
+      cap = QR_RAW[v] - QR_ECC[v] * QR_BLOCKS[v];
+      if (bytes.length + (v < 10 ? 2 : 3) <= cap) break; // mode (4 bits), length, and room to end on a byte
+    }
+    if (v > 10) return null;
+    // The data: mode, length, bytes, end, padding
+    var bits = [];
+    var put = function (val, len) { for (var k = len - 1; k >= 0; k--) bits.push((val >>> k) & 1); };
+    put(4, 4);
+    put(bytes.length, v < 10 ? 8 : 16);
+    bytes.forEach(function (b) { put(b, 8); });
+    put(0, 4);
+    for (i = 0; bits.length < cap * 8; i++) put(i % 2 ? 0x11 : 0xEC, 8);
+    var data = [];
+    for (i = 0; i < cap; i++) data.push(parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2));
+    // Blocks (the later ones may be one longer), interleaved
+    var nb = QR_BLOCKS[v], small = Math.floor(cap / nb), blocks = [], at = 0, all = [];
+    for (i = 0; i < nb; i++) {
+      var len = small + (i >= nb - cap % nb ? 1 : 0), d = data.slice(at, at + len);
+      at += len;
+      blocks.push({ d: d, e: qrRemainder(d, QR_ECC[v]) });
+    }
+    for (i = 0; i <= small; i++) for (j = 0; j < nb; j++) if (i < blocks[j].d.length) all.push(blocks[j].d[i]);
+    for (i = 0; i < QR_ECC[v]; i++) for (j = 0; j < nb; j++) all.push(blocks[j].e[i]);
+    // The fixed patterns
+    var n = v * 4 + 17, g = [], fixed = [];
+    for (i = 0; i < n; i++) { g.push([]); fixed.push([]); for (j = 0; j < n; j++) { g[i].push(false); fixed[i].push(false); } }
+    var set = function (cx, cy, on) { if (cx >= 0 && cy >= 0 && cx < n && cy < n) { g[cy][cx] = !!on; fixed[cy][cx] = true; } };
+    for (i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(function (c) {
+      for (y = -4; y <= 4; y++) for (x = -4; x <= 4; x++) {
+        var r = Math.max(Math.abs(x), Math.abs(y));
+        set(c[0] + x, c[1] + y, r !== 2 && r !== 4);
+      }
+    });
+    var al = QR_ALIGN[v], last = al.length - 1;
+    for (i = 0; i <= last; i++) for (j = 0; j <= last; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue;
+      for (y = -2; y <= 2; y++) for (x = -2; x <= 2; x++) set(al[i] + x, al[j] + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+    }
+    if (v >= 7) {
+      var vr = v;
+      for (i = 0; i < 12; i++) vr = (vr << 1) ^ ((vr >>> 11) * 0x1F25);
+      var vb = v << 12 | vr;
+      for (i = 0; i < 18; i++) {
+        set(n - 11 + i % 3, Math.floor(i / 3), (vb >>> i) & 1);
+        set(Math.floor(i / 3), n - 11 + i % 3, (vb >>> i) & 1);
+      }
+    }
+    var format = function (mask) {
+      var f = 1 << 3 | mask, r = f; // 1 = level L
+      for (var k = 0; k < 10; k++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      var b = (f << 10 | r) ^ 0x5412, bit = function (k2) { return (b >>> k2) & 1; };
+      for (k = 0; k < 6; k++) set(8, k, bit(k));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (k = 9; k < 15; k++) set(14 - k, 8, bit(k));
+      for (k = 0; k < 8; k++) set(n - 1 - k, 8, bit(k));
+      for (k = 8; k < 15; k++) set(8, n - 15 + k, bit(k));
+      set(8, n - 8, true);
+    };
+    format(0);
+    // The data in its zigzag: two columns at a time from the right
+    i = 0;
+    for (var right = n - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var k = 0; k < n; k++) for (j = 0; j < 2; j++) {
+        x = right - j;
+        y = ((right + 1) & 2) === 0 ? n - 1 - k : k;
+        if (!fixed[y][x] && i < all.length * 8) { g[y][x] = ((all[i >>> 3] >>> (7 - (i & 7))) & 1) === 1; i++; }
+      }
+    }
+    var flip = function (mask) {
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) if (!fixed[y][x] && qrMask(mask, x, y)) g[y][x] = !g[y][x];
+    };
+    var best = 0, least = Infinity;
+    for (var m = 0; m < 8; m++) {
+      flip(m); format(m);
+      var pen = qrPenalty(g);
+      if (pen < least) { least = pen; best = m; }
+      flip(m);
+    }
+    flip(best); format(best);
+    return g;
+  }
+
+  // Is version a ("v1.6", "1.6.0") newer than b? Anything else than numbers and dots: no.
+  function newerVersion(a, b) {
+    var p = [a, b].map(function (s) { var m = /^v?(\d{1,5}(?:\.\d{1,5}){0,3})$/.exec(String(s)); return m && m[1].split('.').map(Number); });
+    if (!p[0] || !p[1]) return false;
+    for (var i = 0; i < 4; i++) { var d = (p[0][i] || 0) - (p[1][i] || 0); if (d) return d > 0; }
+    return false;
+  }
+
   return {
     VERSION: VERSION,
     PROTO: PROTO,
@@ -2156,6 +2307,8 @@
     videoVerdict: videoVerdict,
     audioDevice: audioDevice,
     audioCable: audioCable,
+    qrCode: qrCode,
+    newerVersion: newerVersion,
     cleanText: cleanText,
     clamp: clamp,
     isNum: isNum,

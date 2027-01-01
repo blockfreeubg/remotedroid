@@ -80,6 +80,8 @@ version change.
 **Round 13 (relay):** the default ICE servers are Google's STUN server and the project's own TURN relay (§22), no longer PeerJS's
 relays. No protocol version change.
 
+**Round 17 (QR code, update note):** `updates` in `config` (§6, §26). No change between viewer and host page.
+
 **Round 16 (H.265 by itself):** optional message `hevc` (§25). No change to a default setting.
 
 **Round 15 (120 fps by itself):** optional message `hifps` (§24), `#boost` on the host page. No change to a default setting.
@@ -357,7 +359,7 @@ Python → page:
               for a list the system did not give, or not completely)
    settings:{maxViewers, viewOnly, allowGamepad, keepAwake}, power: null | {…} (the fields of `power` below),
    peerServer: null | {host, port, path, secure, key}, iceServers: null | [...],
-   testMode: bool, viewerUrl: null | string, clipboard: bool}` — sent immediately after connect. `clipboard` (round 11) = host.py can
+   testMode: bool, viewerUrl: null | string, updates: bool, clipboard: bool}` — sent immediately after connect. `clipboard` (round 11) = host.py can
    share this computer's clipboard (§20). Also `files: null | string` (round 12): the folder for files (§21).
 * `{t:'monitor', id, auto}` selected control monitor (after `capture` auto-match or a `monitor` request).
 * `{t:'monitors', monitors:[…], monitor:<id>, auto}` (round 7): the computer's monitors changed (plugged in or out, moved, another
@@ -1631,3 +1633,13 @@ Text that is copied on one computer can be pasted on the other. Text only: no pi
 * Given up for the session, next in line H.264 High, then the negotiated one, after 3 samples in a row with a software encoder, another codec
   than asked for, `cpu` as the limit, or less than 70 % of the frames. That is one fewer than §24 needs, so the codec goes first and 120 fps stay.
 * Going back to the negotiated codec needs `codec = codecs[0]`: without a `codec` Chrome keeps the last one.
+
+## 26. Link, QR code and update note (round 17)
+
+* `viewerLink()`: without `--viewer-url` / `--lan-viewer` the link opens the project's viewer (`PUBLIC_VIEWER`), but only with the default
+  signaling server and ICE servers: an HTTPS page may not reach another one, and the link cannot carry ICE servers.
+* `#show-qr` shows the same link with `autoconnect=1` as a QR code, hidden until asked for. `RD.qrCode(text)`: bytes, level L, versions 1-10; longer than
+  271 bytes: null, and the button is hidden. Drawn in the page, the link goes to nobody.
+* `checkUpdate()`: `config.updates` (off with `--no-update-check` and `--test-mode`), at most one successful request in 24 h (`rd-update` in localStorage)
+  to GitHub's `releases/latest`, without cookies or referrer. Only `tag_name` is used, only if `RD.newerVersion` can read it. "Not now" silences
+  that version. Nothing is downloaded by itself.
